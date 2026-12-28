@@ -5,7 +5,8 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /fitplate ./cmd/fitplate && mkdir /data
+# The compiler's work is kept in one place and used again, so each build is quick and leaves little behind.
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /fitplate ./cmd/fitplate && mkdir /data
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /fitplate /fitplate
