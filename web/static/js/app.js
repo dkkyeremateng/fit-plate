@@ -29,6 +29,7 @@ function render() {
     toast('Your workout changed, so follow along has stopped');
   }
   const signedIn = !!state.me, on = underWay();
+  backChanged(); // signing in or out changes what Back does
   $('app').classList.toggle('alone', !signedIn);
   document.querySelectorAll('.nav-btn').forEach(b => JSON.parse(b.dataset.args)[0] === app.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('btn-wakelock').classList.toggle('hidden', !on || app.tab !== 'workout');
@@ -248,7 +249,20 @@ function leftOpen() {
   ask({ title: `Finish your ${d.name.toLowerCase()} workout?`, body: `You did ${done} of ${all} sets on ${new Date(d.touched).toLocaleDateString('en-GB', { weekday: 'long' })} and didn't finish it.`, yes: 'Save it', no: 'Carry on', onYes: saveWorkout, onNo: changed });
 }
 
-startBack(() => sheetCount() + (app.tab === 'workout' ? 0 : 1), () => sheetOpen() ? closeTopSheet() : actions.openTab('workout'));
+// Leaving the installed Android app takes a second Back. A web app can't close itself, so there is no button for it.
+// Chrome skips steps added before the first tap, so the extra step waits for one.
+const installed = matchMedia('(display-mode: standalone)').matches && /Android/.test(navigator.userAgent);
+let tapped = false, leaving = false;
+addEventListener('click', () => { tapped = true; backChanged(); });
+function askToLeave() {
+  leaving = true; // no step is added for this question, so the next Back leaves
+  ask({
+    title: 'Close FitPlate?', no: 'Stay', onNo() { leaving = false; backChanged(); },
+    body: `Press Back again to close it.${underWay() ? ' Your ticked sets are saved, and you can carry on when you come back.' : ''}`
+  });
+}
+startBack(() => leaving ? 0 : sheetCount() + (app.tab === 'workout' ? 0 : 1) + (installed && tapped && state.me ? 1 : 0),
+  () => sheetOpen() ? closeTopSheet() : app.tab === 'workout' ? askToLeave() : actions.openTab('workout'));
 openLast();
 stopClock();
 render();

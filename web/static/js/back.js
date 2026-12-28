@@ -1,5 +1,5 @@
 // The phone's back button. Each thing on top of the Workout tab adds one step to the browser's history,
-// so Back closes the top one. On the Workout tab with nothing open, it leaves the app as usual.
+// so Back closes the top one. On the Workout tab with nothing open, app.js decides what happens.
 let layers = () => 0, closeTop = () => {}, moving = 0, waiting = false;
 const steps = () => history.state?.steps || 0;
 

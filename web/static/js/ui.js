@@ -103,11 +103,12 @@ export function redraw(box, html) {
   if (again && typed !== null) again.value = typed;
 }
 
+// Leave out `yes` when there is only one thing to tap.
 export function ask({ title, body, yes, no, danger, onYes, onNo }) {
   $('confirm')?.remove();
   $('sheets').insertAdjacentHTML('beforeend', `<div id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" class="sheet pop"><div class="sheet-panel">
     <h2 id="confirm-title">${esc(title)}</h2><p id="confirm-text" class="muted">${esc(body)}</p>
-    <div class="pair"><button type="button" ${act('answer', false)} class="btn quiet">${esc(no)}</button><button type="button" ${act('answer', true)} class="btn ${danger ? 'danger' : ''}">${esc(yes)}</button></div></div></div>`);
+    <div class="${yes ? 'pair' : 'stack'}"><button type="button" ${act('answer', false)} class="btn ${yes ? 'quiet' : ''}">${esc(no)}</button>${yes ? `<button type="button" ${act('answer', true)} class="btn ${danger ? 'danger' : ''}">${esc(yes)}</button>` : ''}</div></div></div>`);
   actions.answer = ok => {
     $('confirm').classList.add('hidden');
     backChanged();
