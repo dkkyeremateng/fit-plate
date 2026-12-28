@@ -79,7 +79,8 @@ function accountHTML() {
       <p id="pw-error" role="alert" class="err"></p><button type="submit" class="btn">Change password</button></form></details>
     <section class="slab"><p class="sm muted">Signed in as ${esc(me.email)}. ${unsent ? `${plural(unsent, 'workout')} on this phone still needs to sync.` : 'Everything is synced.'}</p>
       ${window.isSecureContext ? '' : '<p class="note">This address isn\'t secure (https), so FitPlate can\'t open without a connection or keep your screen on. Your sets are still saved on this phone while the page is open.</p>'}
-      ${button('Sign out', act('signOut', false), 'quiet')}${button('Sign out on every device', act('signOut', true), 'quiet')}</section>`;
+      ${button('Sign out', act('signOut', false), 'quiet')}${button('Sign out on every device', act('signOut', true), 'quiet')}</section>
+    <p class="sm muted">Exercise pictures changed from the <a href="https://github.com/laurentwu/open-exercises-dataset" target="_blank" rel="noreferrer">Open Exercises Dataset</a> by Laurent Wu, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>`;
 }
 actions.openAccount = () => {
   if (state.gear) startGear();

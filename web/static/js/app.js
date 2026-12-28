@@ -4,11 +4,11 @@ import { state, sub, openLast, save, onOtherTab } from './store.js';
 import { onSync, refresh, sync, waiting } from './sync.js';
 import { $, actions, ask, closeTopSheet, plural, redraw, reducedMotion, sheetCount, sheetOpen, toast } from './ui.js';
 import { backChanged, startBack } from './back.js';
-import { demoClock, mountDemos } from './demos.js';
+import { demoClock, mountDemos, wantDemos } from './demos.js';
 import { letSleep, openAudio, say, stayAwake } from './sound.js';
-import { restOf } from './pace.js';
+import { moves, restOf } from './pace.js';
 import { felt, guide, guideLost, guideTo, startGuide, startWarmUp, stopGuide, stopWarmUp, warm } from './follow.js';
-import { allRows, canTrainTogether, changed, current, drop, exercise, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, timed, together, underWay, useTarget, view, workout } from './session.js';
+import { allRows, canTrainTogether, changed, current, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, timed, together, underWay, useTarget, view, workout } from './session.js';
 import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from './timers.js';
 import { dockHTML, workoutHTML } from './views.js';
 import { historyHTML } from './history.js';
@@ -45,6 +45,7 @@ function render() {
   }
   redraw($('main-content'), !signedIn ? signInHTML() : app.tab === 'history' ? historyHTML() : workoutHTML());
   mountDemos();
+  if (signedIn && state.training.solo) wantDemos([...exercises().map(e => e.id), ...moves().map(m => m.move)]);
   dock();
 }
 

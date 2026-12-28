@@ -66,3 +66,31 @@ func TestEveryFileIsThereAndKeptOffline(t *testing.T) {
 		}
 	}
 }
+
+// The app lists its pictures by name. Every one has to be there, and none may be left over.
+func TestEveryPictureIsThereAndKeptApart(t *testing.T) {
+	list := get(t, "/js/picture-list.js").Body.String()
+	files, pictures, _ := strings.Cut(get(t, "/sw.js").Body.String(), "const KEPT")
+	if strings.Contains(files, "/moves/") {
+		t.Error("the pictures are fetched again with every version")
+	}
+	named := map[string]bool{}
+	for _, m := range regexp.MustCompile(`"([\w-]+\.[0-9a-f]{8}\.webp)"`).FindAllStringSubmatch(list, -1) {
+		named["/moves/"+m[1]] = true
+		if !strings.Contains(pictures, `"/moves/`+m[1]+`"`) {
+			t.Errorf("the worker doesn't know %s", m[1])
+		}
+		if h := get(t, "/moves/"+m[1]).Header(); h.Get("Content-Type") != "image/webp" || !strings.Contains(h.Get("Cache-Control"), "immutable") {
+			t.Errorf("%s: %v", m[1], h)
+		}
+	}
+	all, _ := site()
+	for address := range all {
+		if isPicture(address) && !named[address] {
+			t.Errorf("nothing uses %s", address)
+		}
+	}
+	if len(named) < 80 {
+		t.Errorf("only %d pictures", len(named))
+	}
+}

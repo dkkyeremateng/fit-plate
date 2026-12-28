@@ -1,6 +1,7 @@
-// Plays the moving figures. Clocks live outside the page, so logging a set never restarts one.
+// Plays the moving figures: pictures once they are on the phone, drawings until then. Clocks live outside the page, so logging a set never restarts one.
 import { MOVES, DEMO_VARIANTS, INK, LOW, FLOOR_Y, figure, mix, n1 } from './moves.js';
 import { PLAY, PAUSE } from './art.js';
+import { drawPicture, hasPicture, isFlat, onPicture, pictureCanvas, sceneOf, sheetOf, stillOf, wantSheet, wantStill } from './pictures.js';
 import { act, actions, esc, reducedMotion } from './ui.js';
 
 const clocks = {};
@@ -20,7 +21,7 @@ function frameAt(id, sec) {
   while (left >= move.phases[i][1]) left -= move.phases[i++][1];
   const [, len, t0, t1, side = 0] = move.phases[i], progress = left / len;
   const t = mix(t0, t1, (1 - Math.cos(Math.PI * progress)) / 2);
-  return { phase: i, progress, parts: move.draw ? move.draw(t) : figure(move.pose(t, side)) };
+  return { phase: i, progress, from: t0, to: t1, side, parts: move.draw ? move.draw(t) : figure(move.pose(t, side)) };
 }
 const shapes = parts => parts.map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('');
 
@@ -36,10 +37,18 @@ export function demoFigure(id) {
   const move = MOVES[demoMove(id)], clock = demoClock(id);
   if (!move) return '';
   if (reducedMotion && clock.fresh) clock.sec = move.phases[0][1] - 0.001; // the end position is the most useful still
-  const low = move.box === LOW.box;
+  const low = move.box === LOW.box, name = demoMove(id);
+  // Both kinds take the same room, so nothing jumps when the picture arrives.
+  const size = `stage-fig ${(hasPicture(name) ? isFlat(name) : low) ? 'low' : ''}`;
+  const label = `role="img" aria-label="${esc(move.name)}: ${move.phases.map(p => `${p[0].toLowerCase()} ${p[1]} seconds`).join(', ')}"`;
+  if (sheetOf(name)) return `
+    <div data-figure class="${size} picture" ${label}>
+      <svg viewBox="${sceneOf(name)}" aria-hidden="true"><circle cx="120" cy="${isFlat(name) ? 118 : 84}" r="${isFlat(name) ? 62 : 70}" fill="#F7C64E" stroke="#F8D078" stroke-width="3"/><path d="M-900 ${FLOOR_Y}H1200V500H-900Z" fill="${INK.floor}"/></svg>
+      ${pictureCanvas(name)}
+    </div>`;
   const path = move.track ? 'M' + Array.from({ length: 13 }, (_, i) => move.track(move.pose(i / 12, 0)).map(n1).join(' ')).join('L') : move.guide;
   return `
-    <svg viewBox="${move.box}" class="stage-fig ${low ? 'low' : ''}" role="img" aria-label="${esc(move.name)}: ${move.phases.map(p => `${p[0].toLowerCase()} ${p[1]} seconds`).join(', ')}">
+    <svg data-figure viewBox="${move.box}" class="${size}" ${label}>
       <circle cx="120" cy="${low ? 118 : 74}" r="${low ? 62 : 78}" fill="#F7C64E" stroke="#F8D078" stroke-width="3"/>
       <path d="M-900 ${FLOOR_Y}H1200V500H-900Z" fill="${INK.floor}"/>
       ${move.props || ''}<g data-rig>${shapes(frameAt(demoMove(id), clock.sec).parts)}</g>
@@ -60,10 +69,13 @@ export function demoHTML(id) {
 
 // A still of the hardest point of a move, for lists.
 export function thumb(id) {
-  const move = MOVES[(DEMO_VARIANTS[id] || [id])[0]];
+  const name = (DEMO_VARIANTS[id] || [id])[0], move = MOVES[name];
   if (!move) return '<span class="thumb"></span>';
-  return `<span class="thumb"><svg viewBox="${move.box === LOW.box ? '24 22 192 192' : '46 -6 150 150'}" aria-hidden="true"><path d="M-200 ${FLOOR_Y}H440V260H-200Z" fill="${INK.floor}"/>${move.props || ''}${shapes(move.draw ? move.draw(1) : figure(move.pose(1, 0)))}</svg></span>`;
+  wantStill(name);
+  return `<span class="thumb" data-thumb="${name}">${stillOf(name) ? stillHTML(name) : drawnThumb(move)}</span>`;
 }
+const stillHTML = name => `<img src="${stillOf(name).src}" alt="">`;
+const drawnThumb = move => `<svg viewBox="${move.box === LOW.box ? '24 22 192 192' : '46 -6 150 150'}" aria-hidden="true"><path d="M-200 ${FLOOR_Y}H440V260H-200Z" fill="${INK.floor}"/>${move.props || ''}${shapes(move.draw ? move.draw(1) : figure(move.pose(1, 0)))}</svg>`;
 
 let mounted = [], raf = 0, last = 0;
 const seen = new IntersectionObserver(entries => {
@@ -76,10 +88,23 @@ export function mountDemos() {
   const before = new Set(mounted.filter(d => d.visible).map(d => d.id));
   mounted = [...document.querySelectorAll('[data-demo]')].filter(el => el.querySelector('[data-rig]')).map(el => ({
     el, id: el.dataset.demo, visible: before.has(el.dataset.demo), phase: -1,
-    paths: [...el.querySelector('[data-rig]').children], fills: [...el.querySelectorAll('[data-fill]')], labels: [...el.querySelectorAll('[data-label]')]
+    canvas: el.querySelector('canvas[data-rig]'), paths: [...el.querySelector('[data-rig]').children], fills: [...el.querySelectorAll('[data-fill]')], labels: [...el.querySelectorAll('[data-label]')]
   }));
-  mounted.forEach(d => seen.observe(d.el));
+  for (const d of mounted) {
+    seen.observe(d.el);
+    if (d.canvas) drawPicture(d.canvas, frameAt(demoMove(d.id), demoClock(d.id).sec));
+    else wantSheet(demoMove(d.id), true);
+  }
 }
+// Gets the pictures of a whole workout ahead of time, so they are there when it is done offline.
+export const wantDemos = ids => ids.flatMap(id => DEMO_VARIANTS[id] || [id]).forEach(move => wantSheet(move));
+onPicture((move, kind) => {
+  if (kind === 'still') return document.querySelectorAll(`[data-thumb="${move}"]`).forEach(el => { el.innerHTML = stillHTML(move); });
+  // In the middle of a set the drawing stays. The picture is there from the next page on.
+  const here = mounted.filter(d => demoMove(d.id) === move && !d.canvas && !lead(d.id));
+  here.forEach(d => { d.el.querySelector('[data-figure]').outerHTML = demoFigure(d.id); });
+  if (here.length) mountDemos();
+});
 function play() {
   if (raf) return;
   last = performance.now();
@@ -92,7 +117,8 @@ function step(now) {
     const clock = demoClock(d.id);
     clock.sec = lead(d.id) ?? clock.sec + dt;
     const frame = frameAt(demoMove(d.id), clock.sec);
-    frame.parts.forEach(([, path], i) => d.paths[i].setAttribute('d', path));
+    if (d.canvas) drawPicture(d.canvas, frame);
+    else frame.parts.forEach(([, path], i) => d.paths[i].setAttribute('d', path));
     d.fills.forEach((f, i) => { f.style.transform = `scaleX(${i < frame.phase ? 1 : i === frame.phase ? frame.progress : 0})`; });
     if (d.phase !== frame.phase) d.labels.forEach((l, i) => l.classList.toggle('on', i === frame.phase));
     d.phase = frame.phase;

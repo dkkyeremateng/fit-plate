@@ -72,7 +72,7 @@ Ignore fields you don't know, because new ones can appear.
 | `internal/training` | The rules: targets, plates, swaps, sharing, bests |
 | `internal/store` | SQLite and its migrations |
 | `web` | The web app: plain files with no build step, included in the program |
-| `tools` | Copies exercises and test cases out of the prototype |
+| `tools` | Copies exercises and test cases out of the prototype, and makes the exercise pictures |
 
 Targets are worked out from the workouts on record each time and never stored, so a late sync, an edit or a deleted workout can't leave a wrong one.
 After changing exercises in the prototype, run `node tools/export-prototype.mjs ../fitplate-gh-premium.html`. Never rename or remove an exercise ID: history uses them.
@@ -80,6 +80,14 @@ After changing exercises in the prototype, run `node tools/export-prototype.mjs 
 In `web/static/js`, `session.js` holds the workout under way, `sync.js` sends it, and `store.js` keeps it on the phone.
 The web app never works out targets, plates or sharing. It shows what the API sent. The files are built into the program, so restart `serve` after changing one.
 Phones pick up a new version the next time the app is opened with a connection, and use it the time after that.
+
+**Exercise pictures.** Every move has a drawing in `moves.js`, which is part of the app and always works. Most also have pictures in `web/static/moves`,
+made by `tools/pictures/make.py` from the Open Exercises Dataset (CC BY 4.0, so keep the credit in Your account). A page shows the drawing first and the picture once it is on the phone.
+Nothing is downloaded when the phone is offline, saves data or is on 2G or 3G, or for 5 minutes after a picture took more than 6 seconds.
+Phones keep pictures apart from the app, so an update doesn't download them again.
+A new exercise needs a drawing, and a picture only if a good one exists.
+These keep their drawings because the source has no good match: band row, kettlebell row, single-leg squat to a chair, lunge to knee drive, superman pull,
+and the warm-up's march and hip hinge.
 
 ## Check it
 

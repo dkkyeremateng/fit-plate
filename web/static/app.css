@@ -130,6 +130,9 @@ button.note { width: 100%; min-height: 50px; font-weight: 650; }
 .stage-head h2 { font-size: 25px; }
 .stage-fig { width: 100%; height: clamp(200px, 58vw, 260px); }
 .stage-fig.low { height: clamp(170px, 48vw, 220px); }
+.stage-fig.picture { position: relative; }
+.stage-fig.picture > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.thumb img { width: 53px; height: 53px; object-fit: contain; }
 .stage.led .stage-head { display: flex; align-items: flex-start; gap: 14px; }
 .led-count { flex: none; min-width: 84px; text-align: center; }
 .led-count .fig { font-size: clamp(64px, 19vw, 96px); line-height: .95; }

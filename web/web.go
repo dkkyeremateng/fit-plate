@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -53,19 +54,30 @@ var site = sync.OnceValues(func() (map[string]file, string) {
 		panic(err) // the files are part of the program
 	}
 	version := hex.EncodeToString(sum.Sum(nil)[:8])
-	var list []string
+	var list, pictures []string
 	for address := range out {
-		if address != "/sw.js" && path.Ext(address) != ".txt" {
+		if isPicture(address) {
+			pictures = append(pictures, address)
+		} else if address != "/sw.js" && path.Ext(address) != ".txt" {
 			list = append(list, address)
 		}
 	}
 	slices.Sort(list)
+	slices.Sort(pictures)
 	names, _ := json.Marshal(list) // plain text always encodes
+	pictureNames, _ := json.Marshal(pictures)
 	worker := out["/sw.js"]
-	worker.body = bytes.ReplaceAll(bytes.ReplaceAll(worker.body, []byte("__VERSION__"), []byte(version)), []byte("__FILES__"), names)
+	for blank, value := range map[string][]byte{"__VERSION__": []byte(version), "__FILES__": names, "__PICTURES__": pictureNames} {
+		worker.body = bytes.ReplaceAll(worker.body, []byte(blank), value)
+	}
 	out["/sw.js"] = worker
 	return out, version
 })
+
+// Pictures of the exercises have a fingerprint in their name, so one that changes gets a new address.
+func isPicture(address string) bool {
+	return strings.HasPrefix(address, "/moves/") && path.Ext(address) == ".webp"
+}
 
 // Everything comes from this address. Nothing on a page can run a script or send data anywhere else.
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
@@ -84,6 +96,9 @@ func Serve(w http.ResponseWriter, r *http.Request) bool {
 	h.Set("Content-Security-Policy", policy)
 	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	h.Set("Cache-Control", "no-cache") // keep it, but ask if it is still the newest
+	if isPicture(r.URL.Path) {
+		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
 	h.Set("ETag", tag)
 	if r.Header.Get("If-None-Match") == tag {
 		w.WriteHeader(http.StatusNotModified)
