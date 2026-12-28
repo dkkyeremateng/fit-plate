@@ -32,13 +32,19 @@ export const GEAR_ART = {
     <path d="M34 48H46L48 57H41L40 54L39 57H32Z" fill="#1E2761" stroke="#1E2761" stroke-width="3" stroke-linejoin="round"/>`]
 };
 
-// A dumbbell with its plates, heaviest on the inside.
+// A spin-lock dumbbell seen from the side, about to scale: the first plate is on the inside and a star nut holds them.
 export function plateArt(end) {
-  const heavy = Math.max(...end), gap = Math.min(7, 28 / end.length), side = dir => end.map((kg, i) => {
-    const h = 10 + 18 * kg / heavy;
-    return `<rect x="${50 + dir * (17 + i * gap) - 3}" y="${16 - h / 2}" width="${gap - 1}" height="${h}" rx="1.5" fill="${i % 2 ? '#3B4BC8' : '#1E2761'}"/>`;
+  const thick = end.map(kg => Math.min(10, 4 + 1.6 * kg)), fit = Math.min(1, 36 / thick.reduce((sum, t) => sum + t, 0));
+  let x = 74.5;
+  const plates = end.map((kg, i) => {
+    const w = thick[i] * fit, h = Math.min(54, 26 + 11 * kg), left = x;
+    x += w;
+    return `<rect x="${left + 0.3}" y="${29 - h / 2}" width="${w - 0.6}" height="${h}" rx="${Math.min(2, w / 3)}" fill="#2B2E3D"/><path d="M${left + w * 0.36} ${32 - h / 2}V${26 + h / 2}" stroke="#5A5F75" stroke-width="${w * 0.14}" stroke-linecap="round"/>`;
   }).join('');
-  return `<svg viewBox="0 0 100 32" width="112" height="36" style="flex:none" aria-hidden="true"><path d="M4 16H96" stroke="#A3A9C4" stroke-width="3" stroke-linecap="round"/><path d="M39 16H61" stroke="#E0A21A" stroke-width="6" stroke-linecap="round"/>${side(-1)}${side(1)}</svg>`;
+  const side = `<path d="M74 29H115" stroke="#4A4E61" stroke-width="5"/><path d="M75 29H115" stroke="#23263A" stroke-width="5" stroke-dasharray="1.2 1.2"/>${plates}
+    <rect x="${x + 0.3}" y="22" width="4.4" height="14" rx="1.5" fill="#D93A2F"/><path d="M${x + 0.3} 26.6h4.4M${x + 0.3} 31.4h4.4" stroke="#A3231B" stroke-width="1"/>`;
+  return `<svg viewBox="0 0 120 58" width="108" height="52" style="flex:none" aria-hidden="true">${side}<g transform="matrix(-1 0 0 1 120 0)">${side}</g>
+    <rect x="45" y="25" width="30" height="8" rx="2" fill="#23263A"/><path d="M50.5 25h7.5v8h-7.5zM62 25h7.5v8h-7.5z" fill="#D93A2F"/></svg>`;
 }
 
 export const CHECK = '<svg fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>';
