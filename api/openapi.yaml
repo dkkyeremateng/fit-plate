@@ -1,0 +1,821 @@
+openapi: 3.0.3
+info:
+  title: FitPlate API
+  version: 1.0.0
+  description: |
+    The API behind the FitPlate web app and any later Android app. This version covers accounts and workouts.
+
+    **Signing in.** `POST /v1/auth/login` returns a token. Send it as `Authorization: Bearer <token>`.
+    A website on the same address can ask for a cookie instead, so its scripts never hold the token.
+
+    **Working offline.** Fetch `/v1/catalogue` and `/v1/training` while online and keep them on the phone.
+    Give each workout a UUID on the phone, save it there after every set, and send the whole workout with
+    `PUT /v1/workouts/{id}` whenever there is a connection. Add 1 to `revision` for every change on the phone.
+    Sending the same workout twice is harmless. To pick up changes made on another device, use `/v1/workouts/changes`.
+
+    **Targets.** Next weights and reps are worked out from the workouts on record, so they are right after a late
+    sync or an edit. An app that works them out offline as well must pass `internal/training/testdata/progression.json`.
+
+    **Changes to this API.** New fields can be added to answers at any time, so ignore fields you don't know.
+    Anything that would break an app gets a new version prefix.
+servers:
+  - url: /
+security:
+  - bearer: []
+  - cookie: []
+tags:
+  - name: Account
+  - name: Training
+  - name: Workouts
+  - name: Service
+paths:
+  /healthz:
+    get:
+      tags: [Service]
+      operationId: getHealth
+      summary: Check that the service and its database are working
+      security: []
+      responses:
+        '200':
+          description: Working
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+        default: { $ref: '#/components/responses/Problem' }
+  /openapi.yaml:
+    get:
+      tags: [Service]
+      operationId: getContract
+      summary: This document
+      security: []
+      responses:
+        '200':
+          description: The contract
+          content:
+            application/yaml:
+              schema: { type: object }
+  /v1/auth/login:
+    post:
+      tags: [Account]
+      operationId: login
+      summary: Sign in
+      description: Too many tries from one address or for one email returns 429 with a `Retry-After` header.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                email: { type: string, maxLength: 254 }
+                password: { type: string, maxLength: 200 }
+                device_name: { type: string, maxLength: 60, example: Pixel 9 }
+                use_cookie: { type: boolean, default: false, description: Set an HttpOnly cookie instead of returning the token. For websites. }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [expires_at, user]
+                properties:
+                  token: { type: string, description: Left out when `use_cookie` is true. }
+                  expires_at: { type: string, format: date-time, description: Moves forward each time the token is used. }
+                  user: { $ref: '#/components/schemas/User' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/auth/logout:
+    post:
+      tags: [Account]
+      operationId: logout
+      summary: Sign out
+      description: Send any unsaved workouts first, because the token stops working straight away.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                everywhere: { type: boolean, default: false, description: Sign out on every device. Use it when a phone is lost. }
+      responses:
+        '204': { description: Signed out }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/me:
+    get:
+      tags: [Account]
+      operationId: getMe
+      summary: Your account
+      responses:
+        '200':
+          description: Your account
+          content: { application/json: { schema: { $ref: '#/components/schemas/User' } } }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [Account]
+      operationId: updateMe
+      summary: Change your account. Fields left out stay as they are
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 40 }
+                timezone: { type: string, example: Africa/Accra, description: IANA time zone name. }
+                experience: { $ref: '#/components/schemas/Experience' }
+                warm_up: { type: boolean }
+                follow_along: { type: boolean }
+                voice: { type: boolean }
+                countdowns: { $ref: '#/components/schemas/Countdowns' }
+      responses:
+        '200':
+          description: Your account
+          content: { application/json: { schema: { $ref: '#/components/schemas/User' } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/me/password:
+    put:
+      tags: [Account]
+      operationId: changePassword
+      summary: Change your password
+      description: Signs out every other device.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              additionalProperties: false
+              properties:
+                current_password: { type: string, maxLength: 200 }
+                new_password: { type: string, minLength: 10, maxLength: 200 }
+      responses:
+        '204': { description: Changed }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/me/equipment:
+    get:
+      tags: [Account]
+      operationId: getEquipment
+      summary: What you have to train with
+      responses:
+        '200':
+          description: Your equipment
+          content: { application/json: { schema: { $ref: '#/components/schemas/Equipment' } } }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Account]
+      operationId: setEquipment
+      summary: Replace your equipment
+      description: Targets then use only weights you can load.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EquipmentInput' } } }
+      responses:
+        '200':
+          description: Your equipment
+          content: { application/json: { schema: { $ref: '#/components/schemas/Equipment' } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner:
+    get:
+      tags: [Account]
+      operationId: getPartner
+      summary: Who you are linked with
+      responses:
+        '200':
+          description: The link. `partner` is null when there isn't one
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [partner]
+                properties:
+                  partner:
+                    type: object
+                    nullable: true
+                    required: [user_id, name, linked_on, can_log_for_them, they_can_log_for_you]
+                    properties:
+                      user_id: { $ref: '#/components/schemas/ID' }
+                      name: { type: string }
+                      linked_on: { type: string, format: date }
+                      can_log_for_them: { type: boolean, description: They let you record their sets when you train on one phone. }
+                      they_can_log_for_you: { type: boolean }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/catalogue:
+    get:
+      tags: [Training]
+      operationId: getCatalogue
+      summary: Every exercise, piece of equipment and warm-up move
+      description: Changes only with a new release. Send `If-None-Match` to skip the download.
+      responses:
+        '200':
+          description: The catalogue
+          headers:
+            ETag: { schema: { type: string } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Catalogue' } } }
+        '304': { description: You already have the newest one }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training:
+    get:
+      tags: [Training]
+      operationId: getTraining
+      summary: Both of your workouts with the next targets, ready to use offline
+      parameters:
+        - name: mode
+          in: query
+          description: |
+            `solo` is you alone. `shared` is two people with your equipment. `separate` is two people with their own.
+            The last two need your partner to let you log for them.
+          schema: { $ref: '#/components/schemas/Mode' }
+      responses:
+        '200':
+          description: Your training
+          content: { application/json: { schema: { $ref: '#/components/schemas/Training' } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/swaps/{label}/{exercise_id}:
+    parameters:
+      - $ref: '#/components/parameters/Label'
+      - $ref: '#/components/parameters/ExerciseID'
+    put:
+      tags: [Training]
+      operationId: swapExercise
+      summary: Use another exercise in place of a planned one, every time
+      description: For a swap that lasts one workout, just log the other exercise. The phone keeps that choice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [use]
+              additionalProperties: false
+              properties:
+                use: { type: string, description: One of the `alternatives` listed for this exercise., example: glute_bridge }
+      responses:
+        '204': { description: Swapped }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Training]
+      operationId: undoSwap
+      summary: Go back to the planned exercise
+      responses:
+        '204': { description: The planned exercise is back }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/targets/{exercise_id}:
+    parameters: [{ $ref: '#/components/parameters/ExerciseID' }]
+    put:
+      tags: [Training]
+      operationId: setTarget
+      summary: Choose your own next weight or reps
+      description: Also used for starting weights.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                weight_kg: { type: number, minimum: 0.5, maximum: 300, description: Needed for exercises with weights. It has to be one you can load. }
+                reps: { type: integer, minimum: 1, maximum: 600, description: 'Reps, or seconds for timed exercises. The bottom of the range if left out.' }
+      responses:
+        '200':
+          description: The new target
+          content: { application/json: { schema: { $ref: '#/components/schemas/Target' } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/targets/{exercise_id}/undo:
+    parameters: [{ $ref: '#/components/parameters/ExerciseID' }]
+    post:
+      tags: [Training]
+      operationId: undoIncrease
+      summary: Undo the increase from your last workout
+      responses:
+        '200':
+          description: The target before the increase
+          content: { application/json: { schema: { $ref: '#/components/schemas/Target' } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/targets/{exercise_id}/easier:
+    parameters: [{ $ref: '#/components/parameters/ExerciseID' }]
+    post:
+      tags: [Training]
+      operationId: answerEasier
+      summary: Answer the offer of an easier target
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Answer' } } }
+      responses:
+        '200':
+          description: The target after your answer
+          content: { application/json: { schema: { $ref: '#/components/schemas/Target' } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/break:
+    post:
+      tags: [Training]
+      operationId: answerBreak
+      summary: Answer the offer of a lighter start after a break
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Answer' } } }
+      responses:
+        '204': { description: Saved. Fetch `/v1/training` again for the new targets }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/workouts:
+    get:
+      tags: [Workouts]
+      operationId: listWorkouts
+      summary: Your finished workouts, newest first
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: '`next_cursor` from the page before.', schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workouts, next_cursor]
+                properties:
+                  workouts: { type: array, items: { $ref: '#/components/schemas/Workout' } }
+                  next_cursor: { type: string, nullable: true, description: Null on the last page. }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/workouts/changes:
+    get:
+      tags: [Workouts]
+      operationId: listWorkoutChanges
+      summary: Workouts added, changed or deleted since you last asked
+      description: For keeping a copy on a phone. Start with `after=0`, save `next_after`, and ask again while `has_more` is true.
+      parameters:
+        - { name: after, in: query, schema: { type: integer, format: int64, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+      responses:
+        '200':
+          description: The changes, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changes, next_after, has_more]
+                properties:
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, deleted, workout]
+                      properties:
+                        id: { $ref: '#/components/schemas/ID' }
+                        deleted: { type: boolean }
+                        workout: { nullable: true, allOf: [{ $ref: '#/components/schemas/Workout' }], description: Null when deleted. }
+                  next_after: { type: integer, format: int64 }
+                  has_more: { type: boolean }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/workouts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, description: A UUID made on the phone., schema: { $ref: '#/components/schemas/ID' } }
+    get:
+      tags: [Workouts]
+      operationId: getWorkout
+      summary: One of your workouts
+      responses:
+        '200':
+          description: The workout
+          content: { application/json: { schema: { $ref: '#/components/schemas/Workout' } } }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Workouts]
+      operationId: saveWorkout
+      summary: Save a workout, under way or finished
+      description: |
+        Send the whole workout each time. It replaces what was saved before.
+
+        - The same `revision` with the same content returns 200 and changes nothing.
+        - A lower `revision`, or the same one with different content, returns 409 with the saved workout in `current`.
+        - A workout you deleted returns 410. Drop it from the phone.
+        - Your own sets are saved even when your partner's can't be. Check `partner_result`.
+        - When editing a joint workout later, leave out `partner`. Their half stays as it is.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/WorkoutInput' } } }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workout, partner_result, next_targets]
+                properties:
+                  workout: { $ref: '#/components/schemas/Workout' }
+                  partner_result:
+                    type: string
+                    nullable: true
+                    enum: [saved, not_allowed, edited_by_partner, deleted_by_partner, null]
+                    description: What happened to your partner's sets. Null if none were sent.
+                  next_targets:
+                    type: array
+                    description: Your new targets for the exercises in this workout. Empty until it is finished.
+                    items: { $ref: '#/components/schemas/Target' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Workouts]
+      operationId: deleteWorkout
+      summary: Delete your half of a workout
+      description: Your partner's sets stay in their history. Deleting twice is harmless.
+      responses:
+        '204': { description: Deleted }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/bests:
+    get:
+      tags: [Workouts]
+      operationId: listBests
+      summary: Your best set for each exercise
+      responses:
+        '200':
+          description: Your bests
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bests]
+                properties:
+                  bests:
+                    type: array
+                    items:
+                      type: object
+                      required: [exercise_id, set, workout_id, performed_on]
+                      properties:
+                        exercise_id: { type: string }
+                        set: { $ref: '#/components/schemas/Load' }
+                        workout_id: { $ref: '#/components/schemas/ID' }
+                        performed_on: { type: string, format: date }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+    cookie: { type: apiKey, in: cookie, name: fitplate_session }
+  parameters:
+    Label: { name: label, in: path, required: true, schema: { $ref: '#/components/schemas/Label' } }
+    ExerciseID: { name: exercise_id, in: path, required: true, schema: { type: string, maxLength: 60 }, example: goblet_squat }
+  responses:
+    Problem:
+      description: Something was wrong. `code` is fixed, so apps can rely on it; the text may change.
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  schemas:
+    ID: { type: string, format: uuid, example: 0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2f11 }
+    Label: { type: string, enum: [A, B], description: For the app only. Show people the workout's name instead. }
+    Mode: { type: string, enum: [solo, shared, separate], default: solo }
+    Experience: { type: string, enum: [new, some, regular], description: Used for first weights and for which swaps are offered. }
+    Felt: { type: string, enum: [easy, good, hard, null], nullable: true }
+    Answer:
+      type: object
+      required: [accept]
+      additionalProperties: false
+      properties:
+        accept: { type: boolean }
+    Problem:
+      type: object
+      required: [status, code, title]
+      properties:
+        status: { type: integer }
+        code:
+          type: string
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, nothing_to_answer, nothing_to_undo, too_many_tries, too_large, server_error]
+        title: { type: string }
+        fields:
+          type: array
+          description: What to fix, for `invalid`.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string, example: 'exercises[0].sets[1].reps' }
+              message: { type: string }
+        current: { allOf: [{ $ref: '#/components/schemas/Workout' }], description: 'The saved workout, for `revision_conflict`.' }
+    User:
+      type: object
+      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, countdowns]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { type: string }
+        email: { type: string }
+        timezone: { type: string }
+        experience: { $ref: '#/components/schemas/Experience' }
+        warm_up: { type: boolean, description: Start each workout with the warm-up. }
+        follow_along: { type: boolean, description: 'Lead the workout hands-free: count reps, time rests and move on by itself.' }
+        voice: { type: boolean, description: Speak the count and what comes next. }
+        countdowns: { $ref: '#/components/schemas/Countdowns' }
+    Countdowns:
+      type: object
+      description: 'Seconds for each countdown. Null means the usual time. When changing them, fields left out stay as they are.'
+      additionalProperties: false
+      properties:
+        rest: { type: integer, nullable: true, minimum: 10, maximum: 300, description: 'After each set. Usually `rest_sec` of the exercise.' }
+        swap: { type: integer, nullable: true, minimum: 5, maximum: 120, description: Between turns with one shared pair. Usually 15. }
+        plates: { type: integer, nullable: true, minimum: 0, maximum: 180, description: Added to a rest when the plates change. Usually 30. }
+        start: { type: integer, nullable: true, minimum: 10, maximum: 180, description: Before the first set. Usually 30. }
+        warm_up: { type: integer, nullable: true, minimum: 5, maximum: 30, description: Before each warm-up move. Usually 5. }
+        side: { type: integer, nullable: true, minimum: 5, maximum: 60, description: Changing sides. Usually 10. }
+        rep: { type: integer, nullable: true, minimum: 0, maximum: 5, description: After each rep. Usually 1. }
+    PlateSet:
+      type: object
+      description: Plates for one pair of dumbbells, both loaded the same.
+      required: [bar_kg, max_per_end, plates]
+      additionalProperties: false
+      properties:
+        bar_kg: { type: number, minimum: 0, maximum: 20, description: One bar with both collars. }
+        max_per_end: { type: integer, minimum: 1, maximum: 8 }
+        plates:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            required: [plate_kg, quantity]
+            additionalProperties: false
+            properties:
+              plate_kg: { type: number, minimum: 0.25, maximum: 50 }
+              quantity: { type: integer, minimum: 1, maximum: 64 }
+    EquipmentInput:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, uniqueItems: true, items: { type: string, enum: [dumbbells, chair, band, kettlebell, bar] } }
+        dumbbell_weights_kg: { type: array, maxItems: 60, items: { type: number, minimum: 0.5, maximum: 100 }, description: Fixed or dial dumbbells. Leave empty to go up in 0.5 kg steps. Not used with `plates`. }
+        plates: { nullable: true, allOf: [{ $ref: '#/components/schemas/PlateSet' }] }
+        kettlebell_weights_kg: { type: array, maxItems: 30, items: { type: number, minimum: 1, maximum: 100 }, description: Leave empty to go up in 4 kg steps. }
+    Equipment:
+      type: object
+      required: [items, dumbbell_weights_kg, plates, kettlebell_weights_kg, plate_loads]
+      properties:
+        items: { type: array, items: { type: string } }
+        dumbbell_weights_kg: { type: array, items: { type: number }, description: 'Every weight one dumbbell can be, worked out from `plates` when there are any.' }
+        plates: { nullable: true, allOf: [{ $ref: '#/components/schemas/PlateSet' }] }
+        kettlebell_weights_kg: { type: array, items: { type: number } }
+        plate_loads:
+          type: array
+          description: Which plates make each weight. Empty without plates.
+          items:
+            type: object
+            required: [weight_kg, end]
+            properties:
+              weight_kg: { type: number }
+              end: { type: array, items: { type: number }, description: 'Plates for each end, heaviest first.' }
+    Catalogue:
+      type: object
+      required: [equipment, exercises, warm_up]
+      properties:
+        equipment:
+          type: array
+          items:
+            type: object
+            required: [id, name, short_name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              short_name: { type: string }
+        exercises:
+          type: array
+          items:
+            type: object
+            required: [id, name, movement, experience, equipment, leave_out_tags, unit, per_side, is_bodyweight, one_dumbbell, default_sets, rep_min, rep_max, rest_sec, tip]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              movement: { type: string, enum: [squat, hinge, lunge, push, pull, core] }
+              experience: { $ref: '#/components/schemas/Experience' }
+              equipment: { type: array, items: { type: string } }
+              leave_out_tags: { type: array, items: { type: string, enum: [lunge, overhead, floor] } }
+              unit: { type: string, enum: [reps, seconds] }
+              per_side: { type: string, enum: ['', side, leg], description: Set when the reps are for each side or leg. }
+              is_bodyweight: { type: boolean, description: Logged without a weight. Bands count too. }
+              one_dumbbell: { type: boolean }
+              default_sets: { type: integer }
+              rep_min: { type: integer }
+              rep_max: { type: integer }
+              rest_sec: { type: integer }
+              tip: { type: string }
+        warm_up:
+          type: array
+          items:
+            type: object
+            required: [move, name, seconds, leave_out_tag, tip]
+            properties:
+              move: { type: string }
+              name: { type: string }
+              seconds: { type: integer }
+              leave_out_tag: { type: string }
+              tip: { type: string }
+    Load:
+      type: object
+      required: [weight_kg, reps]
+      properties:
+        weight_kg: { type: number, nullable: true, description: Null for bodyweight. }
+        reps: { type: integer, description: 'Reps, or seconds for timed exercises.' }
+    PlannedSet:
+      allOf:
+        - $ref: '#/components/schemas/Load'
+        - type: object
+          required: [plates_per_end]
+          properties:
+            plates_per_end: { type: array, nullable: true, items: { type: number }, description: 'Null when no plates are used.' }
+    Target:
+      type: object
+      required: [exercise_id, sets, target_reps, last_time, last_outcome, increase, easier_offer]
+      properties:
+        exercise_id: { type: string }
+        sets: { type: array, items: { $ref: '#/components/schemas/PlannedSet' } }
+        target_reps: { type: integer, description: The fewest reps or seconds to aim for. Send it back as `target_reps` when logging. }
+        last_time:
+          type: object
+          nullable: true
+          required: [workout_id, performed_on, sets]
+          properties:
+            workout_id: { $ref: '#/components/schemas/ID' }
+            performed_on: { type: string, format: date }
+            sets: { type: array, items: { $ref: '#/components/schemas/Load' } }
+        last_outcome:
+          type: string
+          enum: [first_time, same, increase, easy_more_reps, one_more_rep, level_sets, build_reps, held, top_weight, top_reps]
+          description: |
+            What the last workout led to. `increase`: more weight, or more reps for bodyweight. `easy_more_reps`: it felt easy.
+            `one_more_rep`: every set was `guided`, which can't add reps by itself, so aim for one more.
+            `level_sets`: the heaviest weight for every set. `build_reps`: the next weight is a big jump, so add reps first.
+            `held`: it was hard, so the increase waits once. `top_weight` and `top_reps`: nothing further to go up to.
+        next_weight_kg: { type: number, description: 'For `build_reps`, the weight they are working towards.' }
+        increase:
+          type: object
+          nullable: true
+          description: The change filled in for next time. It can be undone.
+          required: [from, to]
+          properties:
+            from: { type: array, items: { $ref: '#/components/schemas/Load' } }
+            to: { $ref: '#/components/schemas/Load' }
+        easier_offer:
+          type: object
+          nullable: true
+          description: Offered after falling short. Nothing changes until it is answered.
+          required: [to, after_one_workout]
+          properties:
+            to: { $ref: '#/components/schemas/Load' }
+            after_one_workout: { type: boolean, description: True when one hard workout was enough. }
+    PersonTarget:
+      type: object
+      required: [user_id, target, easy_set]
+      properties:
+        user_id: { $ref: '#/components/schemas/ID' }
+        target: { $ref: '#/components/schemas/Target' }
+        easy_set:
+          nullable: true
+          allOf: [{ $ref: '#/components/schemas/PlannedSet' }]
+          description: A light set to do first. Don't log it.
+    Training:
+      type: object
+      required: [mode, next, done_today, break_offer, people, workouts]
+      properties:
+        mode: { $ref: '#/components/schemas/Mode' }
+        next: { $ref: '#/components/schemas/Label' }
+        done_today: { nullable: true, allOf: [{ $ref: '#/components/schemas/Workout' }] }
+        break_offer:
+          type: object
+          nullable: true
+          required: [days_away, percent_lighter]
+          properties:
+            days_away: { type: integer }
+            percent_lighter: { type: integer }
+        people:
+          type: array
+          description: You first, then your partner when training together.
+          items:
+            type: object
+            required: [user_id, name, is_you]
+            properties:
+              user_id: { $ref: '#/components/schemas/ID' }
+              name: { type: string }
+              is_you: { type: boolean }
+        workouts:
+          type: array
+          items:
+            type: object
+            required: [label, name, minutes, exercises]
+            properties:
+              label: { $ref: '#/components/schemas/Label' }
+              name: { type: string, example: Squat and row }
+              minutes: { type: integer, description: Rough length without the warm-up. }
+              exercises:
+                type: array
+                items:
+                  type: object
+                  required: [planned_id, exercise_id, sets, rep_min, rep_max, rest_sec, missing_equipment, sharing, targets, alternatives]
+                  properties:
+                    planned_id: { type: string, description: Use it in the swap addresses. }
+                    exercise_id: { type: string, description: What to do. Different from `planned_id` after a swap. }
+                    sets: { type: integer }
+                    rep_min: { type: integer }
+                    rep_max: { type: integer }
+                    rest_sec: { type: integer }
+                    missing_equipment: { type: array, items: { type: string } }
+                    sharing: { type: string, nullable: true, enum: [each, turns, blocks, null], description: 'How two people share one pair: at the same time, swapping after every set, or one after the other.' }
+                    targets: { type: array, items: { $ref: '#/components/schemas/PersonTarget' } }
+                    alternatives:
+                      type: array
+                      items:
+                        type: object
+                        required: [exercise_id, reason, sets, rep_min, rep_max, rest_sec, sharing, targets]
+                        properties:
+                          exercise_id: { type: string }
+                          reason: { type: string }
+                          sets: { type: integer }
+                          rep_min: { type: integer }
+                          rep_max: { type: integer }
+                          rest_sec: { type: integer }
+                          sharing: { type: string, nullable: true, enum: [each, turns, blocks, null] }
+                          targets: { type: array, items: { $ref: '#/components/schemas/PersonTarget' } }
+    ExerciseLog:
+      type: object
+      required: [exercise_id, sets]
+      additionalProperties: false
+      properties:
+        exercise_id: { type: string, maxLength: 60 }
+        felt: { $ref: '#/components/schemas/Felt' }
+        sets:
+          type: array
+          minItems: 1
+          maxItems: 12
+          description: Only the sets that were done, in order.
+          items:
+            type: object
+            required: [reps]
+            additionalProperties: false
+            properties:
+              weight_kg: { type: number, nullable: true, minimum: 0.25, maximum: 300, description: Needed with weights. Leave out for bodyweight. }
+              reps: { type: integer, minimum: 1, maximum: 600 }
+              target_reps: { type: integer, minimum: 1, maximum: 600, description: The target at the time. The bottom of the range if left out. }
+              guided: { type: boolean, default: false, description: 'True when the app led the set and every rep it counted was done. Leave out if the person changed the number.' }
+    WorkoutInput:
+      type: object
+      required: [revision, label, status, exercises]
+      additionalProperties: false
+      properties:
+        revision: { type: integer, minimum: 1, maximum: 1000000000 }
+        label: { $ref: '#/components/schemas/Label' }
+        mode: { $ref: '#/components/schemas/Mode' }
+        status: { type: string, enum: [in_progress, finished], description: A finished workout can't go back to in progress. }
+        started_at: { type: string, format: date-time, nullable: true, description: Needed when sending a partner's sets. }
+        finished_at: { type: string, format: date-time, nullable: true }
+        performed_on: { type: string, format: date, nullable: true, description: 'The day it counts for, up to two years back. Worked out from `finished_at` in your time zone if left out.' }
+        exercises: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/ExerciseLog' } }
+        partner:
+          type: object
+          nullable: true
+          description: Your partner's sets, logged on this phone.
+          required: [user_id, exercises]
+          additionalProperties: false
+          properties:
+            user_id: { $ref: '#/components/schemas/ID' }
+            exercises: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/ExerciseLog' } }
+    Workout:
+      type: object
+      required: [id, revision, label, name, mode, status, started_at, finished_at, performed_on, with_partner, exercises, new_bests]
+      description: Your half only. Your partner's sets are never included.
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        revision: { type: integer }
+        label: { $ref: '#/components/schemas/Label' }
+        name: { type: string }
+        mode: { $ref: '#/components/schemas/Mode' }
+        status: { type: string, enum: [in_progress, finished] }
+        started_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
+        performed_on: { type: string, format: date, nullable: true }
+        with_partner: { type: boolean }
+        exercises:
+          type: array
+          items:
+            type: object
+            required: [exercise_id, felt, sets]
+            properties:
+              exercise_id: { type: string }
+              felt: { $ref: '#/components/schemas/Felt' }
+              sets:
+                type: array
+                items:
+                  type: object
+                  required: [weight_kg, reps, target_reps, guided]
+                  properties:
+                    weight_kg: { type: number, nullable: true }
+                    reps: { type: integer }
+                    target_reps: { type: integer }
+                    guided: { type: boolean }
+        new_bests: { type: array, items: { type: string }, description: Exercises with a new best in this workout. }

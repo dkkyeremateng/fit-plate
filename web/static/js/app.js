@@ -1,0 +1,254 @@
+// Puts it together: drawing the page, logging sets, and starting up.
+import { call, why } from './api.js';
+import { state, sub, openLast, save, onOtherTab } from './store.js';
+import { onSync, refresh, sync, waiting } from './sync.js';
+import { $, actions, ask, plural, redraw, reducedMotion, sheetOpen, toast } from './ui.js';
+import { demoClock, mountDemos } from './demos.js';
+import { letSleep, openAudio, say, stayAwake } from './sound.js';
+import { restOf } from './pace.js';
+import { felt, guide, guideLost, guideTo, startGuide, startWarmUp, stopGuide, stopWarmUp, warm } from './follow.js';
+import { allRows, canTrainTogether, changed, current, drop, exercise, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, timed, together, underWay, useTarget, view, workout } from './session.js';
+import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from './timers.js';
+import { dockHTML, workoutHTML } from './views.js';
+import { historyHTML } from './history.js';
+import { signInHTML } from './account.js';
+import { app } from './hub.js';
+import './sheets.js';
+
+/* ---------------------- Drawing ---------------------- */
+function render() {
+  if (state.draft?.gone) { // finished or deleted on another device
+    app.stopTimers();
+    state.draft = null;
+    save();
+    toast('This workout was finished on another device');
+  }
+  if (guideLost()) {
+    stopGuide();
+    toast('Your workout changed, so follow along has stopped');
+  }
+  const signedIn = !!state.me, on = underWay();
+  $('app').classList.toggle('alone', !signedIn);
+  document.querySelectorAll('.nav-btn').forEach(b => JSON.parse(b.dataset.args)[0] === app.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('btn-wakelock').classList.toggle('hidden', !on || app.tab !== 'workout');
+  $('btn-account').classList.toggle('hidden', !signedIn);
+  $('btn-account').textContent = state.me?.name[0].toUpperCase() || '';
+  if (signedIn) {
+    const hour = new Date().getHours(), left = waiting().length;
+    $('page-sub').textContent = on ? savedWords() : left ? `${plural(left, 'workout')} saved on this phone, not synced yet` : new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('page-title').textContent = app.tab === 'history' ? 'History' : on ? 'Workout' : `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${state.me.name}`;
+  } else {
+    $('page-sub').textContent = 'Sign in to start';
+    $('page-title').textContent = 'FitPlate';
+  }
+  redraw($('main-content'), !signedIn ? signInHTML() : app.tab === 'history' ? historyHTML() : workoutHTML());
+  mountDemos();
+  dock();
+}
+
+let readyAt = 0, shown = null; // a second tap straight after the first is ignored, so one tap never counts twice
+function dock() {
+  const here = app.tab === 'workout', html = state.me && underWay() ? dockHTML(here) : '';
+  $('dock').classList.toggle('hidden', !html && !rest.on);
+  paintRest();
+  if (html === shown) return;
+  shown = html;
+  const box = $('dock-actions'), had = box.contains(document.activeElement);
+  redraw(box, html);
+  if (had && !box.contains(document.activeElement)) box.querySelector('.btn')?.focus({ preventScroll: true });
+}
+$('dock-actions').addEventListener('click', event => {
+  if (!event.target.closest('.btn')) return;
+  if (Date.now() >= readyAt) { readyAt = Date.now() + 450; return; }
+  event.stopPropagation();
+}, true);
+
+// Bring the next thing to tap into view. A new exercise shows from the top, so you see what it is.
+let seen = null;
+function reveal(p) {
+  const now = current()?.id || null, moved = now !== seen;
+  seen = now;
+  const el = moved && now ? document.querySelector('[data-exercise]') : document.querySelector(`[data-active-set="${p}"]`) || document.querySelector('[data-active-set]') || document.querySelector('[data-finish]');
+  el?.scrollIntoView({ block: moved && now ? 'start' : 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
+}
+const stopTimers = () => { stopRest(); stopClock(); stopWarmUp(); stopGuide(); };
+Object.assign(app, { render, dock, stopTimers, saveWorkout });
+
+actions.openTab = tab => {
+  app.tab = tab;
+  render();
+  scrollTo({ top: 0 });
+  $('page-title').focus({ preventScroll: true });
+};
+
+/* ---------------------- Before and after ---------------------- */
+actions.startWorkout = () => {
+  openAudio(); // needs this tap
+  start();
+  seen = current()?.id;
+  if (state.me.follow_along) stayAwake();
+  if (state.me.warm_up) startWarmUp();
+  else if (state.me.follow_along) return startGuide();
+  stopClock();
+  render();
+  scrollTo({ top: 0 });
+};
+actions.switchWorkout = label => { view.label = label; render(); };
+actions.startAnother = () => { view.again = true; render(); scrollTo({ top: 0 }); };
+actions.openSetup = () => { view.setup = true; render(); };
+function setUp(change) {
+  Object.assign(state.choices, change);
+  save();
+  if (underWay()) { stopTimers(); rebuild(); } else stopClock();
+  render();
+}
+actions.setTogether = both => setUp({ together: both });
+actions.setSharing = how => setUp({ sharing: how });
+actions.setTimer = timer => { state.choices.timer = timer; save(); stopClock(); render(); };
+actions.setTurnSec = sec => { state.choices.turnSec = sec; save(); stopClock(); render(); };
+
+const progress = () => { const rows = allRows(); return [rows.filter(r => r.done).length, rows.length]; };
+actions.finishWorkout = () => {
+  const [done, all] = progress();
+  if (done === all) return saveWorkout();
+  ask({ title: `Finish with ${done} of ${all} sets done?`, body: 'Only ticked sets are saved to your history.', yes: 'Finish workout', no: 'Keep going', onYes: saveWorkout });
+};
+actions.leaveWorkout = () => { stopTimers(); letSleep(); drop(); render(); scrollTo({ top: 0 }); };
+function saveWorkout() {
+  if (!state.draft || !progress()[0]) return;
+  const led = !!guide;
+  stopTimers();
+  if (led) say('Workout saved');
+  letSleep();
+  finish();
+  const bests = state.done?.new_bests.length;
+  render();
+  scrollTo({ top: 0 });
+  toast(bests ? `Workout saved with ${plural(bests, 'new best')}` : 'Workout saved');
+}
+
+/* ---------------------- Logging by hand ---------------------- */
+actions.openExercise = id => {
+  if (guide && guideTo(id)) return;
+  workout().open = id;
+  seen = null;
+  changed();
+  render();
+  reveal(workout().turn);
+};
+actions.nextExercise = id => {
+  stopRest();
+  if (app.tab === 'workout') return actions.openExercise(id);
+  workout().open = id;
+  dock();
+};
+actions.adjustSet = (id, i, field, dir, p) => {
+  const ex = exercise(id), rows = setsOf(ex, p);
+  if (field === 'weight') {
+    const weight = stepWeight(ex, p, rows[i].weight, dir);
+    rows.slice(i).forEach(r => { if (!r.done) r.weight = weight; }); // the later sets follow, so you only dial it in once
+  } else {
+    rows[i].reps = Math.min(600, Math.max(1, rows[i].reps + dir * (timed(ex) ? 5 : 1)));
+    rows[i].own = true; // chosen by hand
+  }
+  changed();
+  render();
+};
+actions.logSet = (id, i, p) => {
+  const ex = exercise(id), row = setsOf(ex, p)[i], style = sharing(ex);
+  if (row.done) return;
+  Object.assign(row, { done: true, guided: false });
+  workout().open = id;
+  view.setup = false;
+  const finished = isDone(ex), more = hasLeft(ex, p), stay = finished && !clock.on; // to ask how it felt. A running clock moves on by itself
+  const wait = () => { startRest(restOf(ex)); rest.who.add(p); };
+  if (style === 'turns') handOver(p);
+  else if (style === 'blocks') {
+    // Between their own sets they rest. After the last one, the other person loads up.
+    workout().turn = more ? p : other(p);
+    if (more) wait();
+    else {
+      stopRest();
+      if (!finished) toast(`Change the plates for ${rawName(other(p))}`);
+    }
+  } else if (style || !together() || state.choices.timer === 'rest') wait();
+  if (finished && !nextUp(ex)) stopRest(); // that was the whole workout
+  if (finished && !stay) workout().open = null;
+  changed();
+  render();
+  if (!stay) reveal(oneAtATime(ex) ? workout().turn : p);
+};
+actions.undoSet = (id, i, p) => {
+  const ex = exercise(id);
+  Object.assign(setsOf(ex, p)[i], { done: false, guided: false });
+  delete workout().felt[id]?.[p];
+  workout().open = id;
+  if (rest.who.delete(p) && !rest.who.size) stopRest();
+  changed();
+  render();
+};
+actions.startSet = p => {
+  rest.who.delete(p);
+  if (![...rest.who].some(q => lifters().includes(q) && hasLeft(current(), q))) stopRest();
+  dock();
+  reveal(p);
+};
+actions.showSet = () => document.querySelector('[data-active-set]')?.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
+actions.giveTurn = p => { workout().turn = p; Object.assign(clock, { phase: 'work', sec: state.choices.turnSec, passed: false }); changed(); render(); };
+actions.feel = (id, p, how) => {
+  const all = workout().felt[id] ||= {};
+  if (all[p] === how) delete all[p]; else all[p] = how; // tap again to clear it
+  felt();
+  changed();
+  render();
+};
+actions.demoVariant = (id, variant) => { Object.assign(demoClock(id), { variant, sec: 0, fresh: true }); render(); };
+
+/* ---------------------- Answers that need the API ---------------------- */
+async function answer(request, use) {
+  try { use(await request()); } catch (error) { return toast(why(error)); }
+  render();
+}
+actions.undoIncrease = id => answer(() => call('POST', `/v1/training/targets/${id}/undo`), useTarget);
+actions.answerEasier = (id, accept) => answer(() => call('POST', `/v1/training/targets/${id}/easier`, { accept }), useTarget);
+actions.answerBreak = accept => answer(() => call('POST', '/v1/training/break', { accept }), () => {
+  for (const t of Object.values(state.training)) t.break_offer = null;
+  state.stale = true;
+  sync();
+  toast(accept ? 'Lighter start set' : 'Weights kept');
+});
+actions.retrySend = id => { delete state.outbox[id].refused; save(); sync(); render(); };
+actions.dropSend = id => ask({ title: 'Remove this workout?', body: 'Its sets are only on this phone, so they will be gone.', yes: 'Remove', no: 'Keep it', danger: true, onYes() {
+  delete state.outbox[id];
+  if (state.done?.id === id) state.done = null;
+  state.stale = true;
+  save();
+  sync();
+  render();
+} });
+actions.tryAgain = () => refresh(true);
+
+/* ---------------------- Starting up ---------------------- */
+// While a workout is led, the page is redrawn by its own steps. Only the words at the top change when it syncs.
+onSync(() => {
+  if (!state.me || (!guide && !warm && !sheetOpen())) return render();
+  $('page-sub').textContent = underWay() ? savedWords() : $('page-sub').textContent;
+  if (state.draft?.gone) render();
+});
+onOtherTab(() => { if (!sheetOpen()) render(); });
+
+// A workout left open for hours was probably over.
+function leftOpen() {
+  const d = state.draft;
+  if (!d || Date.now() - d.touched < 4 * 3600e3) return;
+  const [done, all] = progress();
+  if (!done) { drop(); return render(); }
+  ask({ title: `Finish your ${d.name.toLowerCase()} workout?`, body: `You did ${done} of ${all} sets on ${new Date(d.touched).toLocaleDateString('en-GB', { weekday: 'long' })} and didn't finish it.`, yes: 'Save it', no: 'Carry on', onYes: saveWorkout, onNo: changed });
+}
+
+openLast();
+stopClock();
+render();
+leftOpen();
+refresh(true).then(() => { if (state.me && !canTrainTogether() && state.choices.together) setUp({ together: false }); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline use is off', error));

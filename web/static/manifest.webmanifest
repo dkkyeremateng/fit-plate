@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "FitPlate",
+  "short_name": "FitPlate",
+  "description": "Dumbbell workouts for you and your partner",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ECEEF5",
+  "theme_color": "#ECEEF5",
+  "icons": [
+    { "src": "/icons/icon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "/icons/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/icons/icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/icons/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

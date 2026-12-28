@@ -1,0 +1,294 @@
+// Command fitplate runs the FitPlate API and looks after its accounts and backups.
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/mail"
+	"os"
+	"os/signal"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+	_ "time/tzdata" // so time zones work in a bare container
+
+	"golang.org/x/term"
+
+	"fitplate/internal/httpapi"
+	"fitplate/internal/store"
+)
+
+const usage = `Usage:
+  fitplate serve                                       run the API and the web app
+  fitplate user add -name NAME -email EMAIL            add an account (asks for a password)
+                    [-timezone Africa/Accra] [-experience new|some|regular]
+  fitplate user password -email EMAIL                  set a new password and sign out every device
+  fitplate partner link [-log-for-each-other] EMAIL EMAIL
+  fitplate partner unlink EMAIL
+  fitplate backup FILE                                 copy the database while the API runs
+  fitplate health                                      check a running API
+
+Settings, from the environment:
+  FITPLATE_DB            database file (data/fitplate.db)
+  FITPLATE_ADDR          address to listen on (127.0.0.1:8080)
+  FITPLATE_HTTPS         set to 1 when people reach it over HTTPS
+  FITPLATE_BEHIND_PROXY  set to 1 only behind a proxy that sets X-Forwarded-For
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:], os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "fitplate:", err)
+		stop()
+		os.Exit(1)
+	}
+}
+
+func env(name, usual string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return usual
+}
+
+func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err error) {
+	command := strings.Join(args[:min(1, len(args))], "")
+	if command == "user" || command == "partner" {
+		command = strings.Join(args[:min(2, len(args))], " ")
+	}
+	rest := args[min(len(args), len(strings.Fields(command))):]
+	if command == "health" {
+		return health(ctx)
+	}
+	if !slices.Contains([]string{"serve", "user add", "user password", "partner link", "partner unlink", "backup"}, command) {
+		fmt.Fprint(out, usage)
+		if command == "" || command == "help" {
+			return nil
+		}
+		return fmt.Errorf("unknown command %q", strings.Join(args, " "))
+	}
+	st, err := store.Open(ctx, env("FITPLATE_DB", "data/fitplate.db"))
+	if err != nil {
+		return fmt.Errorf("open the database: %w", err)
+	}
+	defer func() { err = errors.Join(err, st.Close()) }()
+	switch command {
+	case "serve":
+		return serve(ctx, st)
+	case "user add":
+		return addUser(ctx, st, rest, in, out)
+	case "user password":
+		return setPassword(ctx, st, rest, in, out)
+	case "partner link":
+		return link(ctx, st, rest, out)
+	case "partner unlink":
+		return unlink(ctx, st, rest, out)
+	}
+	if len(rest) != 1 {
+		return errors.New("say which file to write")
+	}
+	if err := st.Backup(ctx, rest[0]); err != nil {
+		return err
+	}
+	fmt.Fprintln(out, "Backed up to", rest[0])
+	return nil
+}
+
+func serve(ctx context.Context, st *store.Store) error {
+	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	srv := &http.Server{
+		Addr:              env("FITPLATE_ADDR", "127.0.0.1:8080"),
+		Handler:           httpapi.New(st, httpapi.Options{SecureCookies: os.Getenv("FITPLATE_HTTPS") == "1", BehindProxy: os.Getenv("FITPLATE_BEHIND_PROXY") == "1", Log: log}),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    16 << 10,
+	}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	log.Info("listening", "address", srv.Addr)
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("stopping")
+	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	return srv.Shutdown(last) // lets requests under way finish
+}
+
+func health(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	addr := env("FITPLATE_ADDR", "127.0.0.1:8080")
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+strings.Replace(addr, "0.0.0.0", "127.0.0.1", 1)+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	if res.StatusCode != http.StatusOK {
+		err = fmt.Errorf("the API answered %s", res.Status)
+	}
+	return errors.Join(err, res.Body.Close())
+}
+
+// askPassword reads a password without showing it. It is never a flag, so it stays out of the shell's history.
+func askPassword(in *os.File, out io.Writer) (string, error) {
+	var password string
+	if fd := int(in.Fd()); term.IsTerminal(fd) {
+		fmt.Fprint(out, "Password, at least 10 characters: ")
+		first, err := term.ReadPassword(fd)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprint(out, "\nThe same again: ")
+		second, err := term.ReadPassword(fd)
+		fmt.Fprintln(out)
+		if err != nil {
+			return "", err
+		}
+		if string(first) != string(second) {
+			return "", errors.New("those two don't match")
+		}
+		password = string(first)
+	} else {
+		line, err := bufio.NewReader(in).ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", err
+		}
+		password = strings.TrimRight(line, "\r\n")
+	}
+	if why := httpapi.CheckPassword(password); why != "" {
+		return "", errors.New(why)
+	}
+	return password, nil
+}
+
+func addUser(ctx context.Context, st *store.Store, args []string, in *os.File, out io.Writer) error {
+	flags := flag.NewFlagSet("user add", flag.ContinueOnError)
+	name := flags.String("name", "", "their name")
+	email := flags.String("email", "", "their email")
+	zone := flags.String("timezone", "Africa/Accra", "their time zone")
+	experience := flags.String("experience", "new", "new, some or regular")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	tidy, why := httpapi.CheckName(*name)
+	if why != "" {
+		return errors.New("-name: " + why)
+	}
+	address, err := mail.ParseAddress(*email)
+	if err != nil || address.Address != strings.TrimSpace(*email) {
+		return errors.New("-email: that isn't an email address")
+	}
+	if why := httpapi.CheckTimezone(*zone); why != "" {
+		return errors.New("-timezone: " + why)
+	}
+	level := slices.Index([]string{"new", "some", "regular"}, *experience)
+	if level < 0 {
+		return errors.New("-experience: use new, some or regular")
+	}
+	password, err := askPassword(in, out)
+	if err != nil {
+		return err
+	}
+	u, err := st.AddUser(ctx, store.User{Name: tidy, Email: strings.ToLower(address.Address), PasswordHash: httpapi.HashPassword(password), Timezone: *zone, Experience: level, WarmUp: true})
+	if errors.Is(err, store.ErrTaken) {
+		return errors.New("there is already an account with that email")
+	} else if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Added %s (%s)\n", u.Name, u.Email)
+	return nil
+}
+
+func find(ctx context.Context, st *store.Store, email string) (store.User, error) {
+	u, err := st.UserByEmail(ctx, strings.TrimSpace(email))
+	if errors.Is(err, store.ErrNotFound) {
+		return u, fmt.Errorf("there is no account for %q", email)
+	}
+	return u, err
+}
+
+func setPassword(ctx context.Context, st *store.Store, args []string, in *os.File, out io.Writer) error {
+	flags := flag.NewFlagSet("user password", flag.ContinueOnError)
+	email := flags.String("email", "", "their email")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	u, err := find(ctx, st, *email)
+	if err != nil {
+		return err
+	}
+	password, err := askPassword(in, out)
+	if err != nil {
+		return err
+	}
+	if err := st.SetPassword(ctx, u.ID, httpapi.HashPassword(password), nil); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Changed. %s is signed out on every device\n", u.Name)
+	return nil
+}
+
+func link(ctx context.Context, st *store.Store, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("partner link", flag.ContinueOnError)
+	logFor := flags.Bool("log-for-each-other", false, "let each record the other's sets on one phone")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 2 {
+		return errors.New("give two emails, after any flags")
+	}
+	a, err := find(ctx, st, flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	b, err := find(ctx, st, flags.Arg(1))
+	if err != nil {
+		return err
+	}
+	if a.ID == b.ID {
+		return errors.New("those are the same account")
+	}
+	if err := st.Link(ctx, a.ID, b.ID, *logFor); errors.Is(err, store.ErrTaken) {
+		return errors.New("one of them already has a partner")
+	} else if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Linked %s and %s\n", a.Name, b.Name)
+	return nil
+}
+
+func unlink(ctx context.Context, st *store.Store, args []string, out io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("give one email")
+	}
+	u, err := find(ctx, st, args[0])
+	if err != nil {
+		return err
+	}
+	if err := st.Unlink(ctx, u.ID); errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("%s has no partner", u.Name)
+	} else if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "Unlinked %s. Both people keep their own workouts\n", u.Name)
+	return nil
+}

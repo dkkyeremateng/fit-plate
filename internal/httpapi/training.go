@@ -1,0 +1,574 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+
+	"fitplate/internal/store"
+	"fitplate/internal/training"
+)
+
+type exerciseReply struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Movement     string   `json:"movement"`
+	Experience   string   `json:"experience"`
+	Equipment    []string `json:"equipment"`
+	LeaveOutTags []string `json:"leave_out_tags"`
+	Unit         string   `json:"unit"`
+	PerSide      string   `json:"per_side"`
+	IsBodyweight bool     `json:"is_bodyweight"`
+	OneDumbbell  bool     `json:"one_dumbbell"`
+	Sets         int      `json:"default_sets"`
+	RepMin       int      `json:"rep_min"`
+	RepMax       int      `json:"rep_max"`
+	RestSec      int      `json:"rest_sec"`
+	Tip          string   `json:"tip"`
+}
+
+// catalogueBody is made once, because the list only changes with a new release.
+var catalogueBody = sync.OnceValues(func() ([]byte, string) {
+	type item struct {
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		ShortName string `json:"short_name"`
+	}
+	out := struct {
+		Equipment []item                `json:"equipment"`
+		Exercises []exerciseReply       `json:"exercises"`
+		WarmUp    []training.WarmUpMove `json:"warm_up"`
+	}{WarmUp: training.WarmUp()}
+	for _, e := range training.EquipmentItems() {
+		out.Equipment = append(out.Equipment, item{e.ID, e.Name, e.ShortName})
+	}
+	for _, e := range training.Exercises() {
+		out.Exercises = append(out.Exercises, exerciseReply{e.ID, e.Name, e.Movement, experiences[e.Level], e.Equipment, e.LeaveOutTags, e.Unit, e.PerSide, e.IsBodyweight, e.OneDumbbell, e.Sets, e.RepMin, e.RepMax, e.RestSec, e.Tip})
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		panic(err) // plain values always encode
+	}
+	sum := sha256.Sum256(raw)
+	return raw, `"` + hex.EncodeToString(sum[:8]) + `"`
+})
+
+func (s *server) getCatalogue(w http.ResponseWriter, r *http.Request, _ store.User) error {
+	raw, tag := catalogueBody()
+	w.Header().Set("ETag", tag)
+	w.Header().Set("Cache-Control", "private, no-cache") // keep it, but ask if it is still the newest
+	if r.Header.Get("If-None-Match") == tag {
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
+	return reply(w, json.RawMessage(raw))
+}
+
+type loadReply struct {
+	WeightKg *float64 `json:"weight_kg"`
+	Reps     int      `json:"reps"`
+}
+
+type plannedSet struct {
+	loadReply
+	PlatesPerEnd []float64 `json:"plates_per_end"`
+}
+
+type lastTimeReply struct {
+	WorkoutID   string      `json:"workout_id"`
+	PerformedOn string      `json:"performed_on"`
+	Sets        []loadReply `json:"sets"`
+}
+
+type increaseReply struct {
+	From []loadReply `json:"from"`
+	To   loadReply   `json:"to"`
+}
+
+type easierReply struct {
+	To       loadReply `json:"to"`
+	AfterOne bool      `json:"after_one_workout"`
+}
+
+type targetReply struct {
+	ExerciseID  string         `json:"exercise_id"`
+	Sets        []plannedSet   `json:"sets"`
+	TargetReps  int            `json:"target_reps"`
+	LastTime    *lastTimeReply `json:"last_time"`
+	LastOutcome string         `json:"last_outcome"`
+	NextWeight  float64        `json:"next_weight_kg,omitempty"`
+	Increase    *increaseReply `json:"increase"`
+	EasierOffer *easierReply   `json:"easier_offer"`
+}
+
+func replyLoad(e training.Exercise, l training.Load) loadReply {
+	if e.IsBodyweight {
+		return loadReply{nil, l.Reps}
+	}
+	return loadReply{&l.Weight, l.Reps}
+}
+
+func replyLoads(e training.Exercise, list []training.Load) []loadReply {
+	out := []loadReply{}
+	for _, l := range list {
+		out = append(out, replyLoad(e, l))
+	}
+	return out
+}
+
+func replyPlanned(e training.Exercise, g training.Gear, l training.Load) plannedSet {
+	return plannedSet{replyLoad(e, l), g.PlatesPerEnd(e, l.Weight)}
+}
+
+func replyTarget(e training.Exercise, g training.Gear, t training.Target) targetReply {
+	out := targetReply{ExerciseID: e.ID, Sets: []plannedSet{}, TargetReps: t.Goal, LastOutcome: t.Outcome, NextWeight: t.NextWeight}
+	for _, l := range t.Sets {
+		out.Sets = append(out.Sets, replyPlanned(e, g, l))
+	}
+	if t.Last != nil {
+		last := lastTimeReply{WorkoutID: t.Last.ID, PerformedOn: t.Last.Date}
+		for _, set := range t.Last.Lifts[e.ID].Sets {
+			last.Sets = append(last.Sets, replyLoad(e, training.Load{Weight: set.Weight, Reps: set.Reps}))
+		}
+		out.LastTime = &last
+	}
+	if t.From != nil {
+		out.Increase = &increaseReply{replyLoads(e, t.From), replyLoad(e, t.Sets[0])}
+	}
+	if t.Easier != nil {
+		out.EasierOffer = &easierReply{replyLoad(e, *t.Easier), t.EasierOnce}
+	}
+	return out
+}
+
+// lifter is one person in a training session.
+type lifter struct {
+	user   store.User
+	gear   training.Gear // what they lift with in this session
+	record store.Record
+	isYou  bool
+}
+
+func (l lifter) target(e training.Exercise) training.Target {
+	return training.NextTarget(e, l.gear, l.user.Experience, l.record.History, l.record.Answers)
+}
+
+func (s *server) lifter(ctx context.Context, u store.User) (lifter, error) {
+	gear, err := s.store.Gear(ctx, u.ID)
+	if err != nil {
+		return lifter{}, err
+	}
+	record, err := s.store.Record(ctx, u.ID)
+	return lifter{user: u, gear: gear, record: record}, err
+}
+
+// planned lists a workout's exercises as planned, and as done after any lasting swaps.
+func planned(label string, swaps map[string]map[string]string) (plan, doing []training.Exercise) {
+	plan = training.Planned(label)
+	doing = slices.Clone(plan)
+	for i, e := range plan {
+		if swap, ok := training.ExerciseByID(swaps[label][e.ID]); ok {
+			doing[i] = swap
+		}
+	}
+	return plan, doing
+}
+
+func workoutName(label string, swaps map[string]map[string]string) string {
+	_, mine := planned(label, swaps)
+	_, other := planned(training.OtherLabel(label), swaps)
+	return training.WorkoutName(mine, other)
+}
+
+// alternatives lists what can fill a slot. After a swap, the planned exercise comes first.
+func (l lifter) alternatives(plan, doing training.Exercise, all []training.Exercise) []training.Alternative {
+	list := l.gear.Alternatives(plan, l.user.Experience, all)
+	if plan.ID != doing.ID {
+		list = append([]training.Alternative{{ExerciseID: plan.ID, Reason: "Your planned exercise"}}, list...)
+	}
+	return list
+}
+
+type personTarget struct {
+	UserID  string      `json:"user_id"`
+	Target  targetReply `json:"target"`
+	EasySet *plannedSet `json:"easy_set"`
+}
+
+type alternativeReply struct {
+	ExerciseID string         `json:"exercise_id"`
+	Reason     string         `json:"reason"`
+	Sets       int            `json:"sets"`
+	RepMin     int            `json:"rep_min"`
+	RepMax     int            `json:"rep_max"`
+	RestSec    int            `json:"rest_sec"`
+	Sharing    *string        `json:"sharing"`
+	Targets    []personTarget `json:"targets"`
+}
+
+type slotReply struct {
+	PlannedID    string             `json:"planned_id"`
+	ExerciseID   string             `json:"exercise_id"`
+	Sets         int                `json:"sets"`
+	RepMin       int                `json:"rep_min"`
+	RepMax       int                `json:"rep_max"`
+	RestSec      int                `json:"rest_sec"`
+	Missing      []string           `json:"missing_equipment"`
+	Sharing      *string            `json:"sharing"`
+	Targets      []personTarget     `json:"targets"`
+	Alternatives []alternativeReply `json:"alternatives"`
+}
+
+type plannedWorkout struct {
+	Label     string      `json:"label"`
+	Name      string      `json:"name"`
+	Minutes   int         `json:"minutes"`
+	Exercises []slotReply `json:"exercises"`
+}
+
+type personReply struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+	IsYou  bool   `json:"is_you"`
+}
+
+type breakReply struct {
+	DaysAway int `json:"days_away"`
+	Percent  int `json:"percent_lighter"`
+}
+
+type trainingReply struct {
+	Mode      string           `json:"mode"`
+	Next      string           `json:"next"`
+	DoneToday *workoutReply    `json:"done_today"`
+	Break     *breakReply      `json:"break_offer"`
+	People    []personReply    `json:"people"`
+	Workouts  []plannedWorkout `json:"workouts"`
+}
+
+func (s *server) getTraining(w http.ResponseWriter, r *http.Request, u store.User) error {
+	mode := r.URL.Query().Get("mode")
+	if mode == "" {
+		mode = "solo"
+	}
+	if !slices.Contains([]string{"solo", "shared", "separate"}, mode) {
+		return invalid(fieldError{"mode", "Use solo, shared or separate."})
+	}
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	me.isYou = true
+	people := []lifter{me}
+	if mode != "solo" {
+		p, err := s.store.Partner(r.Context(), u.ID)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && !p.CanLogForThem) {
+			return problem{Status: http.StatusConflict, Code: "partner_not_available", Title: "Training together on one phone needs a linked partner who lets you log for them."}
+		} else if err != nil {
+			return err
+		}
+		them, err := s.lifter(r.Context(), p.User)
+		if err != nil {
+			return err
+		}
+		if mode == "shared" {
+			them.gear = me.gear
+		}
+		people = append(people, them)
+	}
+	out := trainingReply{Mode: mode, Next: training.NextLabel(me.record.History), Break: me.breakOffer(s.store.Now())}
+	for _, p := range people {
+		out.People = append(out.People, personReply{p.user.ID, p.user.Name, p.isYou})
+	}
+	if n := len(me.record.History); n > 0 && me.record.History[n-1].Date == s.store.Now().In(u.Location()).Format(time.DateOnly) {
+		last, err := s.store.Workout(r.Context(), u.ID, me.record.History[n-1].ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) { // deleted a moment ago
+			return err
+		} else if err == nil {
+			_, fresh := training.Bests(me.record.History)
+			done := replyWorkout(last, fresh)
+			out.DoneToday = &done
+		}
+	}
+	for _, label := range training.Labels {
+		out.Workouts = append(out.Workouts, planWorkout(label, mode, me, people))
+	}
+	return reply(w, out)
+}
+
+func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout {
+	plan, doing := planned(label, me.record.Swaps)
+	out, seconds := plannedWorkout{Label: label, Name: workoutName(label, me.record.Swaps)}, 0
+	for i, e := range doing {
+		slot := slotReply{PlannedID: plan[i].ID, ExerciseID: e.ID, Sets: e.Sets, RepMin: e.RepMin, RepMax: e.RepMax, RestSec: e.RestSec, Missing: me.gear.Missing(e), Alternatives: []alternativeReply{}}
+		slot.Targets = targetsFor(e, me, people, doing)
+		if slot.Sharing = sharing(e, mode, me, slot.Targets); slot.Sharing != nil {
+			seconds += training.SecondsShared(e, *slot.Sharing)
+		} else {
+			seconds += training.Seconds(e)
+		}
+		for _, a := range me.alternatives(plan[i], e, doing) {
+			alt, _ := training.ExerciseByID(a.ExerciseID)
+			swapped := slices.Clone(doing)
+			swapped[i] = alt
+			targets := targetsFor(alt, me, people, swapped)
+			slot.Alternatives = append(slot.Alternatives, alternativeReply{alt.ID, a.Reason, alt.Sets, alt.RepMin, alt.RepMax, alt.RestSec, sharing(alt, mode, me, targets), targets})
+		}
+		out.Exercises = append(out.Exercises, slot)
+	}
+	out.Minutes = int(math.Round(float64(seconds) / 60))
+	return out
+}
+
+// sharing says how two people use one pair for an exercise, or nil when they don't share.
+func sharing(e training.Exercise, mode string, me lifter, targets []personTarget) *string {
+	if mode != "shared" {
+		return nil
+	}
+	first := func(p personTarget) float64 {
+		if kg := p.Target.Sets[0].WeightKg; kg != nil {
+			return *kg
+		}
+		return 0
+	}
+	how := me.gear.Sharing(e, first(targets[0]), first(targets[1]))
+	return &how
+}
+
+// targetsFor gives each person's target. Only you see an offer or an increase to answer, never your partner's.
+func targetsFor(e training.Exercise, me lifter, people []lifter, workout []training.Exercise) []personTarget {
+	easy := training.EasySetFor(workout)[e.ID] && me.user.WarmUp
+	var out []personTarget
+	for _, p := range people {
+		t := p.target(e)
+		one := personTarget{UserID: p.user.ID, Target: replyTarget(e, p.gear, t)}
+		if !p.isYou {
+			one.Target.EasierOffer, one.Target.Increase = nil, nil
+		}
+		if easy {
+			if kg := p.gear.EasySet(e, t.Sets[0].Weight); kg > 0 {
+				set := replyPlanned(e, p.gear, training.Load{Weight: kg, Reps: 8})
+				one.EasySet = &set
+			}
+		}
+		out = append(out, one)
+	}
+	return out
+}
+
+func (l lifter) lastWorkout() string {
+	if n := len(l.record.History); n > 0 {
+		return l.record.History[n-1].ID
+	}
+	return ""
+}
+
+// breakOffer is offered once per break, from 14 days after the last workout.
+func (l lifter) breakOffer(now time.Time) *breakReply {
+	n := len(l.record.History)
+	if n == 0 {
+		return nil
+	}
+	last := l.record.History[n-1]
+	day, err := time.Parse(time.DateOnly, last.Date)
+	if err != nil {
+		return nil
+	}
+	today, _ := time.Parse(time.DateOnly, now.In(l.user.Location()).Format(time.DateOnly))
+	away := int(today.Sub(day).Hours() / 24)
+	answered := slices.ContainsFunc(l.record.Answers, func(a training.Answer) bool { return a.Kind == training.AnswerBreak && a.After == last.ID })
+	if away < training.BreakDays || answered {
+		return nil
+	}
+	return &breakReply{away, training.LighterPercent(away)}
+}
+
+func findExercise(r *http.Request) (training.Exercise, error) {
+	e, ok := training.ExerciseByID(r.PathValue("exercise_id"))
+	if !ok {
+		return e, notFound("There is no exercise with that ID.")
+	}
+	return e, nil
+}
+
+// slot finds a planned exercise from the address.
+func slot(r *http.Request, swaps map[string]map[string]string) (label string, plan, doing training.Exercise, all []training.Exercise, err error) {
+	label = r.PathValue("label")
+	list, all := planned(label, swaps)
+	for i, e := range list {
+		if e.ID == r.PathValue("exercise_id") {
+			return label, e, all[i], all, nil
+		}
+	}
+	return "", plan, doing, nil, notFound("That exercise isn't planned in this workout.")
+}
+
+func (s *server) swapExercise(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		Use string `json:"use"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	label, plan, doing, all, err := slot(r, me.record.Swaps)
+	if err != nil {
+		return err
+	}
+	offered := in.Use == doing.ID || slices.ContainsFunc(me.alternatives(plan, doing, all), func(a training.Alternative) bool { return a.ExerciseID == in.Use })
+	if !offered {
+		return invalid(fieldError{"use", "Choose one of the alternatives listed for this exercise."})
+	}
+	if in.Use == plan.ID {
+		in.Use = ""
+	}
+	if err := s.store.SetSwap(r.Context(), u.ID, label, plan.ID, in.Use); err != nil {
+		return err
+	}
+	return noContent(w)
+}
+
+func (s *server) undoSwap(w http.ResponseWriter, r *http.Request, u store.User) error {
+	label, plan, _, _, err := slot(r, nil)
+	if err != nil {
+		return err
+	}
+	if err := s.store.SetSwap(r.Context(), u.ID, label, plan.ID, ""); err != nil {
+		return err
+	}
+	return noContent(w)
+}
+
+// saveAnswer stores a choice about targets and sends back the new target.
+func (s *server) saveAnswer(w http.ResponseWriter, r *http.Request, me lifter, e training.Exercise, a training.Answer) error {
+	a.ExerciseID, a.After = e.ID, me.lastWorkout()
+	if err := s.store.AddAnswer(r.Context(), me.user.ID, a); err != nil {
+		return err
+	}
+	me.record.Answers = append(me.record.Answers, a)
+	return reply(w, replyTarget(e, me.gear, me.target(e)))
+}
+
+func (s *server) setTarget(w http.ResponseWriter, r *http.Request, u store.User) error {
+	e, err := findExercise(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		WeightKg *float64 `json:"weight_kg"`
+		Reps     *int     `json:"reps"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	a := training.Answer{Kind: training.AnswerTarget, Accepted: true}
+	var wrong []fieldError
+	switch {
+	case e.IsBodyweight && in.WeightKg != nil:
+		wrong = append(wrong, fieldError{"weight_kg", "This exercise has no weight."})
+	case e.IsBodyweight && in.Reps == nil:
+		wrong = append(wrong, fieldError{"reps", "Say how many reps or seconds to aim for."})
+	case e.IsBodyweight:
+	case in.WeightKg == nil:
+		wrong = append(wrong, fieldError{"weight_kg", "Choose a weight."})
+	default:
+		if a.Weight = cents(*in.WeightKg); a.Weight < 0.5 || a.Weight > 300 {
+			wrong = append(wrong, fieldError{"weight_kg", "Use a weight from 0.5 to 300 kg."})
+		} else if !me.gear.CanLoad(e, a.Weight) {
+			wrong = append(wrong, fieldError{"weight_kg", fmt.Sprintf("You can't make %v kg with what you have. The nearest lighter one is %v kg.", a.Weight, me.gear.Fit(e, a.Weight))})
+		}
+	}
+	if in.Reps != nil {
+		if a.Reps = *in.Reps; a.Reps < 1 || a.Reps > 600 {
+			wrong = append(wrong, fieldError{"reps", "Use a number from 1 to 600."})
+		}
+	}
+	if len(wrong) > 0 {
+		return invalid(wrong...)
+	}
+	return s.saveAnswer(w, r, me, e, a)
+}
+
+func (s *server) undoIncrease(w http.ResponseWriter, r *http.Request, u store.User) error {
+	e, err := findExercise(r)
+	if err != nil {
+		return err
+	}
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	if me.target(e).From == nil {
+		return problem{Status: http.StatusConflict, Code: "nothing_to_undo", Title: "There is no increase to undo."}
+	}
+	return s.saveAnswer(w, r, me, e, training.Answer{Kind: training.AnswerUndo, Accepted: true})
+}
+
+func (s *server) readAnswer(r *http.Request) (bool, error) {
+	var in struct {
+		Accept *bool `json:"accept"`
+	}
+	if err := read(r, &in); err != nil {
+		return false, err
+	}
+	if in.Accept == nil {
+		return false, invalid(fieldError{"accept", "Send true or false."})
+	}
+	return *in.Accept, nil
+}
+
+var nothingToAnswer = problem{Status: http.StatusConflict, Code: "nothing_to_answer", Title: "There is no offer waiting for an answer."}
+
+func (s *server) answerEasier(w http.ResponseWriter, r *http.Request, u store.User) error {
+	e, err := findExercise(r)
+	if err != nil {
+		return err
+	}
+	accept, err := s.readAnswer(r)
+	if err != nil {
+		return err
+	}
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	offer := me.target(e).Easier
+	if offer == nil {
+		return nothingToAnswer
+	}
+	return s.saveAnswer(w, r, me, e, training.Answer{Kind: training.AnswerEasier, Accepted: accept, Weight: offer.Weight, Reps: offer.Reps})
+}
+
+func (s *server) answerBreak(w http.ResponseWriter, r *http.Request, u store.User) error {
+	accept, err := s.readAnswer(r)
+	if err != nil {
+		return err
+	}
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	offer := me.breakOffer(s.store.Now())
+	if offer == nil {
+		return nothingToAnswer
+	}
+	if err := s.store.AddAnswer(r.Context(), u.ID, training.Answer{Kind: training.AnswerBreak, After: me.lastWorkout(), Accepted: accept, DaysAway: offer.DaysAway}); err != nil {
+		return err
+	}
+	return noContent(w)
+}

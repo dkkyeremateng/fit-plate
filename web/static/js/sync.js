@@ -1,0 +1,151 @@
+// Sends what was made on the phone and fetches what is new.
+import { call, Failed } from './api.js';
+import { state, sub, save, saveCopies, signedInAs } from './store.js';
+import { toast } from './ui.js';
+
+let show = () => {};
+export const onSync = fn => { show = fn; };
+
+let busy = null, again = false, timer = 0, wait = 0;
+export const waiting = () => Object.values(state.outbox).filter(x => !x.refused);
+
+export function syncSoon(ms = 1200) {
+  clearTimeout(timer);
+  timer = setTimeout(sync, ms);
+}
+// One run at a time. A change made during a run starts another.
+export function sync() {
+  clearTimeout(timer);
+  if (busy) { again = true; return busy; }
+  busy = run().finally(() => {
+    busy = null;
+    if (again) { again = false; sync(); }
+  });
+  return busy;
+}
+
+async function run() {
+  if (!state.me || sub.signedOut) return;
+  const id = state.me.id, still = () => state.me?.id === id;
+  try {
+    if (state.mePatch) await sendMe(still);
+    for (const key of Object.keys(state.outbox)) if (still()) await send(key, still);
+    if (still() && state.stale) await fetchTraining();
+    sub.online = true;
+    wait = 0;
+  } catch (error) {
+    if (!still()) return;
+    failed(error);
+  }
+  show();
+}
+
+function failed(error) {
+  if (!(error instanceof Failed)) throw error;
+  sub.online = error.status !== 0;
+  if (error.status === 401) sub.signedOut = true; // sets stay on the phone until they sign in again
+  else if (error.later) {
+    wait = Math.min(300, wait * 2 || 5);
+    syncSoon(wait * 1000);
+  } else console.error(error);
+}
+
+async function sendMe(still) {
+  const sent = JSON.stringify(state.mePatch);
+  try {
+    const me = await call('PATCH', '/v1/me', state.mePatch);
+    if (!still() || JSON.stringify(state.mePatch) !== sent) return; // changed again meanwhile
+    state.me = me;
+  } catch (error) {
+    if (error.later || error.status === 401) throw error;
+    toast(error.fields?.[0]?.message || error.message);
+  }
+  state.mePatch = null;
+  save();
+  saveCopies();
+}
+
+async function send(key, still) {
+  const item = state.outbox[key];
+  if (!item || item.refused) return;
+  const path = `/v1/workouts/${key}`;
+  let answer;
+  try {
+    answer = await call(item.remove ? 'DELETE' : 'PUT', path, item.remove ? undefined : item.body);
+  } catch (error) {
+    if (!still()) return;
+    if (error.later || error.status === 401) throw error;
+    const now = state.outbox[key], saved = error.current;
+    if (error.status === 409 && saved && !(saved.status === 'finished' && now.body.status !== 'finished')) {
+      // Changed on another phone too. This phone has the newer sets, so send them again on top.
+      now.body.revision = saved.revision + 1;
+      if (state.draft?.id === key) state.draft.revision = now.body.revision;
+      save();
+      return send(key, still);
+    }
+    if ([404, 409, 410].includes(error.status)) {
+      delete state.outbox[key]; // deleted, or finished somewhere else
+      if (state.draft?.id === key && error.status !== 404) state.draft.gone = true;
+    } else {
+      Object.assign(now, { refused: error.fields?.[0]?.message || error.message });
+      console.error('The API refused a workout', error.fields);
+    }
+    state.stale = true;
+    return save();
+  }
+  if (!still()) return;
+  if (state.outbox[key] === item) delete state.outbox[key]; // a newer version stays, and goes next
+  if (item.remove || item.body.status === 'finished') state.stale = true;
+  save();
+  const lost = { not_allowed: 'Your partner no longer lets you log for them, so only your own sets were saved.', edited_by_partner: 'Your partner changed their own sets, so those stay as they are.', deleted_by_partner: 'Your partner deleted their half of this workout.' }[answer?.partner_result];
+  if (lost && !item.told && item.body.status === 'finished') toast(lost);
+}
+
+/* ---- Fetching ---- */
+export async function fetchTraining() {
+  const id = state.me.id, modes = ['solo', ...(state.partner?.can_log_for_them ? ['shared', 'separate'] : [])];
+  const unsent = () => waiting().some(x => x.remove || x.body.status === 'finished');
+  const [bests, history, ...answers] = await Promise.all([call('GET', '/v1/bests'), call('GET', '/v1/workouts?limit=20'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
+  if (state.me?.id !== id) return;
+  state.training = Object.fromEntries(modes.map((mode, i) => [mode, answers[i]]));
+  state.bests = bests.bests;
+  state.history = { list: history.workouts, next: history.next_cursor };
+  if (!unsent()) Object.assign(state, { stale: false, done: null }); // otherwise these are from before that workout
+  save();
+  saveCopies();
+}
+
+let fetchedAt = 0;
+// Everything, when the app opens or comes back after a while.
+export async function refresh(force) {
+  if (!force && Date.now() - fetchedAt < 5 * 60e3) return sync();
+  try {
+    const me = await call('GET', '/v1/me');
+    signedInAs(me);
+    const [partner, gear, catalogue] = await Promise.all([call('GET', '/v1/partner'), call('GET', '/v1/me/equipment'), call('GET', '/v1/catalogue')]);
+    if (state.me.id !== me.id) return;
+    Object.assign(state, { partner: partner.partner, gear, catalogue, stale: true });
+    saveCopies();
+    fetchedAt = Date.now();
+    sub.online = true;
+  } catch (error) {
+    failed(error);
+    return show();
+  }
+  return sync();
+}
+
+addEventListener('online', () => { wait = 0; refresh(true); });
+addEventListener('offline', () => { sub.online = false; show(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && state.me) { wait = 0; refresh(); } });
+
+/* Your own settings. They work straight away and are sent when there is a connection. */
+export function changeMe(patch) {
+  const join = (a, b) => ({ ...a, ...b, ...(b.countdowns && { countdowns: { ...a?.countdowns, ...b.countdowns } }) });
+  state.me = join(state.me, patch);
+  state.mePatch = join(state.mePatch, patch);
+  if ('warm_up' in patch || 'experience' in patch) state.stale = true;
+  save();
+  saveCopies();
+  syncSoon(400);
+}

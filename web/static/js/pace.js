@@ -1,0 +1,45 @@
+// How long everything takes: the countdowns people can change, and the pace of each rep.
+import { state } from './store.js';
+import { demoMove, phasesOf } from './demos.js';
+import { exercises, lifters, setsOf, timed, sharing, easySet, platesFor, workout } from './session.js';
+
+// Seconds. `usual` is null where each exercise has its own. The API checks the same limits.
+export const BREAKS = {
+  rest: { name: 'Rest after each set', usual: null, min: 10, max: 300 },
+  swap: { name: 'Swap with your partner', note: 'When you take turns with one pair', usual: 15, min: 5, max: 120 },
+  plates: { name: 'Change plates', note: 'Added to the rest', usual: 30, min: 0, max: 180 },
+  start: { name: 'Before the first set', usual: 30, min: 10, max: 180 },
+  warm_up: { name: 'Before each warm-up move', usual: 5, min: 5, max: 30 },
+  side: { name: 'Change sides', usual: 10, min: 5, max: 60 },
+  rep: { name: 'After each rep', note: 'A breath before the next one', usual: 1, min: 0, max: 5, step: 1 }
+};
+export const breaks = () => Object.fromEntries(Object.entries(BREAKS).map(([key, b]) => [key, state.me.countdowns[key] ?? b.usual]));
+export const restOf = ex => breaks().rest ?? ex.rest_sec;
+
+export const EASY_SEC = 30; // after an easy set
+export const repSec = ex => phasesOf(ex.id).reduce((sum, p) => sum + p[1], 0);
+// Swings flow into each other. Everything else gets a breath between reps.
+export const cycleSec = ex => repSec(ex) + (ex.id === 'kb_swing' ? 0 : breaks().rep);
+// Demos such as the dead bug swap sides inside each rep. The others do one side, then the other.
+export const twoSided = ex => !!ex.per_side && !phasesOf(ex.id).some(p => p[4]);
+export const moves = () => state.catalogue.warm_up;
+export const warmMinutes = () => Math.round(moves().reduce((sum, m) => sum + m.seconds, 0) / 60);
+
+const setSec = (ex, reps) => (timed(ex) ? reps : reps * cycleSec(ex)) * (twoSided(ex) ? 2 : 1) + (twoSided(ex) ? breaks().side : 0);
+const sum = list => list.reduce((a, b) => a + b, 0);
+export function minutes() {
+  const list = exercises(), own = breaks(), people = lifters();
+  // By hand: the API's estimate, moved by however much the rest was changed.
+  if (!state.me.follow_along) return Math.max(1, Math.round(workout().minutes + sum(list.map(ex => (restOf(ex) - ex.rest_sec) * (ex.sets - 1) * (sharing(ex) === 'blocks' ? 2 : 1))) / 60));
+  let sec = state.me.warm_up ? sum(moves().map(m => m.seconds + own.warm_up)) : 0;
+  list.forEach((ex, at) => {
+    const style = sharing(ex), one = ['turns', 'blocks'].includes(style), plates = people.some(p => platesFor(ex, p, setsOf(ex, p)[0].weight)) ? own.plates : 0;
+    const each = times => one ? sum(times) : Math.max(...times);
+    sec += each(people.map(p => sum(setsOf(ex, p).map(r => setSec(ex, r.reps)))));
+    sec += each(people.map(p => { const easy = easySet(ex, p); return easy ? setSec(ex, easy.reps) + EASY_SEC + plates : 0; }));
+    sec += style === 'turns' ? (ex.sets * 2 - 1) * own.swap : (ex.sets - 1) * restOf(ex) * (style === 'blocks' ? 2 : 1) + (style === 'blocks' ? restOf(ex) + own.plates : 0);
+    sec += (at ? restOf(list[at - 1]) : own.start) + plates;
+  });
+  return Math.round(sec / 60);
+}
+export { demoMove, phasesOf };

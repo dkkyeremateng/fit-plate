@@ -1,0 +1,9 @@
+dbs:
+  - path: /data/fitplate.db
+    replicas:
+      - type: s3
+        bucket: ${BACKUP_BUCKET}
+        path: fitplate
+        endpoint: ${BACKUP_ENDPOINT}
+        retention: 720h # 30 days
+        snapshot-interval: 24h

@@ -1,0 +1,70 @@
+// Everything the app knows, kept on the phone so a workout never needs a connection.
+// `copies` came from the API and can be fetched again. `own` was made here, and is only safe once it has been sent.
+const copies = ['me', 'partner', 'gear', 'catalogue', 'training', 'bests', 'history'];
+const own = ['draft', 'outbox', 'done', 'choices', 'mePatch', 'stale'];
+const empty = () => ({
+  me: null, partner: null, gear: null, catalogue: null,
+  training: {},                        // the answer to /v1/training for each mode
+  bests: [], history: { list: [], next: null },
+  draft: null,                         // the workout under way
+  outbox: {},                          // workouts the API hasn't got yet, by ID
+  done: null,                          // the workout just finished, until the API has it
+  mePatch: null,                       // changes to your account the API hasn't got yet
+  stale: false,                        // targets need fetching again
+  choices: { together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {} }
+});
+
+export const state = empty();
+export const sub = { signedOut: false, online: navigator.onLine, full: false }; // for this visit only
+
+const LAST = 'fitplate:user';
+const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+function write(kind, keys) {
+  if (!state.me) return;
+  try {
+    localStorage.setItem(`fitplate:${state.me.id}:${kind}`, JSON.stringify(Object.fromEntries(keys.map(k => [k, state[k]]))));
+    sub.full = false;
+  } catch (error) {
+    if (kind === 'own') sub.full = true; // the screen says so
+    console.error('Could not save on this phone', error);
+  }
+}
+export const save = () => write('own', own);
+export const saveCopies = () => write('copies', copies);
+
+export function openAccount(id) {
+  Object.assign(state, empty(), read(`fitplate:${id}:copies`));
+  const mine = read(`fitplate:${id}:own`);
+  Object.assign(state, mine, { choices: { ...empty().choices, ...mine?.choices } });
+  return !!state.me;
+}
+export const openLast = () => { const id = read(LAST); return !!id && openAccount(id); };
+// Makes this account the one that opens next time.
+export function signedInAs(me) {
+  if (state.me?.id !== me.id) openAccount(me.id);
+  state.me = { ...me, ...state.mePatch, countdowns: { ...me.countdowns, ...state.mePatch?.countdowns } };
+  sub.signedOut = false;
+  localStorage.setItem(LAST, JSON.stringify(me.id));
+  saveCopies();
+}
+export function forget() {
+  for (const kind of ['own', 'copies']) localStorage.removeItem(`fitplate:${state.me.id}:${kind}`);
+  localStorage.removeItem(LAST);
+  Object.assign(state, empty());
+}
+// Another tab saved something. Take it over, so two tabs never write over each other's sets.
+export function onOtherTab(changed) {
+  addEventListener('storage', event => {
+    if (!state.me || !event.key?.startsWith(`fitplate:${state.me.id}:`) || !event.newValue) return;
+    Object.assign(state, JSON.parse(event.newValue));
+    changed();
+  });
+}
+
+export const today = () => dayOf(new Date());
+export const dayOf = when => new Date(when).toLocaleDateString('en-CA', { timeZone: state.me?.timezone }); // YYYY-MM-DD
+export const niceDay = day => {
+  const gap = Math.round((Date.parse(today()) - Date.parse(day)) / 864e5);
+  if (gap === 0 || gap === 1) return gap ? 'Yesterday' : 'Today';
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', ...(day.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }), timeZone: 'UTC' });
+};
