@@ -38,6 +38,10 @@ export const choice = (label, options, selected, call, look = '') => `
 export const switchRow = (title, note, on, action) => `
   <button type="button" role="switch" aria-checked="${on}" ${action} class="opt"><span class="grow"><span class="b">${title}</span>${note ? `<br><span class="sm">${note}</span>` : ''}</span><span class="switch"><i></i></span></button>`;
 
+// Chrome also draws the focus ring on a page nobody has touched yet. Buttons only show it to people moving around with a keyboard.
+document.addEventListener('keydown', event => { if (/^(Tab|Arrow)/.test(event.key)) document.documentElement.classList.add('keys'); }, true);
+document.addEventListener('pointerdown', () => document.documentElement.classList.remove('keys'), true);
+
 let toastTimer;
 export function toast(words) {
   $('toast').textContent = words;

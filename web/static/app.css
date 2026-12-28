@@ -30,6 +30,7 @@ body:has(.sheet:not(.hidden)) { overflow: hidden; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .on-dark :focus-visible, .on-dark:focus-visible { outline-color: var(--plantain); }
+html:not(.keys) button:focus-visible { outline: none; } /* ui.js adds .keys */
 /* Type: one family. The wide cut is for headings and figures, like lettering cast into a weight plate. */
 .wide, h1, h2, h3, h4 { font-stretch: 116%; font-weight: 700; line-height: 1.18; letter-spacing: -0.012em; text-wrap: balance; }
 h1 { font-size: 24px; }
