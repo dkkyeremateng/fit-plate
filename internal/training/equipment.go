@@ -26,6 +26,11 @@ type PlateSet struct {
 	Plates    []Plates
 }
 
+// HomeSet is what a new account starts with: one pair of spin-lock dumbbells with 39 kg of plates.
+func HomeSet() PlateSet {
+	return PlateSet{BarKg: 0.5, MaxPerEnd: 4, Plates: []Plates{{3, 8}, {2.5, 4}, {1.25, 4}}}
+}
+
 // PlateLoad is a weight both dumbbells can be loaded to at once.
 type PlateLoad struct {
 	Kg  float64

@@ -17,6 +17,7 @@ go run ./cmd/fitplate serve                                         # http://127
 ```
 
 `-log-for-each-other` lets each person record the other's sets when you train on one phone.
+New accounts start with one pair of plate-loaded dumbbells (8 × 3 kg, 4 × 2.5 kg and 4 × 1.25 kg plates) and a chair. Each person can change that in the app.
 Add `-timezone` and `-experience new|some|regular` to `user add` if the defaults (Africa/Accra, new) don't fit.
 Run `go run ./cmd/fitplate help` for the other commands and the settings.
 

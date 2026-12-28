@@ -62,8 +62,9 @@ func (s *Store) AddUser(ctx context.Context, u User) (User, error) {
 			u.ID, u.Name, u.Email, u.PasswordHash, u.Timezone, u.Experience, u.WarmUp, s.now()); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO user_equipment (user_id, equipment) VALUES (?, 'dumbbells'), (?, 'chair')", u.ID, u.ID)
-		return err
+		gear := training.Gear{Items: []string{"dumbbells", "chair"}}
+		gear.UsePlates(training.HomeSet())
+		return setGear(ctx, tx, u.ID, gear)
 	})
 	return u, err
 }
@@ -190,41 +191,43 @@ func (s *Store) Gear(ctx context.Context, userID string) (training.Gear, error) 
 
 // SetGear replaces what someone has to train with.
 func (s *Store) SetGear(ctx context.Context, userID string, g training.Gear) error {
-	return s.write(ctx, func(tx *sql.Tx) error {
-		for _, table := range []string{"user_equipment", "equipment_weights", "plate_sets"} {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE user_id = ?", userID); err != nil {
-				return err
-			}
-		}
-		for _, item := range g.Items {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO user_equipment (user_id, equipment) VALUES (?, ?)", userID, item); err != nil {
-				return err
-			}
-		}
-		weights := map[string][]float64{"kettlebell": g.Kettlebells}
-		if g.Plates == nil {
-			weights["dumbbells"] = g.Dumbbells
-		}
-		for item, list := range weights {
-			for _, kg := range list {
-				if _, err := tx.ExecContext(ctx, "INSERT INTO equipment_weights (user_id, equipment, weight_kg) VALUES (?, ?, ?)", userID, item, kg); err != nil {
-					return err
-				}
-			}
-		}
-		if g.Plates == nil {
-			return nil
-		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO plate_sets (user_id, bar_kg, max_per_end) VALUES (?, ?, ?)", userID, g.Plates.BarKg, g.Plates.MaxPerEnd); err != nil {
+	return s.write(ctx, func(tx *sql.Tx) error { return setGear(ctx, tx, userID, g) })
+}
+
+func setGear(ctx context.Context, tx *sql.Tx, userID string, g training.Gear) error {
+	for _, table := range []string{"user_equipment", "equipment_weights", "plate_sets"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE user_id = ?", userID); err != nil {
 			return err
 		}
-		for _, p := range g.Plates.Plates {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO plate_set_plates (user_id, plate_kg, quantity) VALUES (?, ?, ?)", userID, p.Kg, p.Quantity); err != nil {
+	}
+	for _, item := range g.Items {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO user_equipment (user_id, equipment) VALUES (?, ?)", userID, item); err != nil {
+			return err
+		}
+	}
+	weights := map[string][]float64{"kettlebell": g.Kettlebells}
+	if g.Plates == nil {
+		weights["dumbbells"] = g.Dumbbells
+	}
+	for item, list := range weights {
+		for _, kg := range list {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO equipment_weights (user_id, equipment, weight_kg) VALUES (?, ?, ?)", userID, item, kg); err != nil {
 				return err
 			}
 		}
+	}
+	if g.Plates == nil {
 		return nil
-	})
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO plate_sets (user_id, bar_kg, max_per_end) VALUES (?, ?, ?)", userID, g.Plates.BarKg, g.Plates.MaxPerEnd); err != nil {
+		return err
+	}
+	for _, p := range g.Plates.Plates {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO plate_set_plates (user_id, plate_kg, quantity) VALUES (?, ?, ?)", userID, p.Kg, p.Quantity); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Partner is the person someone is linked with now.

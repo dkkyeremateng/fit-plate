@@ -25,6 +25,7 @@ import (
 
 	"fitplate/api"
 	"fitplate/internal/store"
+	"fitplate/internal/training"
 )
 
 const password = "a long enough password"
@@ -152,6 +153,10 @@ func (a *app) add(name, zone string) person {
 	a.t.Helper()
 	u, err := a.store.AddUser(a.t.Context(), store.User{Name: name, Email: strings.ToLower(name) + "@example.com", PasswordHash: passwordHash(), Timezone: zone, WarmUp: true})
 	if err != nil {
+		a.t.Fatal(err)
+	}
+	// Most tests are easier to follow in even steps than with the plates a new account starts with.
+	if err := a.store.SetGear(a.t.Context(), u.ID, training.Gear{Items: []string{"dumbbells", "chair"}}); err != nil {
 		a.t.Fatal(err)
 	}
 	return person{a, u.ID, u.Email, ""}.signIn()

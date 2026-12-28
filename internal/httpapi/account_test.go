@@ -1,11 +1,14 @@
 package httpapi
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"fitplate/internal/store"
 )
 
 func TestSigningIn(t *testing.T) {
@@ -152,6 +155,22 @@ func TestEquipment(t *testing.T) {
 	ama.refused(422, "invalid", "PUT", "/v1/me/equipment", obj{"items": []string{"sofa"}, "dumbbell_weights_kg": []float64{0}}, "items[0]", "dumbbell_weights_kg[0]")
 	ama.refused(422, "invalid", "PUT", "/v1/me/equipment", obj{"items": []string{"dumbbells"}, "plates": obj{"bar_kg": 1, "max_per_end": 2, "plates": []obj{{"plate_kg": 5, "quantity": 2}}}}, "plates.plates")
 	ama.refused(422, "invalid", "PUT", "/v1/me/equipment", obj{}, "items")
+}
+
+func TestANewAccountStartsWithTheHomeSet(t *testing.T) {
+	a := newApp(t)
+	u, err := a.store.AddUser(t.Context(), store.User{Name: "Esi", Email: "esi@example.com", PasswordHash: passwordHash(), Timezone: "Africa/Accra"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	esi := person{a, u.ID, u.Email, ""}.signIn()
+	got := esi.want(200, "GET", "/v1/me/equipment", nil)
+	if want := "[3 5.5 6.5 8 9 11.5 12.5 14 15 17.5 20]"; fmt.Sprint(got.list("dumbbell_weights_kg")) != want {
+		t.Errorf("weights: %s, want %s", got.Raw, want)
+	}
+	if squat := esi.target("goblet_squat"); squat.num("sets", 0, "weight_kg") != 5.5 || len(squat.list("sets", 0, "plates_per_end")) != 1 {
+		t.Errorf("squat: %v", squat.Body)
+	}
 }
 
 func TestPartner(t *testing.T) {
