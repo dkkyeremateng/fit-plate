@@ -8,11 +8,12 @@ import { canSpeak, mmss } from './sound.js';
 import { guide, guideNow, plates, setWords, settling, share, spec, warm, warmClock, weightNow } from './follow.js';
 import { allRows, after, canSwap, canTrainTogether, current, doneToday, easySet, exercises, feltOf, hasLeft, isDone, isMe, isShared, known, lifterFor, lifters, nameOf, names, newBest, nextRow, nextUp, oneAtATime, other, platesFor, setsOf, sharing, targetOf, timed, together, underWay, view, workout } from './session.js';
 import { clock, rest } from './timers.js';
+import { offerHTML, planRowHTML } from './plan.js';
 
 /* ---- Words ---- */
 export const avatar = p => `<span class="avatar ${isMe(p) ? 'A' : 'B'} small" aria-hidden="true">${nameOf(p)[0].toUpperCase()}</span>`;
 const unitWords = ex => timed(ex) ? 'seconds' : `reps${ex.per_side ? ` each ${ex.per_side}` : ''}`;
-const specLabel = ex => `${ex.sets} × ${ex.rep_min === ex.rep_max ? ex.rep_min : `${ex.rep_min}–${ex.rep_max}`} ${unitWords(ex)}`;
+export const specLabel = ex => `${ex.sets} × ${ex.rep_min === ex.rep_max ? ex.rep_min : `${ex.rep_min}–${ex.rep_max}`} ${unitWords(ex)}`;
 // [{ weight, reps }] -> "10 kg × 12, 12, 11"
 export function setsLabel(ex, sets) {
   const s = timed(ex) ? ' s' : '';
@@ -28,7 +29,7 @@ const gearIcon = key => `<svg viewBox="0 0 80 80" width="44" height="44" class="
 export { gearIcon };
 function needHTML(list) {
   const need = state.catalogue.equipment.filter(g => list.some(ex => ex.equipment.includes(g.id)));
-  const missing = state.catalogue.equipment.filter(g => workout().slots.some(s => s.missing.includes(g.id)));
+  const missing = state.plan?.offer?.kind === 'equipment_removed' ? [] : state.catalogue.equipment.filter(g => workout().slots.some(s => s.missing.includes(g.id)));
   return `
     <div class="stack" style="gap:10px"><p class="b">${need.length ? "You'll need" : 'No equipment needed'}</p>
       ${need.length ? `<ul class="gear-list">${need.map(g => `<li>${gearIcon(g.id)}${g.short_name}</li>`).join('')}</ul>` : ''}</div>
@@ -57,9 +58,10 @@ const feelHTML = ex => `
 function weekHTML() {
   const now = today(), monday = Date.parse(now) - (new Date(now).getUTCDay() + 6) % 7 * 864e5;
   const days = Array.from({ length: 7 }, (_, i) => new Date(monday + i * 864e5).toISOString().slice(0, 10));
+  const goal = state.plan && state.plan.source !== 'standard' ? state.plan.workouts_a_week : 0;
   const trained = new Set([...state.history.list, ...(state.done ? [state.done] : [])].map(w => w.performed_on)), n = days.filter(d => trained.has(d)).length;
   return `
-    <section class="stack" style="gap:10px"><div class="split base"><h3>This week</h3><p class="sm muted">${n ? `Trained on ${plural(n, 'day')}` : 'No workout yet'}</p></div>
+    <section class="stack" style="gap:10px"><div class="split base"><h3>This week</h3><p class="sm muted">${goal && n <= goal ? `Trained on ${n} of ${goal} days` : n ? `Trained on ${plural(n, 'day')}` : 'No workout yet'}</p></div>
       <ul class="week-dots">${days.map((d, i) => `<li class="${d === now ? 'today' : ''}"><span class="disc ${trained.has(d) ? 'on' : ''}"></span>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}<span class="sr">${trained.has(d) ? 'trained' : 'no workout'}</span></li>`).join('')}</ul></section>`;
 }
 // Who trains and how you share the dumbbells.
@@ -78,6 +80,15 @@ function setupHTML(list) {
           : choice('Timer', [['rest', 'Rest timer'], ['interval', '40 s on, 20 s off']], state.choices.timer, v => act('setTimer', v))}` : ''}
     </section>`;
 }
+// The workouts are made for whoever starts them, so some of it can be too hard for the other person.
+function tooHardHTML(list) {
+  const hard = list.filter(ex => ex.slot.too_hard?.length && ex.id === ex.slot.was);
+  if (!hard.length) return '';
+  const them = names(hard[0].slot.too_hard);
+  return `
+    <section class="slab"><div><h3>Harder than ${them} is used to</h3><p class="muted" style="margin-top:4px">Swap ${hard.length > 1 ? 'these' : 'this'} for something easier today, or start as it is.</p></div>
+      <div class="rule">${hard.map(ex => `<div class="split" style="min-height:52px"><span class="b">${esc(ex.name)}</span>${canSwap(ex) ? `<button type="button" ${act('openSwap', ex.id)} aria-label="Swap ${esc(ex.name)}" class="link">Swap</button>` : ''}</div>`).join('')}</div></section>`;
+}
 // Something about the whole app that needs a tap.
 function alertsHTML() {
   if (sub.signedOut) return `<div class="note stack" style="gap:12px"><p class="b">Sign in again to sync. Your sets are safe on this phone.</p>${button('Sign in', act('openSignIn'))}</div>`;
@@ -88,7 +99,7 @@ function alertsHTML() {
   if (offer && !underWay() && !doneToday()) return `
     <div class="note stack" style="gap:12px"><p><b>Welcome back.</b> It has been ${plural(offer.days_away, 'day')}. Start ${offer.percent_lighter}% lighter for now?</p>
       <div class="pair">${button('Keep my weights', act('answerBreak', false), 'light')}${button('Start lighter', act('answerBreak', true))}</div></div>`;
-  return '';
+  return underWay() ? '' : offerHTML();
 }
 
 /* ---- Lists ---- */
@@ -250,7 +261,7 @@ function readyHTML() {
         ${switchRow(`${warmMinutes()}-minute warm-up first`, '', state.me.warm_up, act('toggleMe', 'warm_up'))}
         ${switchRow('Follow along, hands-free', 'Counts your reps, times your rests and moves on by itself', state.me.follow_along, act('toggleMe', 'follow_along'))}
         <button type="button" ${act('openBreaks')} class="opt"><span class="grow"><span class="b">Countdown times</span><br><span class="sm">${breaks().rest === null ? 'Each exercise has its own rest' : `${breaks().rest} s rest after each set`}</span></span><span class="link">Change</span></button></div></section>
-      <div class="stack">${weekHTML()}${setupHTML(list)}<section class="slab">${needHTML(list)}</section></div></div>
+      <div class="stack">${weekHTML()}${setupHTML(list)}${tooHardHTML(list)}<section class="slab">${needHTML(list)}</section>${planRowHTML()}</div></div>
     <section class="stack" style="gap:10px"><h2>What you'll do</h2><div class="cards">${list.map(ex => `<div class="slab list small">${rowHTML(ex)}</div>`).join('')}</div></section>`;
 }
 function liftHTML() {

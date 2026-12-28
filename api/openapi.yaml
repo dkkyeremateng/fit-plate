@@ -230,6 +230,7 @@ paths:
       tags: [Training]
       operationId: getTraining
       summary: Both of your workouts with the next targets, ready to use offline
+      description: When training together, both people do the workouts of whoever asks.
       parameters:
         - name: mode
           in: query
@@ -241,6 +242,154 @@ paths:
         '200':
           description: Your training
           content: { application/json: { schema: { $ref: '#/components/schemas/Training' } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/plan:
+    get:
+      tags: [Training]
+      operationId: getPlan
+      summary: What your two workouts were made for, and any offer of new ones
+      responses:
+        '200':
+          description: Your plan
+          content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Training]
+      operationId: usePlan
+      summary: Use new workouts
+      description: |
+        Send a draft back with the answers it was made from. The API checks it again: every exercise has to suit your
+        equipment, experience and what you leave out, and each workout has to fit the time.
+
+        Your history, bests and weights stay. Lasting swaps are cleared, and `experience` is saved to your account.
+        A workout under way on a phone isn't affected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal, minutes, workouts_a_week, experience, leave_out, workouts]
+              additionalProperties: false
+              properties:
+                goal: { $ref: '#/components/schemas/Goal' }
+                minutes: { $ref: '#/components/schemas/PlanMinutes' }
+                workouts_a_week: { $ref: '#/components/schemas/WorkoutsAWeek' }
+                experience: { $ref: '#/components/schemas/Experience' }
+                leave_out: { $ref: '#/components/schemas/LeaveOut' }
+                workouts:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  items:
+                    type: object
+                    required: [label, exercises]
+                    additionalProperties: false
+                    properties:
+                      label: { $ref: '#/components/schemas/Label' }
+                      exercises:
+                        type: array
+                        maxItems: 12
+                        items:
+                          type: object
+                          required: [exercise_id, sets]
+                          additionalProperties: false
+                          properties:
+                            exercise_id: { type: string, maxLength: 60 }
+                            sets: { type: integer, minimum: 2, maximum: 4 }
+      responses:
+        '200':
+          description: Your new plan. Fetch `/v1/training` again for the workouts
+          content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Training]
+      operationId: dropPlan
+      summary: Go back to the standard workouts
+      description: Your history, bests and weights stay.
+      responses:
+        '204': { description: The standard workouts are back }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/plan/drafts:
+    post:
+      tags: [Training]
+      operationId: draftPlan
+      summary: Make new workouts to look at. Nothing is saved
+      description: |
+        Uses the equipment on your account. The same request gives the same workouts until your equipment or plan changes.
+        When fewer than 3 exercises are possible, it returns 422 with the code `no_plan`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal, minutes, workouts_a_week, experience, leave_out]
+              additionalProperties: false
+              properties:
+                goal: { $ref: '#/components/schemas/Goal' }
+                minutes: { $ref: '#/components/schemas/PlanMinutes' }
+                workouts_a_week: { $ref: '#/components/schemas/WorkoutsAWeek' }
+                experience: { $ref: '#/components/schemas/Experience' }
+                leave_out: { $ref: '#/components/schemas/LeaveOut' }
+                kind:
+                  type: string
+                  enum: [usual, another, fresh]
+                  default: usual
+                  description: |
+                    `usual` keeps the exercises you do now where it can. `another` differs from the draft with this `turn`.
+                    `fresh` differs from the workouts you do now, for the offer after six weeks.
+                turn: { type: integer, minimum: 0, maximum: 100000, default: 0, description: 'For `another`: the `turn` of the draft on screen.' }
+      responses:
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [turn, new_exercises, workouts]
+                properties:
+                  turn: { type: integer, description: The same `turn` you sent means there are no others. }
+                  new_exercises: { type: integer, description: How many exercises you don't do now. }
+                  workouts:
+                    type: array
+                    items:
+                      type: object
+                      required: [label, name, minutes, exercises]
+                      properties:
+                        label: { $ref: '#/components/schemas/Label' }
+                        name: { type: string }
+                        minutes: { type: integer, description: Rough length without the warm-up. }
+                        exercises:
+                          type: array
+                          items:
+                            type: object
+                            required: [exercise_id, sets, rep_min, rep_max, rest_sec, is_new]
+                            properties:
+                              exercise_id: { type: string }
+                              sets: { type: integer }
+                              rep_min: { type: integer }
+                              rep_max: { type: integer }
+                              rest_sec: { type: integer }
+                              is_new: { type: boolean }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/plan/keep:
+    post:
+      tags: [Training]
+      operationId: keepPlan
+      summary: Say no to an offer of new workouts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offer]
+              additionalProperties: false
+              properties:
+                offer: { type: string, enum: [equipment_added, six_weeks], description: The `kind` of the offer. After `six_weeks` it is asked again in another six. }
+      responses:
+        '204': { description: Kept }
         default: { $ref: '#/components/responses/Problem' }
   /v1/training/swaps/{label}/{exercise_id}:
     parameters:
@@ -475,7 +624,11 @@ components:
     ID: { type: string, format: uuid, example: 0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2f11 }
     Label: { type: string, enum: [A, B], description: For the app only. Show people the workout's name instead. }
     Mode: { type: string, enum: [solo, shared, separate], default: solo }
-    Experience: { type: string, enum: [new, some, regular], description: Used for first weights and for which swaps are offered. }
+    Experience: { type: string, enum: [new, some, regular], description: 'Used for first weights, new plans and which swaps are offered.' }
+    Goal: { type: string, enum: [get_stronger, lose_weight, stay_fit] }
+    PlanMinutes: { type: integer, enum: [15, 30, 45, 60], description: The most time for each workout. }
+    WorkoutsAWeek: { type: integer, enum: [2, 3, 4] }
+    LeaveOut: { type: array, uniqueItems: true, items: { type: string, enum: [lunge, overhead, floor] }, description: 'Lunges, overhead moves and getting on the floor. Only you see this.' }
     Felt: { type: string, enum: [easy, good, hard, null], nullable: true }
     Answer:
       type: object
@@ -490,7 +643,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, nothing_to_answer, nothing_to_undo, too_many_tries, too_large, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, nothing_to_answer, nothing_to_undo, no_plan, too_many_tries, too_large, server_error]
         title: { type: string }
         fields:
           type: array
@@ -580,11 +733,12 @@ components:
           type: array
           items:
             type: object
-            required: [id, name, short_name]
+            required: [id, name, short_name, phrase]
             properties:
               id: { type: string }
               name: { type: string }
               short_name: { type: string }
+              phrase: { type: string, example: a chair, description: For the middle of a sentence. }
         exercises:
           type: array
           items:
@@ -680,9 +834,35 @@ components:
           nullable: true
           allOf: [{ $ref: '#/components/schemas/PlannedSet' }]
           description: A light set to do first. Don't log it.
+    Plan:
+      type: object
+      required: [source, goal, minutes, workouts_a_week, leave_out, started_on, offer]
+      properties:
+        source: { type: string, enum: [standard, rules], description: '`standard` is the workouts everyone starts with. The answers below are then only a starting point for a first plan.' }
+        goal: { $ref: '#/components/schemas/Goal' }
+        minutes: { $ref: '#/components/schemas/PlanMinutes' }
+        workouts_a_week: { $ref: '#/components/schemas/WorkoutsAWeek' }
+        leave_out: { $ref: '#/components/schemas/LeaveOut' }
+        started_on: { type: string, format: date, nullable: true, description: Null for the workouts you started with. }
+        offer:
+          type: object
+          nullable: true
+          description: A reason to make new workouts. Nothing changes until you accept a draft.
+          required: [kind, equipment, exercises, weeks, workouts, next_experience, harder_exercises]
+          properties:
+            kind:
+              type: string
+              enum: [equipment_removed, equipment_added, six_weeks]
+              description: '`equipment_removed` stays until every exercise can be done again. The others can be turned down.'
+            equipment: { type: array, items: { type: string }, description: 'What is missing or was added. Empty for `six_weeks`.' }
+            exercises: { type: array, items: { type: string }, description: 'The exercises that can''t be done, for `equipment_removed`.' }
+            weeks: { type: integer, description: 'For `six_weeks`: how long you have done these.' }
+            workouts: { type: integer, description: 'For `six_weeks`: how many you did in that time.' }
+            next_experience: { nullable: true, allOf: [{ $ref: '#/components/schemas/Experience' }], description: 'For `six_weeks`: set when most lifts went up and you could move on.' }
+            harder_exercises: { type: boolean, description: The next experience has exercises you could do with your equipment. }
     Training:
       type: object
-      required: [mode, next, done_today, break_offer, people, workouts]
+      required: [mode, next, done_today, break_offer, people, warm_up, workouts]
       properties:
         mode: { $ref: '#/components/schemas/Mode' }
         next: { $ref: '#/components/schemas/Label' }
@@ -704,6 +884,7 @@ components:
               user_id: { $ref: '#/components/schemas/ID' }
               name: { type: string }
               is_you: { type: boolean }
+        warm_up: { type: array, items: { type: string }, description: 'The `move` of each warm-up move to do, without what anyone training leaves out.' }
         workouts:
           type: array
           items:
@@ -717,7 +898,7 @@ components:
                 type: array
                 items:
                   type: object
-                  required: [planned_id, exercise_id, sets, rep_min, rep_max, rest_sec, missing_equipment, sharing, targets, alternatives]
+                  required: [planned_id, exercise_id, sets, rep_min, rep_max, rest_sec, missing_equipment, too_hard_for, sharing, targets, alternatives]
                   properties:
                     planned_id: { type: string, description: Use it in the swap addresses. }
                     exercise_id: { type: string, description: What to do. Different from `planned_id` after a swap. }
@@ -726,6 +907,7 @@ components:
                     rep_max: { type: integer }
                     rest_sec: { type: integer }
                     missing_equipment: { type: array, items: { type: string } }
+                    too_hard_for: { type: array, items: { $ref: '#/components/schemas/ID' }, description: 'When training together: who this is above the experience of. Offer a swap before starting.' }
                     sharing: { type: string, nullable: true, enum: [each, turns, blocks, null], description: 'How two people share one pair: at the same time, swapping after every set, or one after the other.' }
                     targets: { type: array, items: { $ref: '#/components/schemas/PersonTarget' } }
                     alternatives:

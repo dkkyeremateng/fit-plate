@@ -353,7 +353,15 @@ func (s *server) saveWorkout(w http.ResponseWriter, r *http.Request, u store.Use
 	if err != nil {
 		return err
 	}
-	workout.Name = workoutName(workout.Label, before.Swaps)
+	// A workout can arrive after its plan was replaced. Its name comes from the plan it was started with.
+	plan, swaps := before.Plan, before.Swaps
+	if workout.StartedAt != nil && workout.StartedAt.Before(plan.MadeAt) {
+		if plan, err = s.store.PlanAt(r.Context(), u.ID, *workout.StartedAt); err != nil {
+			return err
+		}
+		swaps = nil
+	}
+	workout.Name = plan.Name(workout.Label, swaps)
 	partnerResult, err := s.store.SaveWorkout(r.Context(), u.ID, workout, partner)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -391,6 +399,7 @@ func (s *server) saveWorkout(w http.ResponseWriter, r *http.Request, u store.Use
 		me := lifter{user: u, gear: gear, record: record}
 		for _, log := range workout.Exercises {
 			e, _ := training.ExerciseByID(log.ExerciseID)
+			e = me.find(e)
 			out.Next = append(out.Next, replyTarget(e, gear, me.target(e)))
 		}
 	}

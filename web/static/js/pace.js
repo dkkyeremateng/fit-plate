@@ -22,7 +22,8 @@ export const repSec = ex => phasesOf(ex.id).reduce((sum, p) => sum + p[1], 0);
 export const cycleSec = ex => repSec(ex) + (ex.id === 'kb_swing' ? 0 : breaks().rep);
 // Demos such as the dead bug swap sides inside each rep. The others do one side, then the other.
 export const twoSided = ex => !!ex.per_side && !phasesOf(ex.id).some(p => p[4]);
-export const moves = () => state.catalogue.warm_up;
+// Without what anyone training leaves out.
+export const moves = () => { const { warm_up } = workout(); return warm_up ? state.catalogue.warm_up.filter(m => warm_up.includes(m.move)) : state.catalogue.warm_up; };
 export const warmMinutes = () => Math.round(moves().reduce((sum, m) => sum + m.seconds, 0) / 60);
 
 const setSec = (ex, reps) => (timed(ex) ? reps : reps * cycleSec(ex)) * (twoSided(ex) ? 2 : 1) + (twoSided(ex) ? breaks().side : 0);

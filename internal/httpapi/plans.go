@@ -1,0 +1,289 @@
+package httpapi
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+	"time"
+
+	"fitplate/internal/store"
+	"fitplate/internal/training"
+)
+
+type offerReply struct {
+	Kind      string   `json:"kind"`
+	Equipment []string `json:"equipment"`
+	Exercises []string `json:"exercises"`
+	Weeks     int      `json:"weeks"`
+	Workouts  int      `json:"workouts"`
+	Next      *string  `json:"next_experience"`
+	Harder    bool     `json:"harder_exercises"`
+}
+
+type planReply struct {
+	Source    string      `json:"source"`
+	Goal      string      `json:"goal"`
+	Minutes   int         `json:"minutes"`
+	Days      int         `json:"workouts_a_week"`
+	LeaveOut  []string    `json:"leave_out"`
+	StartedOn *string     `json:"started_on"`
+	Offer     *offerReply `json:"offer"`
+}
+
+const (
+	offerRemoved  = "equipment_removed"
+	offerAdded    = "equipment_added"
+	offerSixWeeks = "six_weeks"
+)
+
+// planOffer is the reason to make new workouts, or nil. What can't be done matters most.
+func (l lifter) planOffer(now time.Time) *offerReply {
+	out, plan := offerReply{Equipment: []string{}, Exercises: []string{}}, l.record.Plan
+	for _, id := range plan.Doing(l.record.Swaps) {
+		e, _ := training.ExerciseByID(id)
+		missing := l.gear.Missing(e)
+		if len(missing) == 0 || slices.Contains(out.Exercises, id) {
+			continue
+		}
+		out.Kind, out.Exercises = offerRemoved, append(out.Exercises, id)
+		for _, item := range missing {
+			if !slices.Contains(out.Equipment, item) {
+				out.Equipment = append(out.Equipment, item)
+			}
+		}
+	}
+	if out.Kind != "" {
+		return &out
+	}
+	if added := plan.AddedEquipment(l.gear.Items, l.user.Experience, true); len(added) > 0 {
+		out.Kind, out.Equipment = offerAdded, added
+		return &out
+	}
+	r := plan.Review(l.record.History, l.gear.Items, l.user.Experience, now, l.user.Location())
+	if r == nil {
+		return nil
+	}
+	out.Kind, out.Weeks, out.Workouts, out.Harder = offerSixWeeks, r.Weeks, r.Workouts, r.Harder
+	if r.NextLevel > 0 {
+		out.Next = &experiences[r.NextLevel]
+	}
+	return &out
+}
+
+func (s *server) replyPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	p := me.record.Plan
+	out := planReply{Source: p.Source, Goal: p.Goal, Minutes: p.Minutes, Days: p.Days, LeaveOut: p.LeaveOut, Offer: me.planOffer(s.store.Now())}
+	if !p.MadeAt.IsZero() {
+		day := p.MadeAt.In(u.Location()).Format(time.DateOnly)
+		out.StartedOn = &day
+	}
+	return reply(w, out)
+}
+
+func (s *server) getPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	return s.replyPlan(w, r, u)
+}
+
+// planAnswers is what someone wants from their workouts.
+type planAnswers struct {
+	Goal       string   `json:"goal"`
+	Minutes    int      `json:"minutes"`
+	Days       int      `json:"workouts_a_week"`
+	Experience string   `json:"experience"`
+	LeaveOut   []string `json:"leave_out"`
+}
+
+func (in planAnswers) check(c *checker, equipment []string) training.PlanInputs {
+	level := slices.Index(experiences, in.Experience)
+	c.must(slices.Contains(training.Goals, in.Goal), "goal", "Use get_stronger, lose_weight or stay_fit.")
+	c.must(slices.Contains(training.PlanMinutes, in.Minutes), "minutes", "Use 15, 30, 45 or 60.")
+	c.must(slices.Contains(training.WorkoutsAWeek, in.Days), "workouts_a_week", "Use 2, 3 or 4.")
+	c.must(level >= 0, "experience", "Use new, some or regular.")
+	c.must(in.LeaveOut != nil, "leave_out", "Send a list. It can be empty.")
+	for i, tag := range in.LeaveOut {
+		c.must(slices.Contains(training.LeaveOuts, tag) && !slices.Contains(in.LeaveOut[:i], tag), fmt.Sprintf("leave_out[%d]", i), "Use lunge, overhead or floor, once each.")
+	}
+	return training.PlanInputs{Goal: in.Goal, Level: level, Minutes: in.Minutes, Days: in.Days, LeaveOut: in.LeaveOut, Equipment: equipment}
+}
+
+func (s *server) draftPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	in := struct {
+		planAnswers
+		Kind string `json:"kind"`
+		Turn int    `json:"turn"`
+	}{Kind: "usual"}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	var c checker
+	want := in.planAnswers.check(&c, me.gear.Items)
+	c.must(slices.Contains([]string{"usual", "another", "fresh"}, in.Kind), "kind", "Use usual, another or fresh.")
+	c.must(in.Turn >= 0 && in.Turn <= 100000, "turn", "Use the turn of the draft on screen.")
+	if len(c.wrong) > 0 {
+		return invalid(c.wrong...)
+	}
+	current, doing := me.record.Plan, me.record.Plan.Doing(me.record.Swaps)
+	added := current.AddedEquipment(want.Equipment, want.Level, false)
+	// The standard exercises only count as theirs once they have done them.
+	var now []string
+	for _, id := range current.Doing(nil) {
+		done := slices.ContainsFunc(me.record.History, func(w training.Workout) bool { return len(w.Lifts[id].Sets) > 0 })
+		if current.Source != training.Standard || done {
+			now = append(now, id)
+		}
+	}
+	plan, turn := training.Plan{}, 0
+	switch in.Kind {
+	case "another":
+		plan, turn, _ = training.AnotherPlan(want, added, now, in.Turn)
+	case "fresh":
+		plan, turn, _ = training.FreshPlan(want, added, now, current, want.Level > u.Experience)
+	default:
+		plan = training.MakePlan(want, added, now, 0)
+	}
+	if len(plan.Check()) > 0 {
+		return problem{Status: http.StatusUnprocessableEntity, Code: "no_plan", Title: "There aren't enough exercises for that. Leave out less, or add equipment."}
+	}
+
+	type exercise struct {
+		ExerciseID string `json:"exercise_id"`
+		Sets       int    `json:"sets"`
+		RepMin     int    `json:"rep_min"`
+		RepMax     int    `json:"rep_max"`
+		RestSec    int    `json:"rest_sec"`
+		IsNew      bool   `json:"is_new"`
+	}
+	type workout struct {
+		Label     string     `json:"label"`
+		Name      string     `json:"name"`
+		Minutes   int        `json:"minutes"`
+		Exercises []exercise `json:"exercises"`
+	}
+	out := struct {
+		Turn     int       `json:"turn"`
+		New      int       `json:"new_exercises"`
+		Workouts []workout `json:"workouts"`
+	}{Turn: turn}
+	fresh := map[string]bool{}
+	for _, label := range training.Labels {
+		_, list := plan.Workout(label, nil)
+		one := workout{Label: label, Name: plan.Name(label, nil), Minutes: training.Minutes(list)}
+		for _, e := range list {
+			isNew := !slices.Contains(doing, e.ID)
+			if isNew {
+				fresh[e.ID] = true
+			}
+			one.Exercises = append(one.Exercises, exercise{e.ID, e.Sets, e.RepMin, e.RepMax, e.RestSec, isNew})
+		}
+		out.Workouts = append(out.Workouts, one)
+	}
+	out.New = len(fresh)
+	return reply(w, out)
+}
+
+func (s *server) usePlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		planAnswers
+		Workouts []struct {
+			Label     string `json:"label"`
+			Exercises []struct {
+				ExerciseID string `json:"exercise_id"`
+				Sets       int    `json:"sets"`
+			} `json:"exercises"`
+		} `json:"workouts"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	var c checker
+	plan := training.Plan{PlanInputs: in.planAnswers.check(&c, me.gear.Items), Source: training.Rules, Workouts: map[string][]training.Slot{}}
+	at := map[string]int{}
+	for i, x := range in.Workouts {
+		_, twice := at[x.Label]
+		c.must(slices.Contains(training.Labels, x.Label) && !twice, fmt.Sprintf("workouts[%d].label", i), "Send workout A and workout B, once each.")
+		c.must(len(x.Exercises) <= 12, fmt.Sprintf("workouts[%d].exercises", i), "Send at most 12 exercises.")
+		at[x.Label] = i
+		for _, e := range x.Exercises {
+			plan.Workouts[x.Label] = append(plan.Workouts[x.Label], training.Slot{ExerciseID: e.ExerciseID, Sets: e.Sets})
+		}
+	}
+	c.must(len(in.Workouts) == len(training.Labels), "workouts", "Send workout A and workout B.")
+	if len(c.wrong) > 0 {
+		return invalid(c.wrong...)
+	}
+	for _, fault := range plan.Check() {
+		field := fmt.Sprintf("workouts[%d].exercises", at[fault.Label])
+		if fault.At >= 0 {
+			field += fmt.Sprintf("[%d]", fault.At)
+		}
+		c.must(false, field, fault.Why)
+	}
+	if len(c.wrong) > 0 {
+		return invalid(c.wrong...)
+	}
+	if err := s.startPlan(r, me, plan); err != nil {
+		return err
+	}
+	u.Experience = plan.Level
+	return s.replyPlan(w, r, u)
+}
+
+func (s *server) startPlan(r *http.Request, me lifter, plan training.Plan) error {
+	keep := training.Carry(me.record.Plan, plan, me.record.Swaps, me.gear, me.user.Experience, me.record.History, me.record.Answers)
+	return s.store.UsePlan(r.Context(), me.user.ID, plan, keep)
+}
+
+func (s *server) dropPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	if me.record.Plan.Source != training.Standard { // otherwise there is nothing to go back from
+		plan := training.StandardPlan()
+		plan.PlanInputs = me.record.Plan.PlanInputs // their answers, for the next time they make a plan
+		plan.Equipment = me.gear.Items              // they know what they have, so don't offer straight away
+		if err := s.startPlan(r, me, plan); err != nil {
+			return err
+		}
+	}
+	return noContent(w)
+}
+
+func (s *server) keepPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		Offer string `json:"offer"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	if in.Offer != offerAdded && in.Offer != offerSixWeeks {
+		return invalid(fieldError{"offer", "Use equipment_added or six_weeks."})
+	}
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	if offer := me.planOffer(s.store.Now()); offer == nil || offer.Kind != in.Offer {
+		return nothingToAnswer
+	}
+	var equipment []string
+	if in.Offer == offerAdded {
+		equipment = me.gear.Items
+	}
+	if err := s.store.KeepPlan(r.Context(), u.ID, equipment); err != nil {
+		return err
+	}
+	return noContent(w)
+}

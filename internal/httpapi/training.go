@@ -41,6 +41,7 @@ var catalogueBody = sync.OnceValues(func() ([]byte, string) {
 		ID        string `json:"id"`
 		Name      string `json:"name"`
 		ShortName string `json:"short_name"`
+		Phrase    string `json:"phrase"`
 	}
 	out := struct {
 		Equipment []item                `json:"equipment"`
@@ -48,7 +49,7 @@ var catalogueBody = sync.OnceValues(func() ([]byte, string) {
 		WarmUp    []training.WarmUpMove `json:"warm_up"`
 	}{WarmUp: training.WarmUp()}
 	for _, e := range training.EquipmentItems() {
-		out.Equipment = append(out.Equipment, item{e.ID, e.Name, e.ShortName})
+		out.Equipment = append(out.Equipment, item{e.ID, e.Name, e.ShortName, e.Phrase})
 	}
 	for _, e := range training.Exercises() {
 		out.Exercises = append(out.Exercises, exerciseReply{e.ID, e.Name, e.Movement, experiences[e.Level], e.Equipment, e.LeaveOutTags, e.Unit, e.PerSide, e.IsBodyweight, e.OneDumbbell, e.Sets, e.RepMin, e.RepMax, e.RestSec, e.Tip})
@@ -161,6 +162,11 @@ func (l lifter) target(e training.Exercise) training.Target {
 	return training.NextTarget(e, l.gear, l.user.Experience, l.record.History, l.record.Answers)
 }
 
+// find gives an exercise the sets and reps it has in this person's workouts.
+func (l lifter) find(e training.Exercise) training.Exercise {
+	return l.record.Plan.Find(e, l.record.Swaps)
+}
+
 func (s *server) lifter(ctx context.Context, u store.User) (lifter, error) {
 	gear, err := s.store.Gear(ctx, u.ID)
 	if err != nil {
@@ -170,27 +176,9 @@ func (s *server) lifter(ctx context.Context, u store.User) (lifter, error) {
 	return lifter{user: u, gear: gear, record: record}, err
 }
 
-// planned lists a workout's exercises as planned, and as done after any lasting swaps.
-func planned(label string, swaps map[string]map[string]string) (plan, doing []training.Exercise) {
-	plan = training.Planned(label)
-	doing = slices.Clone(plan)
-	for i, e := range plan {
-		if swap, ok := training.ExerciseByID(swaps[label][e.ID]); ok {
-			doing[i] = swap
-		}
-	}
-	return plan, doing
-}
-
-func workoutName(label string, swaps map[string]map[string]string) string {
-	_, mine := planned(label, swaps)
-	_, other := planned(training.OtherLabel(label), swaps)
-	return training.WorkoutName(mine, other)
-}
-
-// alternatives lists what can fill a slot. After a swap, the planned exercise comes first.
-func (l lifter) alternatives(plan, doing training.Exercise, all []training.Exercise) []training.Alternative {
-	list := l.gear.Alternatives(plan, l.user.Experience, all)
+// alternatives lists what can fill a slot, for people of this experience or more. After a swap, the planned exercise comes first.
+func (l lifter) alternatives(plan, doing training.Exercise, all []training.Exercise, level int) []training.Alternative {
+	list := l.gear.Alternatives(plan, level, l.record.Plan.LeaveOut, all)
 	if plan.ID != doing.ID {
 		list = append([]training.Alternative{{ExerciseID: plan.ID, Reason: "Your planned exercise"}}, list...)
 	}
@@ -222,6 +210,7 @@ type slotReply struct {
 	RepMax       int                `json:"rep_max"`
 	RestSec      int                `json:"rest_sec"`
 	Missing      []string           `json:"missing_equipment"`
+	TooHardFor   []string           `json:"too_hard_for"`
 	Sharing      *string            `json:"sharing"`
 	Targets      []personTarget     `json:"targets"`
 	Alternatives []alternativeReply `json:"alternatives"`
@@ -251,6 +240,7 @@ type trainingReply struct {
 	DoneToday *workoutReply    `json:"done_today"`
 	Break     *breakReply      `json:"break_offer"`
 	People    []personReply    `json:"people"`
+	WarmUp    []string         `json:"warm_up"`
 	Workouts  []plannedWorkout `json:"workouts"`
 }
 
@@ -298,25 +288,48 @@ func (s *server) getTraining(w http.ResponseWriter, r *http.Request, u store.Use
 			out.DoneToday = &done
 		}
 	}
+	out.WarmUp = warmUpFor(people)
 	for _, label := range training.Labels {
 		out.Workouts = append(out.Workouts, planWorkout(label, mode, me, people))
 	}
 	return reply(w, out)
 }
 
+// warmUpFor leaves out moves that anyone training has asked to leave out.
+func warmUpFor(people []lifter) []string {
+	moves := []string{}
+	for _, m := range training.WarmUp() {
+		if m.LeaveOutTag == "" || !slices.ContainsFunc(people, func(p lifter) bool { return slices.Contains(p.record.Plan.LeaveOut, m.LeaveOutTag) }) {
+			moves = append(moves, m.Move)
+		}
+	}
+	return moves
+}
+
 func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout {
-	plan, doing := planned(label, me.record.Swaps)
-	out, seconds := plannedWorkout{Label: label, Name: workoutName(label, me.record.Swaps)}, 0
+	mine, swaps := me.record.Plan, me.record.Swaps
+	plan, doing := mine.Workout(label, swaps)
+	out, seconds := plannedWorkout{Label: label, Name: mine.Name(label, swaps)}, 0
+	level := me.user.Experience
+	for _, p := range people {
+		level = min(level, p.user.Experience) // a swap has to suit everyone
+	}
 	for i, e := range doing {
-		slot := slotReply{PlannedID: plan[i].ID, ExerciseID: e.ID, Sets: e.Sets, RepMin: e.RepMin, RepMax: e.RepMax, RestSec: e.RestSec, Missing: me.gear.Missing(e), Alternatives: []alternativeReply{}}
+		slot := slotReply{PlannedID: plan[i].ID, ExerciseID: e.ID, Sets: e.Sets, RepMin: e.RepMin, RepMax: e.RepMax, RestSec: e.RestSec, Missing: me.gear.Missing(e), TooHardFor: []string{}, Alternatives: []alternativeReply{}}
+		for _, p := range people {
+			if !p.isYou && e.Level > p.user.Experience {
+				slot.TooHardFor = append(slot.TooHardFor, p.user.ID)
+			}
+		}
 		slot.Targets = targetsFor(e, me, people, doing)
 		if slot.Sharing = sharing(e, mode, me, slot.Targets); slot.Sharing != nil {
 			seconds += training.SecondsShared(e, *slot.Sharing)
 		} else {
 			seconds += training.Seconds(e)
 		}
-		for _, a := range me.alternatives(plan[i], e, doing) {
+		for _, a := range me.alternatives(plan[i], e, doing, level) {
 			alt, _ := training.ExerciseByID(a.ExerciseID)
+			alt = mine.Shape(alt, plan[i].Sets, swaps)
 			swapped := slices.Clone(doing)
 			swapped[i] = alt
 			targets := targetsFor(alt, me, people, swapped)
@@ -348,6 +361,9 @@ func targetsFor(e training.Exercise, me lifter, people []lifter, workout []train
 	easy := training.EasySetFor(workout)[e.ID] && me.user.WarmUp
 	var out []personTarget
 	for _, p := range people {
+		if !p.isYou {
+			e = p.record.Plan.Beside(e)
+		}
 		t := p.target(e)
 		one := personTarget{UserID: p.user.ID, Target: replyTarget(e, p.gear, t)}
 		if !p.isYou {
@@ -400,9 +416,9 @@ func findExercise(r *http.Request) (training.Exercise, error) {
 }
 
 // slot finds a planned exercise from the address.
-func slot(r *http.Request, swaps map[string]map[string]string) (label string, plan, doing training.Exercise, all []training.Exercise, err error) {
+func (l lifter) slot(r *http.Request) (label string, plan, doing training.Exercise, all []training.Exercise, err error) {
 	label = r.PathValue("label")
-	list, all := planned(label, swaps)
+	list, all := l.record.Plan.Workout(label, l.record.Swaps)
 	for i, e := range list {
 		if e.ID == r.PathValue("exercise_id") {
 			return label, e, all[i], all, nil
@@ -422,11 +438,11 @@ func (s *server) swapExercise(w http.ResponseWriter, r *http.Request, u store.Us
 	if err != nil {
 		return err
 	}
-	label, plan, doing, all, err := slot(r, me.record.Swaps)
+	label, plan, doing, all, err := me.slot(r)
 	if err != nil {
 		return err
 	}
-	offered := in.Use == doing.ID || slices.ContainsFunc(me.alternatives(plan, doing, all), func(a training.Alternative) bool { return a.ExerciseID == in.Use })
+	offered := in.Use == doing.ID || slices.ContainsFunc(me.alternatives(plan, doing, all, me.user.Experience), func(a training.Alternative) bool { return a.ExerciseID == in.Use })
 	if !offered {
 		return invalid(fieldError{"use", "Choose one of the alternatives listed for this exercise."})
 	}
@@ -440,7 +456,11 @@ func (s *server) swapExercise(w http.ResponseWriter, r *http.Request, u store.Us
 }
 
 func (s *server) undoSwap(w http.ResponseWriter, r *http.Request, u store.User) error {
-	label, plan, _, _, err := slot(r, nil)
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	label, plan, _, _, err := me.slot(r)
 	if err != nil {
 		return err
 	}
@@ -476,6 +496,7 @@ func (s *server) setTarget(w http.ResponseWriter, r *http.Request, u store.User)
 	if err != nil {
 		return err
 	}
+	e = me.find(e)
 	a := training.Answer{Kind: training.AnswerTarget, Accepted: true}
 	var wrong []fieldError
 	switch {
@@ -513,6 +534,7 @@ func (s *server) undoIncrease(w http.ResponseWriter, r *http.Request, u store.Us
 	if err != nil {
 		return err
 	}
+	e = me.find(e)
 	if me.target(e).From == nil {
 		return problem{Status: http.StatusConflict, Code: "nothing_to_undo", Title: "There is no increase to undo."}
 	}
@@ -547,6 +569,7 @@ func (s *server) answerEasier(w http.ResponseWriter, r *http.Request, u store.Us
 	if err != nil {
 		return err
 	}
+	e = me.find(e)
 	offer := me.target(e).Easier
 	if offer == nil {
 		return nothingToAnswer

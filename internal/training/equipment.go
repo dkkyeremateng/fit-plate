@@ -279,7 +279,8 @@ func SecondsShared(e Exercise, sharing string) int {
 }
 
 // Alternatives lists up to five exercises that can fill a planned slot: hand-picked ones first, then others for the same movement.
-func (g Gear) Alternatives(planned Exercise, level int, inWorkout []Exercise) []Alternative {
+// leaveOut holds what they asked to leave out of their plan.
+func (g Gear) Alternatives(planned Exercise, level int, leaveOut []string, inWorkout []Exercise) []Alternative {
 	picked := built.Alternatives[planned.ID]
 	var similar []Exercise
 	for _, e := range built.Exercises {
@@ -299,7 +300,7 @@ func (g Gear) Alternatives(planned Exercise, level int, inWorkout []Exercise) []
 	out := []Alternative{}
 	for _, a := range all {
 		used := slices.ContainsFunc(inWorkout, func(e Exercise) bool { return e.ID == a.ExerciseID })
-		if !used && len(g.Missing(exercises[a.ExerciseID])) == 0 && len(out) < 5 {
+		if !used && len(g.Missing(exercises[a.ExerciseID])) == 0 && !leftOut(exercises[a.ExerciseID], leaveOut) && len(out) < 5 {
 			out = append(out, a)
 		}
 	}

@@ -100,7 +100,7 @@ func mostReps(e Exercise) int {
 
 // earned works out what a finished lift leads to. Easy moves someone on sooner. Hard holds an increase back, but only once.
 func earned(e Exercise, g Gear, lift Lift, goal int, heldBefore bool) outcome {
-	if len(lift.Sets) < e.Sets {
+	if len(lift.Sets) < e.enough() {
 		return outcome{kind: Same}
 	}
 	low, top := lift.Sets[0].Reps, lift.Sets[0].Weight
@@ -342,28 +342,35 @@ type Best struct {
 	Date       string
 }
 
+// strength combines weight and reps with the Epley formula.
+func strength(e Exercise, l Load) float64 {
+	if e.IsBodyweight {
+		return float64(l.Reps)
+	}
+	return l.Weight * (1 + float64(l.Reps)/30)
+}
+
+func strongest(e Exercise, lift Lift) Load {
+	top := Load{lift.Sets[0].Weight, lift.Sets[0].Reps}
+	for _, s := range lift.Sets[1:] {
+		if l := (Load{s.Weight, s.Reps}); strength(e, l) > strength(e, top) {
+			top = l
+		}
+	}
+	return top
+}
+
 // Bests gives the best set for each exercise, and which exercises set a new best in each workout.
-// Weight and reps are combined with the Epley formula. The first time doing a lift doesn't count as a new best.
+// The first time doing a lift doesn't count as a new best.
 func Bests(history []Workout) (map[string]Best, map[string][]string) {
 	best, fresh := map[string]Best{}, map[string][]string{}
-	strength := func(e Exercise, l Load) float64 {
-		if e.IsBodyweight {
-			return float64(l.Reps)
-		}
-		return l.Weight * (1 + float64(l.Reps)/30)
-	}
 	for _, w := range history {
 		for _, e := range built.Exercises { // in catalogue order, so answers never shuffle
 			lift, ok := w.Lifts[e.ID]
 			if !ok || len(lift.Sets) == 0 {
 				continue
 			}
-			top := Load{lift.Sets[0].Weight, lift.Sets[0].Reps}
-			for _, s := range lift.Sets[1:] {
-				if l := (Load{s.Weight, s.Reps}); strength(e, l) > strength(e, top) {
-					top = l
-				}
-			}
+			top := strongest(e, lift)
 			before, had := best[e.ID]
 			if had && strength(e, top) <= strength(e, before.Set) {
 				continue

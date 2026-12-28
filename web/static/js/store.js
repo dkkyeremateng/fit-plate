@@ -1,9 +1,10 @@
 // Everything the app knows, kept on the phone so a workout never needs a connection.
 // `copies` came from the API and can be fetched again. `own` was made here, and is only safe once it has been sent.
-const copies = ['me', 'partner', 'gear', 'catalogue', 'training', 'bests', 'history'];
+const copies = ['me', 'partner', 'gear', 'catalogue', 'plan', 'training', 'bests', 'history'];
 const own = ['draft', 'outbox', 'done', 'choices', 'mePatch', 'stale'];
 const empty = () => ({
   me: null, partner: null, gear: null, catalogue: null,
+  plan: null,                          // what the workouts were made for, and any offer of new ones
   training: {},                        // the answer to /v1/training for each mode
   bests: [], history: { list: [], next: null },
   draft: null,                         // the workout under way

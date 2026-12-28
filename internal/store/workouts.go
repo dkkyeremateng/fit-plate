@@ -355,12 +355,17 @@ func (s *Store) Changes(ctx context.Context, userID string, after int64, limit i
 type Record struct {
 	History []training.Workout // oldest first
 	Answers []training.Answer
-	Swaps   map[string]map[string]string // label -> planned exercise -> the one used instead
+	Swaps   training.Swaps
+	Plan    training.Plan
 }
 
 // Record reads one person's whole training record.
 func (s *Store) Record(ctx context.Context, userID string) (Record, error) {
-	rec := Record{Swaps: map[string]map[string]string{"A": {}, "B": {}}}
+	rec := Record{Swaps: training.Swaps{"A": {}, "B": {}}}
+	var err error
+	if rec.Plan, err = s.Plan(ctx, userID); err != nil {
+		return rec, err
+	}
 	list, err := s.workouts(ctx, userID, history+"ORDER BY p.performed_on, p.sort_at, w.id")
 	if err != nil {
 		return rec, err
@@ -402,7 +407,11 @@ func (s *Store) Record(ctx context.Context, userID string) (Record, error) {
 
 // AddAnswer saves a choice someone made about their targets.
 func (s *Store) AddAnswer(ctx context.Context, userID string, a training.Answer) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO target_answers (user_id, kind, exercise_id, after_workout_id, accepted, weight_kg, reps, days_away, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+	return s.addAnswer(ctx, s.db, userID, a)
+}
+
+func (s *Store) addAnswer(ctx context.Context, q querier, userID string, a training.Answer) error {
+	_, err := q.ExecContext(ctx, "INSERT INTO target_answers (user_id, kind, exercise_id, after_workout_id, accepted, weight_kg, reps, days_away, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		userID, a.Kind, a.ExerciseID, a.After, a.Accepted, a.Weight, a.Reps, a.DaysAway, s.now())
 	return err
 }

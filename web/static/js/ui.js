@@ -67,6 +67,7 @@ export function openSheet(id, { title, close = 'Close', pop = false, body, onClo
       <div class="sheet-head"><h2 id="${id}-title"></h2><button type="button" ${act('closeSheet', id)} class="link"></button></div><div id="${id}-body" class="sheet-body"></div></div></div>`);
     sheet = $(id);
   }
+  $('sheets').append(sheet); // the newest one goes on top
   sheet.classList.toggle('pop', pop);
   $(`${id}-title`).textContent = title;
   sheet.querySelector('.sheet-head .link').textContent = close;
@@ -90,7 +91,7 @@ export function closeSheet(id) {
   sheet.classList.add('hidden');
   backChanged();
   closers[id]?.();
-  if (sheetOpen()) return;
+  if (sheetOpen()) return openSheets().at(-1).querySelector('.sheet-head .link')?.focus({ preventScroll: true });
   const back = cameFrom?.isConnected ? cameFrom : cameFrom && same(document.querySelector('#app'), cameFrom);
   back?.focus({ preventScroll: true });
   cameFrom = null;

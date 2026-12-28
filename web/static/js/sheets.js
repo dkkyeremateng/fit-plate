@@ -7,7 +7,7 @@ import { BREAKS, breaks } from './pace.js';
 import { thumb } from './demos.js';
 import { hush } from './sound.js';
 import { guide } from './follow.js';
-import { changed, current, exercise, exercises, isShared, known, together, workout } from './session.js';
+import { changed, current, exercise, exercises, isShared, known, together, underWay, workout } from './session.js';
 import { app } from './hub.js';
 
 /* ---- Swap ---- */
@@ -35,7 +35,7 @@ actions.swapTo = async use => {
     } catch (error) { return toast(why(error)); }
   }
   slot.use = use;
-  workout().open = use;
+  if (underWay()) workout().open = use;
   changed();
   closeSheet('swap');
   app.render();

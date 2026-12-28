@@ -15,6 +15,7 @@ import { historyHTML } from './history.js';
 import { signInHTML } from './account.js';
 import { app } from './hub.js';
 import './sheets.js';
+import './plan.js';
 
 /* ---------------------- Drawing ---------------------- */
 function render() {

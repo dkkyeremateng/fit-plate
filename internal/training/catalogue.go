@@ -28,6 +28,14 @@ type Exercise struct {
 	DefaultWeight float64  `json:"default_weight_kg"`
 	KeepsOwnReps  bool     `json:"keeps_own_reps"`
 	Tip           string   `json:"tip"`
+	fullSets      int      // how many sets count as all of them, when a plan says so
+}
+
+func (e Exercise) enough() int {
+	if e.fullSets > 0 {
+		return e.fullSets
+	}
+	return e.Sets
 }
 
 // Uses reports whether the exercise needs this piece of equipment.

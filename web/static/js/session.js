@@ -23,9 +23,9 @@ export function makeDraft(label, mode = wantedMode()) {
   const plan = state.training[mode], w = plan.workouts.find(x => x.label === label);
   return {
     id: null, revision: 0, label, mode, name: w.name, minutes: w.minutes, started_at: null, touched: null,
-    people: plan.people.map(({ user_id, name }) => ({ id: user_id, name })),
-    slots: w.exercises.map(({ planned_id, exercise_id, alternatives, missing_equipment, ...rest }) => ({
-      planned_id, use: exercise_id, was: exercise_id, missing: missing_equipment, options: [{ exercise_id, reason: planned_id === exercise_id ? 'Your planned exercise' : 'What you do now', ...rest }, ...alternatives]
+    warm_up: plan.warm_up, people: plan.people.map(({ user_id, name }) => ({ id: user_id, name })),
+    slots: w.exercises.map(({ planned_id, exercise_id, alternatives, missing_equipment, too_hard_for = [], ...rest }) => ({
+      planned_id, use: exercise_id, was: exercise_id, missing: missing_equipment, too_hard: too_hard_for, options: [{ exercise_id, reason: planned_id === exercise_id ? 'Your planned exercise' : 'What you do now', ...rest }, ...alternatives]
     })),
     rows: {}, felt: {}, turn: state.me.id, open: null
   };
@@ -36,11 +36,18 @@ export function workout() {
   if (state.draft) return state.draft;
   const key = [state.training[wantedMode()], view.label || nextLabel(), wantedMode()];
   if (!preview || key.some((x, i) => x !== previewOf[i])) {
+    const before = preview;
     preview = makeDraft(key[1]);
     previewOf = key;
+    // Fetching the workouts again keeps a swap made before starting.
+    if (before?.label === preview.label) for (const slot of preview.slots) {
+      const was = before.slots.find(s => s.planned_id === slot.planned_id && s.use !== s.was);
+      if (was && slot.options.some(o => o.exercise_id === was.use) && !preview.slots.some(s => s.use === was.use)) slot.use = was.use;
+    }
   }
   return preview;
 }
+export const newPlan = () => { preview = null; view.label = null; };
 
 /* ---- Exercises ---- */
 export const known = id => state.catalogue.exercises.find(e => e.id === id) || { id, name: id.replaceAll('_', ' '), equipment: [], unit: 'reps', per_side: '', is_bodyweight: true, rep_min: 1, rep_max: 1, rest_sec: 60, default_sets: 3, tip: '' };
@@ -208,7 +215,8 @@ export function useTarget(target) {
   const lists = [...Object.values(state.training).flatMap(t => t.workouts).flatMap(w => w.exercises).flatMap(s => [s, ...s.alternatives]), ...workout().slots.flatMap(s => s.options)];
   for (const option of lists) if (option.exercise_id === target.exercise_id) {
     const mine = option.targets.find(t => t.user_id === state.me.id);
-    if (mine) mine.target = target;
+    // It can have more sets in one workout than in the other.
+    if (mine) mine.target = { ...target, sets: Array.from({ length: option.sets }, (_, i) => target.sets[i] || target.sets.at(-1)) };
   }
   const rows = workout().rows[target.exercise_id];
   if (rows?.[state.me.id]?.every(r => !r.done)) delete rows[state.me.id];

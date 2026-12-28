@@ -1,4 +1,4 @@
-// Reads the exercise data and the progression rules out of the prototype, so nothing is copied by hand.
+// Reads the exercise data, the progression rules and the plan rules out of the prototype, so nothing is copied by hand.
 // Writes the catalogue the API serves, and test cases worked out by the prototype's own code.
 //   node tools/export-prototype.mjs ../fitplate-gh-premium.html
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -16,7 +16,8 @@ function take(start) {
 const code = ['const WORKOUT_TEMPLATES =', 'const EXTRA_EXERCISES =', 'const EQUIPMENT =', 'const EXERCISE_FACTS =', 'const LIBRARY =', 'LIBRARY.forEach(', 'const ONE_DUMBBELL =', "LIBRARY.find(e => e.id === 'lateral_raise')",
   'const ALTERNATIVES =', 'const WARM_UP =', 'const WEIGHT_STEP =', 'const HOME_PLATES =', 'function plateLoads(', 'const hasGear =', 'const listWords =', 'const gearWords =', 'const exerciseById =',
   'const BIG_JUMP =', 'const EASY_JUMP =', 'const goalOf =', 'const mostReps =', 'const amount =', 'function stepWeight(', 'const fitWeight =', 'const wasHeld =', 'function nextStep(', 'function setTarget(', 'function carryOn(', 'function setNext(',
-  'const sessionsWith =', 'const feltIn =', 'function easierFor(', 'const strength =', 'const strongest =', 'const loggedSets =', 'const secondsFor =', 'const minutesFor ='].map(take).join('\n');
+  'const sessionsWith =', 'const feltIn =', 'function easierFor(', 'const strength =', 'const strongest =', 'const loggedSets =', 'const secondsFor =', 'const minutesFor =',
+  'const GOALS =', 'const MOVE_ORDER =', 'const MOST_EXERCISES =', 'function tune(', 'const jitter =', 'const slotsOf =', 'function makePlan(', 'function checkPlan('].map(take).join('\n');
 
 const run = new Function(`
   let state = {}, own = [];
@@ -77,10 +78,33 @@ const run = new Function(`
     histories.push({ exercise_id: ex.id, weights_kg: own, start_kg: start, workouts: steps });
   }
   const minutes = ['A', 'B'].map(l => ({ label: l, minutes: minutesFor(WORKOUT_TEMPLATES[l].exercises) }));
-  return { catalogue, cases: { note: "Worked out by the prototype's own code. Any app that works out targets offline must pass these too.", plates, minutes, histories } };
+
+  // Plans from random answers, equipment and current workouts.
+  const GOAL_IDS = { strength: 'get_stronger', lose: 'lose_weight', fit: 'stay_fit' };
+  const some = list => list.filter(() => rand(2)), plans = [];
+  for (let n = 0; n < 1500; n++) {
+    const answers = () => ({ goal: pick(Object.keys(GOALS)), level: rand(3), minutes: pick([15, 30, 45, 60]), days: pick([2, 3, 4]), avoid: rand(3) ? [] : some(['lunge', 'overhead', 'floor']) });
+    state = { me: 'A', plans: { A: null }, equipment: { A: some(Object.keys(EQUIPMENT)) }, planGear: { A: ['dumbbells', 'chair'] }, planInputs: { A: answers() }, sessions: [] };
+    if (rand(2)) { // someone who already has a plan, and may since have changed their equipment
+      const own = makePlan('A', rand(3));
+      if (!checkPlan(own).length) {
+        Object.assign(state, { plans: { A: own }, planGear: { A: own.equipment }, planInputs: { A: rand(2) ? answers() : state.planInputs.A } });
+        state.equipment.A = rand(3) ? own.equipment.filter(() => rand(4)) : some(Object.keys(EQUIPMENT));
+      }
+    } else state.sessions = [{ sets: some(['A', 'B'].flatMap(l => WORKOUT_TEMPLATES[l].exercises)).map(e => ({ person: 'A', exercise: e.id })) }];
+    const turn = rand(4) ? rand(4) : rand(200), made = makePlan('A', turn), input = state.planInputs.A;
+    plans.push({
+      goal: GOAL_IDS[input.goal], level: input.level, minutes: input.minutes, leave_out: input.avoid, equipment: state.equipment.A, made_for: state.planGear.A, turn,
+      now: ['A', 'B'].flatMap(l => slotsOf(l)).filter(e => state.plans.A || loggedSets(e, 'A').length).map(e => e.id),
+      workouts: Object.fromEntries(['A', 'B'].map(l => [l, slotsOf(l, made).map(e => ({ exercise_id: e.id, sets: e.sets, rep_min: e.repMin, rep_max: e.repMax, rest_sec: e.restSec }))])),
+      minutes_each: ['A', 'B'].map(l => minutesFor(slotsOf(l, made))), ok: !checkPlan(made).length
+    });
+  }
+  return { catalogue, plans, cases: { note: "Worked out by the prototype's own code. Any app that works out targets offline must pass these too.", plates, minutes, histories } };
 `)();
 
 writeFileSync(new URL('../internal/training/catalogue.json', import.meta.url), JSON.stringify(run.catalogue, null, 2) + '\n');
 writeFileSync(new URL('../internal/training/testdata/progression.json', import.meta.url), JSON.stringify(run.cases) + '\n');
+writeFileSync(new URL('../internal/training/testdata/plans.json', import.meta.url), JSON.stringify(run.plans) + '\n');
 const all = run.cases.histories.flatMap(h => h.workouts);
-console.log(run.catalogue.exercises.length, 'exercises;', run.cases.histories.length, 'histories;', all.length, 'workouts;', all.filter(s => s.increased).length, 'increases;', all.filter(s => s.held).length, 'held;', all.filter(s => s.easier).length, 'easier offers;', JSON.stringify(run.cases.minutes));
+console.log(run.catalogue.exercises.length, 'exercises;', run.cases.histories.length, 'histories;', all.length, 'workouts;', all.filter(s => s.increased).length, 'increases;', all.filter(s => s.held).length, 'held;', all.filter(s => s.easier).length, 'easier offers;', JSON.stringify(run.cases.minutes) + ';', run.plans.length, 'plans;', run.plans.filter(p => !p.ok).length, 'not good enough');

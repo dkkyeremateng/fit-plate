@@ -105,9 +105,10 @@ async function send(key, still) {
 export async function fetchTraining() {
   const id = state.me.id, modes = ['solo', ...(state.partner?.can_log_for_them ? ['shared', 'separate'] : [])];
   const unsent = () => waiting().some(x => x.remove || x.body.status === 'finished');
-  const [bests, history, ...answers] = await Promise.all([call('GET', '/v1/bests'), call('GET', '/v1/workouts?limit=20'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
+  const [bests, history, plan, ...answers] = await Promise.all([call('GET', '/v1/bests'), call('GET', '/v1/workouts?limit=20'), call('GET', '/v1/training/plan'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
   if (state.me?.id !== id) return;
   state.training = Object.fromEntries(modes.map((mode, i) => [mode, answers[i]]));
+  state.plan = plan;
   state.bests = bests.bests;
   state.history = { list: history.workouts, next: history.next_cursor };
   if (!unsent()) Object.assign(state, { stale: false, done: null }); // otherwise these are from before that workout

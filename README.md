@@ -1,7 +1,7 @@
 # FitPlate
 
 One program that serves the JSON API under `/v1` and the web app at `/`. A later Android app uses the same API.
-It covers accounts, partners, equipment and workouts. Workout plans, meals and the market list come later (see `../plan.md`).
+It covers accounts, partners, equipment, workouts and workout plans. Meals and the market list come later (see `../plan.md`).
 
 The contract is [`api/openapi.yaml`](api/openapi.yaml), also served at `/openapi.yaml`.
 
@@ -57,6 +57,13 @@ Send `"guided": true` on a set the app led to the end without a tap. When every 
 `next_targets` in the last answer has the new weights. Offline, show the logged sets and fetch `/v1/training` when back online.
 An app that works out targets by itself must match `internal/training/testdata/progression.json`, which came from the prototype's own code.
 
+**Workout plans** need a connection to make, and work offline once accepted:
+
+1. `GET /v1/training/plan` has the answers behind someone's workouts, and `offer` when new workouts make sense: equipment was added or removed, or six steady weeks have passed.
+2. `POST /v1/training/plan/drafts` makes two workouts to look at and saves nothing. For **Try another**, send `"kind": "another"` with the `turn` you last got. On `no_plan`, ask them to leave out less.
+3. `PUT /v1/training/plan` uses them. Then fetch `/v1/training` again. A workout under way can still be saved as it was started.
+4. `POST /v1/training/plan/keep` turns an offer down. `DELETE /v1/training/plan` goes back to the standard workouts.
+
 **To keep history on the phone**, start with `/v1/workouts/changes?after=0`, save `next_after`, and ask again from there.
 
 **Errors** are `application/problem+json`. Act on `code`, which never changes, and not on the text.
@@ -69,13 +76,14 @@ Ignore fields you don't know, because new ones can appear.
 | `api` | The contract |
 | `cmd/fitplate` | The program: server, accounts, backups |
 | `internal/httpapi` | Requests, sign-in, checks |
-| `internal/training` | The rules: targets, plates, swaps, sharing, bests |
+| `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests |
 | `internal/store` | SQLite and its migrations |
 | `web` | The web app: plain files with no build step, included in the program |
 | `tools` | Copies exercises and test cases out of the prototype, and makes the exercise pictures |
 
 Targets are worked out from the workouts on record each time and never stored, so a late sync, an edit or a deleted workout can't leave a wrong one.
-After changing exercises in the prototype, run `node tools/export-prototype.mjs ../fitplate-gh-premium.html`. Never rename or remove an exercise ID: history uses them.
+Plans are made by fixed rules in `plan.go`, which must match 1,500 plans from the prototype's own code in `internal/training/testdata/plans.json`. Only the exercises and sets are stored. Reps and rest come from the goal.
+After changing exercises or the plan rules in the prototype, run `node tools/export-prototype.mjs ../fitplate-gh-premium.html`. Never rename or remove an exercise ID: history uses them.
 
 In `web/static/js`, `session.js` holds the workout under way, `sync.js` sends it, and `store.js` keeps it on the phone.
 The web app never works out targets, plates or sharing. It shows what the API sent. The files are built into the program, so restart `serve` after changing one.
