@@ -148,7 +148,9 @@ button.note { width: 100%; min-height: 50px; font-weight: 650; }
 @media (max-width: 350px) {
   .break-row { grid-template-columns: minmax(0, 1fr) 160px; }
 }
-.load-now { margin: 12px 20px 0; padding: 5px 14px; border-radius: 16px; background: var(--enamel); display: grid; gap: 10px; }
+.load-now { margin: 10px 20px 0; display: grid; gap: 10px; }
+.load-now svg { margin-left: -4px; }
+.load-now .muted { color: inherit; }
 .stage.flip .stage-fig { transform: scaleX(-1); }
 .fix button { width: 48px; height: 48px; border-radius: 14px; background: var(--field); font-size: 24px; line-height: 1; text-align: center; flex: none; }
 .stage-foot { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 20px; background: var(--plantain-2); }
@@ -269,6 +271,7 @@ details.slab > form { padding-bottom: 14px; }
   h2 { font-size: 21px; }
   .hero { padding: 28px; }
   .stage-head { padding: 26px 28px 0; }
+  .load-now { margin-inline: 28px; }
   .stage-head h2 { font-size: 30px; }
   .stage-fig { height: clamp(230px, 30vw, 330px); }
   .stage-fig.low { height: clamp(180px, 22vw, 240px); }
