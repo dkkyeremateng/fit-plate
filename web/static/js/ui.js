@@ -1,4 +1,6 @@
 // Small pieces every screen uses.
+import { backChanged } from './back.js';
+
 export const $ = id => document.getElementById(id);
 export const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -47,7 +49,13 @@ export function toast(words) {
 /* Sheets: one at a time over the page, plus a question on top. */
 let cameFrom = null;
 const closers = {};
-export const sheetOpen = () => !!document.querySelector('.sheet:not(.hidden)');
+const openSheets = () => [...document.querySelectorAll('.sheet:not(.hidden)')];
+export const sheetOpen = () => openSheets().length > 0;
+export const sheetCount = () => openSheets().length;
+export function closeTopSheet() {
+  const sheet = openSheets().at(-1);
+  if (sheet) sheet.id === 'confirm' ? actions.answer(false) : closeSheet(sheet.id);
+}
 export function openSheet(id, { title, close = 'Close', pop = false, body, onClose }) {
   let sheet = $(id);
   if (!sheet) {
@@ -62,6 +70,7 @@ export function openSheet(id, { title, close = 'Close', pop = false, body, onClo
   closers[id] = onClose;
   sheet.classList.remove('hidden');
   sheet.scrollTop = 0;
+  backChanged();
   sheet.querySelector('.sheet-head .link').focus();
 }
 // Redraw what is inside, and keep the button that was just tapped focused.
@@ -75,6 +84,7 @@ export function closeSheet(id) {
   const sheet = $(id);
   if (!sheet || sheet.classList.contains('hidden')) return;
   sheet.classList.add('hidden');
+  backChanged();
   closers[id]?.();
   if (sheetOpen()) return;
   const back = cameFrom?.isConnected ? cameFrom : cameFrom && same(document.querySelector('#app'), cameFrom);
@@ -100,20 +110,21 @@ export function ask({ title, body, yes, no, danger, onYes, onNo }) {
     <div class="pair"><button type="button" ${act('answer', false)} class="btn quiet">${esc(no)}</button><button type="button" ${act('answer', true)} class="btn ${danger ? 'danger' : ''}">${esc(yes)}</button></div></div></div>`);
   actions.answer = ok => {
     $('confirm').classList.add('hidden');
+    backChanged();
     if (!sheetOpen()) cameFrom?.isConnected && cameFrom.focus({ preventScroll: true });
     (ok ? onYes : onNo)?.();
   };
   $('confirm').querySelector('.btn').focus();
+  backChanged();
 }
 
 document.addEventListener('click', event => {
-  if (!event.target.classList.contains('sheet')) return;
-  event.target.id === 'confirm' ? actions.answer(false) : closeSheet(event.target.id);
+  if (event.target.classList.contains('sheet')) closeTopSheet(); // the dark part around it
 });
 document.addEventListener('keydown', event => {
-  const sheet = [...document.querySelectorAll('.sheet:not(.hidden)')].at(-1);
+  const sheet = openSheets().at(-1);
   if (!sheet) return;
-  if (event.key === 'Escape') return sheet.id === 'confirm' ? actions.answer(false) : closeSheet(sheet.id);
+  if (event.key === 'Escape') return closeTopSheet();
   if (event.key !== 'Tab') return;
   const items = [...sheet.querySelectorAll('button, input, select, summary')].filter(el => el.offsetParent && !el.disabled);
   const edge = event.shiftKey ? items[0] : items.at(-1);

@@ -2,7 +2,8 @@
 import { call, why } from './api.js';
 import { state, sub, openLast, save, onOtherTab } from './store.js';
 import { onSync, refresh, sync, waiting } from './sync.js';
-import { $, actions, ask, plural, redraw, reducedMotion, sheetOpen, toast } from './ui.js';
+import { $, actions, ask, closeTopSheet, plural, redraw, reducedMotion, sheetCount, sheetOpen, toast } from './ui.js';
+import { backChanged, startBack } from './back.js';
 import { demoClock, mountDemos } from './demos.js';
 import { letSleep, openAudio, say, stayAwake } from './sound.js';
 import { restOf } from './pace.js';
@@ -76,6 +77,7 @@ Object.assign(app, { render, dock, stopTimers, saveWorkout });
 
 actions.openTab = tab => {
   app.tab = tab;
+  backChanged();
   render();
   scrollTo({ top: 0 });
   $('page-title').focus({ preventScroll: true });
@@ -246,6 +248,7 @@ function leftOpen() {
   ask({ title: `Finish your ${d.name.toLowerCase()} workout?`, body: `You did ${done} of ${all} sets on ${new Date(d.touched).toLocaleDateString('en-GB', { weekday: 'long' })} and didn't finish it.`, yes: 'Save it', no: 'Carry on', onYes: saveWorkout, onNo: changed });
 }
 
+startBack(() => sheetCount() + (app.tab === 'workout' ? 0 : 1), () => sheetOpen() ? closeTopSheet() : actions.openTab('workout'));
 openLast();
 stopClock();
 render();
