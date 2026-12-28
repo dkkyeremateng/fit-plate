@@ -86,8 +86,7 @@ made by `tools/pictures/make.py` from the Open Exercises Dataset (CC BY 4.0, so 
 Nothing is downloaded when the phone is offline, saves data or is on 2G or 3G, or for 5 minutes after a picture took more than 6 seconds.
 Phones keep pictures apart from the app, so an update doesn't download them again.
 A new exercise needs a drawing, and a picture only if a good one exists.
-These keep their drawings because the source has no good match: band row, kettlebell row, single-leg squat to a chair, lunge to knee drive, superman pull,
-and the warm-up's march and hip hinge.
+These keep their drawings because the source has no good match: band row, kettlebell row, single-leg squat to a chair, lunge to knee drive and superman pull.
 
 ## Check it
 

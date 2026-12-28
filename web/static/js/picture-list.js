@@ -43,5 +43,7 @@ export const PICTURES = {
   leg_lower: {"sheet": "leg_lower.ff22b30b.webp", "still": "leg_lower-still.be154e4b.webp", "w": 455, "h": 310, "go": [6, 7, 8, 9, 10, 11, 12], "back": [12, 0, 1, 2, 3, 4, 5]},
   hollow_hold: {"sheet": "hollow_hold.4e08adde.webp", "still": "hollow_hold-still.9caf349d.webp", "w": 474, "h": 187, "go": [0], "back": [0]},
   arm_circles: {"sheet": "arm_circles.045c9a68.webp", "still": "arm_circles-still.7e6d9e0c.webp", "w": 354, "h": 382, "go": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "back": [0]},
+  march: {"sheet": "march.8f30e399.webp", "still": "march-still.098a8e07.webp", "w": 170, "h": 368, "go": [0, 3, 1, 2], "back": [2, 1, 3, 0]},
+  hip_hinge: {"sheet": "hip_hinge.d0e6837b.webp", "still": "hip_hinge-still.4b4669e6.webp", "w": 284, "h": 384, "go": [0, 1, 2, 3], "back": [4, 5, 6, 7]},
   pause_squat: {"sheet": "air_squat.6a417bd6.webp", "still": "air_squat-still.3168004d.webp", "w": 237, "h": 376, "go": [0, 1, 2, 3, 4, 5, 6], "back": [7, 8, 9, 10, 11, 12]}
 };

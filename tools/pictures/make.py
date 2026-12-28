@@ -25,7 +25,10 @@ def run(a, b):
 # move: (source, frames from the start to the hardest point, frames back to the start, options)
 # no_colour: the source colours the wrong muscles. hole: smallest gap between limbs to clear, in dots (NONE: the figure
 # has white parts that look like gaps). shadow: the source draws a soft shadow on the floor, which goes too.
-# line: the source draws a line along the floor.
+# line: the source draws a line along the floor. band: the source has a band round the feet (see without_band).
+# narrow: clear thin gaps that open to the outside. gaps: clear closed ones too:
+# left, top, right and bottom of a box, and the smallest gap to clear in it. middle: the body's middle, for a move that is
+# turned round for the other side while standing.
 NONE = 10 ** 9
 MOVES = {
     'goblet_squat': ('dumbbell-goblet-squat', [1, 2, 3, 4, 6, 8], [9, 10, 11, 12, 13, 16], {}),
@@ -72,6 +75,8 @@ MOVES = {
     'leg_lower': ('lying-leg-raise', run(9, 15), [15, 3, 4, 5, 6, 7, 8], {}),
     'hollow_hold': ('hollow-body-hold', [8], [8], {'hole': NONE, 'shadow': True}),
     'arm_circles': ('arm-circle', run(1, 16), [1], {}),
+    'march': ('band-hip-flexor-march', [1, 6, 3, 4], [4, 3, 6, 1], {'band': True, 'middle': 265, 'gaps': [(200, 50, 296, 222, 12), (200, 222, 285, 240, 12)]}),
+    'hip_hinge': ('standing-toe-touch-stretch', [1, 2, 3, 4], [12, 13, 14, 16], {'narrow': True, 'gaps': [(185, 262, 262, 362, 150)]}),
 }
 SAME = {'pause_squat': 'air_squat'}  # moves that share a sheet
 
@@ -106,7 +111,44 @@ def floor_line(alpha):
     return found
 
 
-def cut_out(rgb, hole=250, no_colour=False, shadow=False, line=False):
+# Where the band covers a shoe in the march: the shoe's shape, its dark outline and the white of its sole, by frame.
+FRONT = [(245, 340), (247, 345), (250, 350), (253, 355.5)]
+STANDING = ([(222, 350), (226, 334), (240, 332), (245, 334), *FRONT, (264, 367), (262, 371), (250, 373), (238, 369), (231, 361), (221, 358)], [FRONT], [[(224, 356), (231, 360)]])
+SHOES = {
+    1: ([(272, 338), (270, 346), (272, 350), (280, 350), (290, 353), (302, 342), (296, 330), (285, 326), (274, 328)],
+        [[(273, 339), (270, 345), (272, 350), (281, 350.5)], [(296, 334), (302, 342)]], [[(272.5, 347.5), (281, 348.5)]]),
+    6: ([(277, 336), (280, 326), (297, 324), (304, 342), (304, 350), (292, 352), (286, 347)], [[(277, 337), (285, 346)], [(299, 332), (304, 341)]], [[(280, 337), (287, 344)]]),
+    3: ([(284, 299), (284, 284), (299, 282), (303, 297), (306, 304), (296, 308), (289, 306)], [[(284.5, 299.5), (290, 306)], [(299.5, 289.5), (303, 296.5)]], [[(287, 299.5), (291, 303.5)]]),
+    4: ([(305, 248), (305, 232), (319, 228), (325, 242), (328, 248), (318, 255), (311, 253)], [[(305, 248.2), (312, 252.5)], [(319.5, 235), (324.5, 242)]], [[(307, 246.5), (313, 250)]]),
+}
+
+
+def without_band(rgb, frame):
+    """Takes the band and the colours out of the march, and repairs the shoes under the band."""
+    r, g, b = (rgb[..., i].astype(int) for i in range(3))
+    n, labels, size = parts(b - r > 10)
+    band = cv2.dilate(np.isin(labels, [i for i in range(1, n) if size[i] > 25]).astype(np.uint8), np.ones((5, 5), np.uint8))
+    big, at = 4, lambda points: np.int32(np.round((np.array(points) + .5) * 4))
+    under = np.full((rgb.shape[0] * big, rgb.shape[1] * big), 253, np.uint8)
+    for shape, dark, sole in (STANDING, SHOES[frame]):
+        cv2.fillPoly(under, [at(shape)], 176)
+        cv2.polylines(under, [at(p) for p in sole], False, 240, 10, cv2.LINE_AA)
+        cv2.polylines(under, [at(p) for p in dark], False, 45, 7, cv2.LINE_AA)
+    under = cv2.resize(under, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_AREA)
+    out = np.where(band[..., None] > 0, under[..., None], rgb).astype(np.float32)
+    # The colours are on the wrong leg. On the shorts they turn dark, and on skin light.
+    rows = np.arange(rgb.shape[0])[:, None]
+    warm = np.clip((r - b - 12) / 40, 0, 1)
+    plain = np.where(g > 100, np.minimum(r * .8, 204), np.where(rows > 168, 102, 190))
+    out = out * (1 - warm[..., None]) + (plain * warm)[..., None]
+    if frame == 6:  # the leg shows through the shorts
+        shorts = np.zeros(rgb.shape[:2], np.uint8)
+        cv2.fillPoly(shorts, [np.int32([(236, 209), (238, 182), (248, 170), (257, 170), (262, 209)])], 1)
+        out[(shorts > 0) & (out.mean(axis=2) > 108)] = 102
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def cut_out(rgb, hole=250, no_colour=False, shadow=False, line=False, narrow=False, gaps=()):
     """Clears the paper around the figure and in the gaps between limbs, and keeps white parts of the figure."""
     light, spread = rgb.astype(np.float32).mean(axis=2), rgb.max(axis=2).astype(int) - rgb.min(axis=2)
     border = np.concatenate([light[0], light[:, 0], light[:, -1]])
@@ -124,6 +166,13 @@ def cut_out(rgb, hole=250, no_colour=False, shadow=False, line=False):
         pale |= clear
         _, labels, _ = parts(pale)
         clear = clear | cv2.dilate(np.isin(labels, list(set(labels[clear > 0]) - {0})).astype(np.uint8), square) & (light > paper - 60)
+    if narrow:
+        _, labels, _ = parts((light > paper - 12) & (spread < 12) | (clear > 0))
+        clear = np.isin(labels, list(set(labels[clear > 0]) - {0})).astype(np.uint8)
+    for left, top, right, bottom, smallest in gaps:
+        n, labels, size = parts((light > paper - 14) & (spread < 14))
+        found = np.isin(labels, [i for i in range(1, n) if size[i] > smallest])
+        clear[top:bottom, left:right] |= found[top:bottom, left:right]
     clear[:3][light[:3] > 200] = 1  # some frames have a thin line along the top
     clear[-3:][light[-3:] > 200] = 1
     n, labels, size = parts(1 - clear)
@@ -162,9 +211,16 @@ def main():
     listed = {}
     for move, (source, go, back, options) in MOVES.items():
         all_frames, used = frames(source), sorted(set(go + back))
+        if options.pop('band', False):
+            for k in used:
+                all_frames[k - 1] = without_band(all_frames[k - 1], k)
+        middle = options.pop('middle', 0)
         cut = {k: cut_out(all_frames[k - 1], **options) for k in used}
         ys, xs = np.where(np.max([c[..., 3] for c in cut.values()], axis=0) > 40)
         x, y, right, bottom = max(xs.min() - 2, 0), max(ys.min() - 2, 0), xs.max() + 3, ys.max() + 3
+        if middle:
+            half = max(middle - x, right - middle)
+            x, right = middle - half, middle + half
         cut = {k: c[y:bottom, x:right] for k, c in cut.items()}
         h, w = cut[used[0]].shape[:2]
         sheet = np.zeros((h * -(-len(used) // COLS), w * min(COLS, len(used)), 4), np.uint8)

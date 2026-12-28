@@ -1,5 +1,6 @@
 The pictures in this folder are changed from the Open Exercises Dataset by Laurent Wu
 https://github.com/laurentwu/open-exercises-dataset
 licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
-Changes: background and shadows removed, frames picked and placed on one sheet, muscle colours removed from two moves.
+Changes: background and shadows removed, frames picked and placed on one sheet, muscle colours removed from three moves,
+and the band removed from the march, with the shoes under it redrawn.
 They are made by tools/pictures/make.py.
