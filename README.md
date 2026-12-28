@@ -91,13 +91,8 @@ For the web app they check its headers and that every file it uses exists and is
 
 ## Put it on a server
 
-`deploy/` has an example with Docker Compose: HTTPS from Caddy and continuous off-server backups with Litestream.
-
-```sh
-cd deploy && cp env.example .env    # fill it in
-docker compose up -d --build
-docker compose run --rm api user add -name Ama -email ama@example.com
-```
+[`deploy/README.md`](deploy/README.md) has the steps, with Docker: HTTPS, copies of the database off the server, and restoring them.
+`deploy/push.sh` builds the program on your computer and sends it, for the first time and for updates.
 
 Without Docker, run `fitplate serve` behind any HTTPS proxy, with `FITPLATE_HTTPS=1` and `FITPLATE_BEHIND_PROXY=1`.
 Set the second one only when nobody can reach the API except through the proxy.

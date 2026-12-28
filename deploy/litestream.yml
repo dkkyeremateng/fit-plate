@@ -5,5 +5,6 @@ dbs:
         bucket: ${BACKUP_BUCKET}
         path: fitplate
         endpoint: ${BACKUP_ENDPOINT}
+        region: ${BACKUP_REGION}
         retention: 720h # 30 days
         snapshot-interval: 24h

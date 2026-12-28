@@ -1,0 +1,65 @@
+# Put FitPlate on a server
+
+You need Docker on your computer and on the server, and SSH access. The smallest server is enough: everything together uses about 110 MB of memory.
+
+## The first time
+
+1. Point your domain at the server's address with an `A` record.
+2. Send it. This also makes a settings file on the server:
+
+   ```sh
+   deploy/push.sh root@SERVER
+   ```
+
+3. Fill in `fitplate/.env` on the server, then run `push.sh` again.
+4. Add the accounts, on the server in the `fitplate` folder:
+
+   ```sh
+   docker compose exec api /fitplate user add -name Ama -email ama@example.com
+   docker compose exec api /fitplate user add -name Kofi -email kofi@example.com
+   docker compose exec api /fitplate partner link -log-for-each-other ama@example.com kofi@example.com
+   ```
+
+5. On each phone, open the address and sign in. Then add it to the home screen: on iPhone, Share and **Add to Home Screen** in Safari. On Android, the menu and **Install app** in Chrome.
+
+After a change, run `push.sh` again. Phones get the new version the second time the app is opened.
+
+## When the server already has a web server
+
+Take `caddy` out of `COMPOSE_PROFILES`, and have the web server pass your domain to `127.0.0.1:FITPLATE_PORT`.
+It must use HTTPS and set `X-Forwarded-For`. FitPlate can't be reached from outside except through it.
+
+If that web server runs in Docker, it can't use `127.0.0.1`. Put a `compose.override.yaml` next to `compose.yaml` that adds
+FitPlate to its network, and send your domain to `fitplate:8080`:
+
+```yaml
+services:
+  api:
+    networks:
+      default:
+      web:
+        aliases: [fitplate]
+networks:
+  web:
+    external: true
+    name: NAME_OF_ITS_NETWORK
+```
+
+## Backups
+
+With `backup` in `COMPOSE_PROFILES`, every change is copied to your storage within seconds and kept for 30 days. For Cloudflare R2, the region is `auto`.
+Check now and then that it works. The first command should print nothing, and the second should show a copy from the last day:
+
+```sh
+docker compose logs --since 24h litestream | grep ERROR
+docker compose run --rm litestream snapshots /data/fitplate.db
+```
+
+**To restore on a new server,** send FitPlate and fill in `.env` as above, but before running `push.sh` the second time:
+
+```sh
+docker compose create api      # first, or the next step isn't allowed to write
+docker compose run --rm --no-deps litestream restore /data/fitplate.db
+```
+
+Then run `push.sh`. Workouts, accounts and sign-ins come back.
