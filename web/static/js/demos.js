@@ -43,13 +43,12 @@ export function demoFigure(id) {
   const label = `role="img" aria-label="${esc(move.name)}: ${move.phases.map(p => `${p[0].toLowerCase()} ${p[1]} seconds`).join(', ')}"`;
   if (sheetOf(name)) return `
     <div data-figure class="${size} picture" ${label}>
-      <svg viewBox="${sceneOf(name)}" aria-hidden="true"><circle cx="120" cy="${isFlat(name) ? 118 : 84}" r="${isFlat(name) ? 62 : 70}" fill="#F7C64E" stroke="#F8D078" stroke-width="3"/><path d="M-900 ${FLOOR_Y}H1200V500H-900Z" fill="${INK.floor}"/></svg>
+      <svg viewBox="${sceneOf(name)}" aria-hidden="true"><path d="M-900 ${FLOOR_Y}H1200V500H-900Z" fill="${INK.floor}"/></svg>
       ${pictureCanvas(name)}
     </div>`;
   const path = move.track ? 'M' + Array.from({ length: 13 }, (_, i) => move.track(move.pose(i / 12, 0)).map(n1).join(' ')).join('L') : move.guide;
   return `
     <svg data-figure viewBox="${move.box}" class="${size}" ${label}>
-      <circle cx="120" cy="${low ? 118 : 74}" r="${low ? 62 : 78}" fill="#F7C64E" stroke="#F8D078" stroke-width="3"/>
       <path d="M-900 ${FLOOR_Y}H1200V500H-900Z" fill="${INK.floor}"/>
       ${move.props || ''}<g data-rig>${shapes(frameAt(demoMove(id), clock.sec).parts)}</g>
       ${path ? `<path d="${path}" fill="none" stroke="${INK.guide}" stroke-width="1.8" stroke-dasharray="1 4" stroke-linecap="round"/>` : ''}
