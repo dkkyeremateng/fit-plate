@@ -45,5 +45,10 @@ export const PICTURES = {
   arm_circles: {"sheet": "arm_circles.045c9a68.webp", "still": "arm_circles-still.7e6d9e0c.webp", "w": 354, "h": 382, "go": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], "back": [0]},
   march: {"sheet": "march.8f30e399.webp", "still": "march-still.098a8e07.webp", "w": 170, "h": 368, "go": [0, 3, 1, 2], "back": [2, 1, 3, 0]},
   hip_hinge: {"sheet": "hip_hinge.d0e6837b.webp", "still": "hip_hinge-still.4b4669e6.webp", "w": 284, "h": 384, "go": [0, 1, 2, 3], "back": [4, 5, 6, 7]},
+  superman_pull: {"sheet": "superman_pull.7934688a.webp", "still": "superman_pull-still.5af0ee99.webp", "w": 338, "h": 220, "go": [0, 1, 2, 3, 4], "back": [4, 3, 2, 1, 0]},
+  chair_single_squat: {"sheet": "chair_single_squat.b76f88da.webp", "still": "chair_single_squat-still.5352b0f3.webp", "w": 333, "h": 361, "go": [0, 1, 2, 3], "back": [4, 5, 6, 7]},
+  lunge_knee_drive: {"sheet": "lunge_knee_drive.e4b032ce.webp", "still": "lunge_knee_drive-still.7758e11e.webp", "w": 339, "h": 378, "go": [0, 1, 2, 3, 4], "back": [4, 3, 2, 1, 0]},
+  kb_row: {"sheet": "kb_row.a8873376.webp", "still": "kb_row-still.57334ad4.webp", "w": 278, "h": 377, "go": [0, 1, 2, 3, 4, 5, 6], "back": [7, 8, 9, 10, 11, 12]},
+  band_row: {"sheet": "band_row.9c3d6317.webp", "still": "band_row-still.553b861b.webp", "w": 278, "h": 377, "go": [0, 1, 2, 3, 4, 5, 6], "back": [7, 8, 9, 10, 11, 12]},
   pause_squat: {"sheet": "air_squat.6a417bd6.webp", "still": "air_squat-still.3168004d.webp", "w": 237, "h": 376, "go": [0, 1, 2, 3, 4, 5, 6], "back": [7, 8, 9, 10, 11, 12]}
 };

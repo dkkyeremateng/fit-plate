@@ -1,0 +1,237 @@
+"""Pictures put together from more than one frame, for moves the dataset doesn't have. Used by make.py.
+
+Each function takes frames(source), which gives a source's frames as RGB arrays, and returns {number: array}.
+An array with four channels is already cut out.
+Positions are in dots of the source.
+"""
+import cv2
+import numpy as np
+
+PAPER = 253
+BIG = 4  # shapes are drawn this much larger, then made smaller, so their edges are smooth
+
+
+def light(rgb):
+    return rgb.astype(np.float32).mean(axis=2)
+
+
+def at(points):
+    return np.int32(np.round((np.array(points, np.float32) + .5) * BIG))
+
+
+def layer(shape, draw):
+    """Draws in large with draw(grey, cover), and returns the picture and how much of each dot it covers."""
+    grey, cover = np.zeros((shape[0] * BIG, shape[1] * BIG), np.uint8), np.zeros((shape[0] * BIG, shape[1] * BIG), np.uint8)
+    draw(grey, cover)
+    size = (shape[1], shape[0])
+    share = cv2.resize(cover, size, interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    ink = cv2.resize((grey.astype(np.float32) * (cover / 255)), size, interpolation=cv2.INTER_AREA)
+    return ink, share
+
+
+def over(rgb, ink, share, where=None):
+    share = share if where is None else share * where
+    ink = ink if where is None else ink * where
+    return np.clip(rgb * (1 - share[..., None]) + ink[..., None], 0, 255).astype(np.uint8)
+
+
+def behind(back, front):
+    """One cut-out figure behind another."""
+    a, b = back[..., 3:] / 255., front[..., 3:] / 255.
+    share = b + a * (1 - b)
+    ink = (front[..., :3] * b + back[..., :3] * a * (1 - b)) / np.maximum(share, .001)
+    return np.dstack([np.clip(ink, 0, 255), share * 255]).astype(np.uint8)
+
+
+def move(picture, dx, dy):
+    clear = (0,) * 4 if picture.shape[2] == 4 else (PAPER,) * 3
+    return cv2.warpAffine(picture, np.float32([[1, 0, dx], [0, 1, dy]]), (picture.shape[1], picture.shape[0]), borderValue=clear)
+
+
+def line(points, wide, grey):
+    def draw(ink, cover):
+        for target, value in ((ink, grey), (cover, 255)):
+            cv2.polylines(target, [at(points)], False, value, int(wide * BIG), cv2.LINE_AA)
+    return draw
+
+
+def area(points, grey):
+    def draw(ink, cover):
+        for target, value in ((ink, grey), (cover, 255)):
+            cv2.fillPoly(target, [at(points)], value, cv2.LINE_AA)
+    return draw
+
+
+def weights(rgb):
+    """The dark, solid shapes: dumbbell heads and kettlebells, with a little of what is around them."""
+    dark = ((light(rgb) < 130) & (rgb.max(axis=2).astype(int) - rgb.min(axis=2) < 25)).astype(np.uint8)
+    dark[322:, :272] = 0  # shoes
+    dark[:, :203] = 0     # shorts
+    solid = cv2.morphologyEx(dark, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
+    near = cv2.dilate(solid, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+    return solid, cv2.morphologyEx(near & (light(rgb) < 200) | solid, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+
+
+def centres(solid, many, apart):
+    """The middles of the round shapes, from left to right."""
+    depth, found = cv2.distanceTransform(solid, cv2.DIST_L2, 5), []
+    for _ in range(many):
+        y, x = np.unravel_index(depth.argmax(), depth.shape)
+        found.append((int(x), int(y)))
+        cv2.circle(depth, (int(x), int(y)), apart, 0, -1)
+    return sorted(found)
+
+
+def chair_squat(frames):
+    """The one-legged squat as far as the seat, with the chair from the sit to stand behind it."""
+    from make import cut_out
+    figure, seat = frames('pistol-squat'), frames('sit-to-stand')[7]
+    seat = seat.copy()
+    seat[:, 263:] = PAPER  # the person
+    seat[:250, 200:] = PAPER
+    chair = move(cut_out(seat, hole=30, narrow=True), -72, 4)
+    return {k: behind(chair, cut_out(figure[k - 1], narrow=True)) for k in (1, 2, 3, 4, 12, 13, 14, 16)}
+
+
+def knee_drive(frames):
+    """A forward lunge back up to standing, and then the back knee up. The raised leg comes from the step up."""
+    from make import cut_out
+    lunge, step = frames('forward-lunge'), frames('step-up')[2]
+    shoe = light(lunge[9])[342:374, 216:282]
+    out = {}
+    for k in (6, 7, 8, 10):  # the front foot stays where it is
+        _, _, (x, y), _ = cv2.minMaxLoc(cv2.matchTemplate(light(lunge[k - 1])[318:384], shoe, cv2.TM_SQDIFF))
+        out[k] = move(cut_out(lunge[k - 1], narrow=True, gaps=[(240, 235, 290, 350, 30)] if k == 10 else ()), 216 - x + 40, 342 - 318 - y)
+    # Standing: the lunge's frame 10 without its back leg.
+    stand = lunge[9].copy()
+    gone = np.zeros(stand.shape[:2], np.uint8)
+    front = [(275, 172), (274, 186), (270, 200), (270, 228), (266, 240), (263, 256), (261, 264), (253, 278), (252, 296), (246, 318), (246, 339), (252, 343), (262, 354), (270, 358)]
+    cv2.fillPoly(gone, [np.int32([*front, (330, 358), (330, 172)])], 1)
+    stand[gone > 0] = PAPER
+    stand = over(stand, *layer(gone.shape, line([(273.5, 174), (273, 188), (269, 202), (268.5, 227)], 1.8, 50)))
+    stand = cut_out(stand, narrow=True)
+    # The raised leg goes behind it, a little darker, as the far leg is in the other frames.
+    leg, mask = step.copy(), np.zeros(gone.shape, np.uint8)
+    cv2.fillPoly(mask, [np.int32([(196, 176), (212, 159), (220, 153), (238, 151), (264, 154), (287, 163), (293, 178), (284, 226), (276, 244), (306, 262), (306, 272), (292, 277), (262, 278.4), (238, 280),
+                                  (238, 250), (244, 244), (244, 208), (252, 194), (232, 205), (200, 206)])], 1)
+    r, b = leg[..., 0].astype(int), leg[..., 2].astype(int)
+    warm = (np.clip((r - b - 8) / 30, 0, 1) * np.clip((light(leg) - 95) / 25, 0, 1))[..., None]
+    plain = np.where(leg[..., 1:2] > 150, np.minimum(r * .88, 218)[..., None], 205)
+    leg = (leg * (1 - warm) + plain * warm)
+    outline = np.clip((110 - light(leg)) / 30, 0, 1)[..., None]
+    leg = leg * (1 - outline) + light(leg)[..., None] * outline
+    inside = cv2.erode(mask, np.ones((5, 5), np.uint8))[..., None] > 0
+    leg = np.where((leg > 120) & (leg < np.where(inside, 246, 234)), leg * .93, leg)
+    leg = np.repeat(light(leg)[..., None], 3, axis=2)
+    leg[mask == 0] = PAPER
+    leg = over(leg.astype(np.uint8), *layer(gone.shape, line([(243, 277), (258, 277.3), (285, 275.8), (295, 274), (299.5, 270)], 2, 40)))
+    leg = over(leg, *layer(gone.shape, line([(258.5, 191), (254, 200), (251, 210), (251.7, 222), (250.5, 240), (248.5, 252)], 1.6, 70)))
+    leg = over(leg, *layer(gone.shape, line([(212, 200.7), (230, 199.8), (240, 197.5), (250, 192.8), (259, 189.5)], 1.6, 70)))
+    out[17] = move(behind(move(cut_out(leg, narrow=True), 52, 12), stand), 40, 0)
+    return out
+
+
+def empty_hands(frames):
+    """The row with two kettlebells, without them: {number: (picture, near bell, far bell, what is in front of the hands)}."""
+    source, out = frames('kettlebell-bent-over-row'), {}
+    for k in (1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 14, 16):
+        rgb = source[k - 1]
+        solid, gone = weights(rgb)
+        solid[:, :240] = 0
+        (nx, ny), (fx, fy) = centres(solid, 2, 24)
+        handles = np.zeros(solid.shape, np.uint8)
+        cv2.ellipse(handles, (nx - 4, ny - 30), (15, 17), 0, 0, 360, 1, -1)
+        cv2.circle(handles, (fx + 6, fy - 28), 15, 1, -1)
+        bells = np.zeros(solid.shape, np.uint8)
+        for middle in ((nx, ny), (fx, fy)):
+            cv2.circle(bells, middle, 34, 1, -1)
+        gone = cv2.morphologyEx(gone & bells | (handles & (light(rgb) < 175)), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+        # The legs keep almost still, so what a weight hid of them comes from the first frame, moved to where they are.
+        _, _, (dx, dy), _ = cv2.minMaxLoc(cv2.matchTemplate(light(rgb)[312:, 122:236], light(source[0])[318:378, 128:230], cv2.TM_SQDIFF))
+        legs, fill = move(source[0], dx - 6, dy - 6), np.full_like(rgb, PAPER)
+        fill[150:, :262] = legs[150:, :262]
+        base = np.where(gone[..., None] > 0, fill, rgb)
+        rows = slice(ny - 2, min(ny + 38, 322))
+        base[rows, nx - 34:262] = fill[rows, nx - 34:262]
+        if k == 8:  # the belly behind the handle
+            base = over(base, *layer(gone.shape, area([(235, 128), (243, 130), (247, 133), (238, 134.5), (233, 135.5)], 180)))
+            base = over(base, *layer(gone.shape, area([(231, 137), (239, 135), (240, 150), (231, 150)], PAPER)))
+            base = over(base, *layer(gone.shape, line([(229, 136.5), (237, 134.5), (246, 132.5)], 2.2, 40)))
+        if k == 9:
+            base[137:152, 235:243] = PAPER
+        n, labels, stats, _ = cv2.connectedComponentsWithStats((light(base) < 244).astype(np.uint8))
+        base[np.isin(labels, [i for i in range(1, n) if stats[i, 4] < 300])] = PAPER
+        # The hands get a dark outline where a weight touched them.
+        skin = ((gone == 0) & (light(rgb) < 243) & (light(rgb) > 120)).astype(np.uint8)
+        skin = cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        smooth = cv2.GaussianBlur(cv2.resize(gone * 255, None, fx=BIG, fy=BIG, interpolation=cv2.INTER_LINEAR), (0, 0), 1.3 * BIG)
+        edges, _ = cv2.findContours((smooth > 127).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+
+        def outline(ink, cover, edges=edges):
+            cv2.drawContours(ink, edges, -1, 40, int(2.2 * BIG), cv2.LINE_AA)
+            cv2.drawContours(cover, edges, -1, 255, int(2.2 * BIG), cv2.LINE_AA)
+        hands = np.zeros(gone.shape, np.uint8)
+        for middle in ((nx + 17, ny - 25), (fx - 9, fy - 27)):
+            cv2.circle(hands, middle, 24, 1, -1)
+        touch = cv2.dilate(skin & hands, np.ones((7, 7), np.uint8)).astype(np.float32)
+        paper = light(fill) > 246
+        base = over(base, *layer(gone.shape, outline), where=cv2.GaussianBlur(touch * ((gone == 0) | paper), (3, 3), 0))
+        front = cv2.dilate(skin & hands, np.ones((3, 3), np.uint8)).astype(np.float32)
+        out[k] = base, (nx, ny), (fx, fy), 1 - cv2.GaussianBlur(front, (3, 3), 0)
+    return out
+
+
+def cut_out_row(picture, near, far):
+    from make import cut_out
+    x, y = int(near[0] + far[0]) // 2, int(near[1] + far[1]) // 2  # between the hands
+    return cut_out(picture, narrow=True, gaps=[(190, 110, 316, 338, 40, 12), (280, 140, 316, 300, 10, 7), (x - 4, y + 4, x + 26, y + 26, 10, 12)])
+
+
+def kettlebell_row(frames):
+    """The row with one kettlebell held in both hands."""
+    out = {}
+    for k, (base, (nx, ny), (fx, fy), behind_hands) in empty_hands(frames).items():
+        near, far = (nx + 17, ny - 25), (fx - 9, fy - 27)
+        x, y = (near[0] + far[0]) / 2, (near[1] + far[1]) / 2 + 42
+
+        def bell(ink, cover):
+            t = np.linspace(0, 1, 30)[:, None]
+            ends = np.array([(x - 17, y - 20), (near[0] - 16, near[1] - 16), (far[0] + 18, far[1] - 16), (x + 17, y - 20)])
+            handle = (1 - t) ** 3 * ends[0] + 3 * (1 - t) ** 2 * t * ends[1] + 3 * (1 - t) * t ** 2 * ends[2] + t ** 3 * ends[3]
+            for wide, grey in ((10, 34), (6.5, 78)):
+                line(handle, wide, grey)(ink, cover)
+            cx, cy = at([(x, y)])[0].tolist()
+            cv2.circle(cover, (cx, cy), 27 * BIG, 255, -1, cv2.LINE_AA)
+            cv2.circle(ink, (cx, cy), 27 * BIG, 34, -1, cv2.LINE_AA)
+            for i in range(12):
+                cv2.circle(ink, (cx - i * 2, cy - i * 3), int((25 - i * 1.7) * BIG), 72 + i * 2, -1, cv2.LINE_AA)
+        out[k] = cut_out_row(over(base, *layer(base.shape, bell), where=behind_hands), near, far)
+    return out
+
+
+def band_row(frames):
+    """The row with a band from under the feet to each hand."""
+    out = {}
+    for k, (base, (nx, ny), (fx, fy), behind_hands) in empty_hands(frames).items():
+        for hand, foot in (((fx - 9, fy - 24), (238, 354)), ((nx + 24, ny - 14), (178, 372))):
+            for wide, grey in ((6.5, 34), (3.5, 92)):
+                base = over(base, *layer(base.shape, line([hand, foot], wide, grey)), where=behind_hands)
+        out[k] = cut_out_row(base, (nx + 17, ny - 25), (fx - 9, fy - 27))
+    return out
+
+
+# The soft shadow under the chest and arm, by frame, up to the figure's outline.
+SHADE = {
+    4: [(204, 153), (222, 144), (233, 136), (243, 122), (252, 117.5), (270, 116), (285, 112), (300, 112), (300, 145), (204, 170)],
+    5: [(204, 155), (221, 145), (233, 137), (240, 127), (250, 123.5), (275, 122), (300, 118), (320, 112), (320, 140), (204, 175)],
+    13: [(204, 152), (222, 145), (232, 139), (240, 133.5), (246, 144), (257, 155), (265, 158.5), (280, 157), (300, 151), (318, 141), (318, 170), (204, 175)],
+    14: [(204, 152), (222, 145), (232, 137), (240, 131), (247, 140), (257, 147), (263, 149.5), (275, 148), (300, 133), (330, 130), (330, 165), (204, 175)],
+    15: [(204, 152), (222, 144), (232, 135), (239, 127), (246, 133), (255, 139), (261, 141.5), (275, 139), (300, 125), (330, 118), (330, 165), (204, 175)],
+}
+
+
+def pull(frames):
+    """Lying face down with the chest up, arms from overhead to elbows bent, without the shadow on the floor."""
+    from make import cut_out
+    source = frames('prone-y-t-w-raise')
+    return {k: cut_out(over(source[k - 1], *layer(source[0].shape, area(shade, PAPER))), shadow=.85, hole=30, narrow=True) for k, shade in SHADE.items()}

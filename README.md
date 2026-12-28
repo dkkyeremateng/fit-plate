@@ -81,12 +81,12 @@ In `web/static/js`, `session.js` holds the workout under way, `sync.js` sends it
 The web app never works out targets, plates or sharing. It shows what the API sent. The files are built into the program, so restart `serve` after changing one.
 Phones pick up a new version the next time the app is opened with a connection, and use it the time after that.
 
-**Exercise pictures.** Every move has a drawing in `moves.js`, which is part of the app and always works. Most also have pictures in `web/static/moves`,
-made by `tools/pictures/make.py` from the Open Exercises Dataset (CC BY 4.0, so keep the credit in Your account). A page shows the drawing first and the picture once it is on the phone.
+**Exercise pictures.** Every move has a drawing in `moves.js`, which is part of the app and always works. They also have pictures in `web/static/moves`,
+made by `tools/pictures/make.py` and `compose.py` from the Open Exercises Dataset (CC BY 4.0, so keep the credit in Your account). A page shows the drawing first and the picture once it is on the phone.
 Nothing is downloaded when the phone is offline, saves data or is on 2G or 3G, or for 5 minutes after a picture took more than 6 seconds.
 Phones keep pictures apart from the app, so an update doesn't download them again.
 A new exercise needs a drawing, and a picture only if a good one exists.
-These keep their drawings because the source has no good match: band row, kettlebell row, single-leg squat to a chair, lunge to knee drive and superman pull.
+The source has no band row, one-kettlebell row, single-leg squat to a chair or lunge to knee drive, so `compose.py` puts those together from other moves.
 
 ## Check it
 

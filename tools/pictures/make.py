@@ -24,33 +24,35 @@ def run(a, b):
 
 # move: (source, frames from the start to the hardest point, frames back to the start, options)
 # no_colour: the source colours the wrong muscles. hole: smallest gap between limbs to clear, in dots (NONE: the figure
-# has white parts that look like gaps). shadow: the source draws a soft shadow on the floor, which goes too.
+# has white parts that look like gaps). shadow: the source draws a soft shadow on the floor, which goes too (how much of
+# the figure's height to look in, from the floor).
 # line: the source draws a line along the floor. band: the source has a band round the feet (see without_band).
 # narrow: clear thin gaps that open to the outside. gaps: clear closed ones too:
-# left, top, right and bottom of a box, and the smallest gap to clear in it. middle: the body's middle, for a move that is
-# turned round for the other side while standing.
+# left, top, right and bottom of a box, and the smallest gap to clear in it, and how close to the paper's
+# white it must be (14 if left out). middle: the body's middle, for a move that is
+# turned round for the other side while standing. made: the function in compose.py that puts the frames together.
 NONE = 10 ** 9
 MOVES = {
     'goblet_squat': ('dumbbell-goblet-squat', [1, 2, 3, 4, 6, 8], [9, 10, 11, 12, 13, 16], {}),
     'floor_press': ('dumbbell-floor-press', [1, 2, 3, 4, 6, 8], [8, 9, 10, 11, 12, 14, 16], {}),
     'single_arm_row': ('dumbbell-single-arm-row', [1, 2, 3, 4, 5], [5, 6, 7, 8, 9, 10, 11, 13], {}),
-    'plank': ('plank', [8], [8], {'shadow': True, 'line': True}),
+    'plank': ('plank', [8], [8], {'shadow': .3, 'line': True}),
     'dead_bug': ('dead-bug', [8, 9, 10, 11, 12], [12, 13, 14, 15], {}),
     'rdl': ('dumbbell-romanian-deadlift', run(1, 8), run(9, 15), {'hole': 90}),
     'ohp': ('dumbbell-shoulder-press', [1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 13], {'hole': 90}),
     'reverse_lunge': ('dumbbell-reverse-lunge', run(1, 6), [6, 7, 16, 8, 9], {}),
     'bird_dog': ('bird-dog', run(1, 5), run(5, 8), {}),
     'box_squat': ('dumbbell-box-squat', run(1, 8), [9, 10, 12, 13, 14, 15], {}),
-    'glute_bridge': ('dumbbell-glute-bridge', [1, 3, 4, 5, 6, 7, 8], [9, 10, 11, 12, 13, 16], {'hole': NONE, 'shadow': True}),
+    'glute_bridge': ('dumbbell-glute-bridge', [1, 3, 4, 5, 6, 7, 8], [9, 10, 11, 12, 13, 16], {'hole': NONE, 'shadow': .3}),
     'raised_push_up': ('incline-push-up', run(1, 8), run(9, 15), {}),
     'two_arm_row': ('dumbbell-bent-over-row', [1, 2, 3, 4, 6, 7, 8], run(9, 16), {}),
     'lateral_raise': ('dumbbell-lateral-raise', run(1, 8), run(9, 16), {'hole': 90}),
     'split_squat': ('dumbbell-split-squat', run(1, 7), run(9, 13), {}),
     'air_squat': ('bodyweight-squat', run(1, 7), run(9, 14), {'no_colour': True}),
-    'push_up': ('push-up', run(1, 7), run(9, 15), {'hole': 150, 'shadow': True}),
+    'push_up': ('push-up', run(1, 7), run(9, 15), {'hole': 150, 'shadow': .3}),
     'hip_bridge': ('glute-bridge', run(1, 8), run(9, 13), {'no_colour': True}),
     'step_back_lunge': ('reverse-lunge', run(1, 5), run(5, 8), {}),
-    'back_raise': ('superman', run(1, 8), [9, 10, 11, 12, 13, 16], {'hole': NONE, 'shadow': True}),
+    'back_raise': ('superman', run(1, 8), [9, 10, 11, 12, 13, 16], {'hole': NONE, 'shadow': .3}),
     'band_press': ('band-shoulder-press', [1, 3, 4, 5, 6, 7], [8, 9, 10, 11, 12, 16], {}),
     'band_rdl': ('band-stiff-leg-deadlift', run(1, 8), run(9, 15), {}),
     'band_pull_apart': ('band-pull-apart', run(1, 8), run(9, 16), {}),
@@ -73,10 +75,15 @@ MOVES = {
     'renegade_row': ('dumbbell-renegade-row', run(1, 4), run(4, 7), {}),
     'plank_tap': ('plank-shoulder-tap', run(1, 4), run(4, 7), {'hole': 600}),
     'leg_lower': ('lying-leg-raise', run(9, 15), [15, 3, 4, 5, 6, 7, 8], {}),
-    'hollow_hold': ('hollow-body-hold', [8], [8], {'hole': NONE, 'shadow': True}),
+    'hollow_hold': ('hollow-body-hold', [8], [8], {'hole': NONE, 'shadow': .3}),
     'arm_circles': ('arm-circle', run(1, 16), [1], {}),
     'march': ('band-hip-flexor-march', [1, 6, 3, 4], [4, 3, 6, 1], {'band': True, 'middle': 265, 'gaps': [(200, 50, 296, 222, 12), (200, 222, 285, 240, 12)]}),
     'hip_hinge': ('standing-toe-touch-stretch', [1, 2, 3, 4], [12, 13, 14, 16], {'narrow': True, 'gaps': [(185, 262, 262, 362, 150)]}),
+    'superman_pull': ('prone-y-t-w-raise', [4, 5, 13, 14, 15], [15, 14, 13, 5, 4], {'made': 'pull'}),
+    'chair_single_squat': ('pistol-squat', [1, 2, 3, 4], [12, 13, 14, 16], {'made': 'chair_squat'}),
+    'lunge_knee_drive': ('forward-lunge', [6, 7, 8, 10, 17], [17, 10, 8, 7, 6], {'made': 'knee_drive'}),
+    'kb_row': ('kettlebell-bent-over-row', [1, 2, 3, 4, 5, 6, 8], [9, 10, 11, 12, 14, 16], {'made': 'kettlebell_row'}),
+    'band_row': ('kettlebell-bent-over-row', [1, 2, 3, 4, 5, 6, 8], [9, 10, 11, 12, 14, 16], {'made': 'band_row'}),
 }
 SAME = {'pause_squat': 'air_squat'}  # moves that share a sheet
 
@@ -148,7 +155,7 @@ def without_band(rgb, frame):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-def cut_out(rgb, hole=250, no_colour=False, shadow=False, line=False, narrow=False, gaps=()):
+def cut_out(rgb, hole=250, no_colour=False, shadow=0, line=False, narrow=False, gaps=()):
     """Clears the paper around the figure and in the gaps between limbs, and keeps white parts of the figure."""
     light, spread = rgb.astype(np.float32).mean(axis=2), rgb.max(axis=2).astype(int) - rgb.min(axis=2)
     border = np.concatenate([light[0], light[:, 0], light[:, -1]])
@@ -162,15 +169,15 @@ def cut_out(rgb, hole=250, no_colour=False, shadow=False, line=False, narrow=Fal
         # Spreads from the cleared paper through anything pale, up to the figure's dark outline.
         pale = cv2.erode(((light > paper - 45) & (spread < 14)).astype(np.uint8), square, borderValue=1)
         rows = np.where((clear == 0).sum(axis=1) > 3)[0]
-        pale[:int(rows[-1] - (rows[-1] - rows[0]) * .3)] = 0  # shadows are only on the floor
+        pale[:int(rows[-1] - (rows[-1] - rows[0]) * shadow)] = 0  # shadows are only on the floor
         pale |= clear
         _, labels, _ = parts(pale)
         clear = clear | cv2.dilate(np.isin(labels, list(set(labels[clear > 0]) - {0})).astype(np.uint8), square) & (light > paper - 60)
     if narrow:
         _, labels, _ = parts((light > paper - 12) & (spread < 12) | (clear > 0))
         clear = np.isin(labels, list(set(labels[clear > 0]) - {0})).astype(np.uint8)
-    for left, top, right, bottom, smallest in gaps:
-        n, labels, size = parts((light > paper - 14) & (spread < 14))
+    for left, top, right, bottom, smallest, *close in gaps:
+        n, labels, size = parts((light > paper - (close[0] if close else 14)) & (spread < 14))
         found = np.isin(labels, [i for i in range(1, n) if size[i] > smallest])
         clear[top:bottom, left:right] |= found[top:bottom, left:right]
     clear[:3][light[:3] > 200] = 1  # some frames have a thin line along the top
@@ -204,6 +211,7 @@ def save(image, quality, move, kind=''):
 
 
 def main():
+    import compose
     os.makedirs(os.path.join(ROOT, 'moves'), exist_ok=True)
     for old in os.listdir(os.path.join(ROOT, 'moves')):
         if old.endswith('.webp'):
@@ -214,8 +222,8 @@ def main():
         if options.pop('band', False):
             for k in used:
                 all_frames[k - 1] = without_band(all_frames[k - 1], k)
-        middle = options.pop('middle', 0)
-        cut = {k: cut_out(all_frames[k - 1], **options) for k in used}
+        middle, made = options.pop('middle', 0), options.pop('made', '')
+        cut = getattr(compose, made)(frames) if made else {k: cut_out(all_frames[k - 1], **options) for k in used}
         ys, xs = np.where(np.max([c[..., 3] for c in cut.values()], axis=0) > 40)
         x, y, right, bottom = max(xs.min() - 2, 0), max(ys.min() - 2, 0), xs.max() + 3, ys.max() + 3
         if middle:
