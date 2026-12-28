@@ -250,10 +250,20 @@ function leftOpen() {
 }
 
 // Leaving the installed Android app takes a second Back. A web app can't close itself, so there is no button for it.
-// Chrome skips steps added before the first tap, so the extra step waits for one.
+// Chrome skips steps added before the first tap, so the extra step waits for one. Until then a CloseWatcher catches Back.
 const installed = matchMedia('(display-mode: standalone)').matches && /Android/.test(navigator.userAgent);
 let tapped = false, leaving = false;
-addEventListener('click', () => { tapped = true; backChanged(); });
+let untouched = null;
+function watchUntouched() {
+  if (!installed || tapped || untouched || !state.me || !window.CloseWatcher) return;
+  untouched = new CloseWatcher();
+  untouched.onclose = () => {
+    untouched = null;
+    if (tapped) return; // the first tap ended it
+    if (sheetOpen()) closeTopSheet(); else askToLeave();
+  };
+}
+addEventListener('click', () => { tapped = true; untouched?.destroy(); untouched = null; backChanged(); }, true);
 function askToLeave() {
   leaving = true; // no step is added for this question, so the next Back leaves
   ask({
@@ -267,5 +277,6 @@ openLast();
 stopClock();
 render();
 leftOpen();
+watchUntouched();
 refresh(true).then(() => { if (state.me && !canTrainTogether() && state.choices.together) setUp({ together: false }); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline use is off', error));
