@@ -18,7 +18,7 @@ import (
 )
 
 var (
-	badLink   = problem{Status: http.StatusNotFound, Code: "invite_not_found", Title: "This link doesn't work any more. Each one makes one account, within 7 days. Ask for a new one."}
+	badLink   = problem{Status: http.StatusNotFound, Code: "invite_not_found", Title: "This link doesn't work any more. It is full, cancelled or older than 7 days. Ask for a new one."}
 	notInvite = problem{Status: http.StatusForbidden, Code: "not_allowed", Title: "Your account can't invite people."}
 )
 
@@ -144,6 +144,8 @@ type linkReply struct {
 	Label   string     `json:"label"`
 	Expires time.Time  `json:"expires_at"`
 	Used    *time.Time `json:"used_at"`
+	Places  int        `json:"places"`
+	Joined  int        `json:"joined"`
 }
 
 func (s *server) listLinks(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -159,9 +161,10 @@ func (s *server) listLinks(w http.ResponseWriter, r *http.Request, u store.User)
 }
 
 func (s *server) addLink(w http.ResponseWriter, r *http.Request, u store.User) error {
-	var in struct {
-		Label string `json:"label"`
-	}
+	in := struct {
+		Label  string `json:"label"`
+		Places int    `json:"places"`
+	}{Places: 1}
 	if err := read(r, &in); err != nil {
 		return err
 	}
@@ -172,10 +175,13 @@ func (s *server) addLink(w http.ResponseWriter, r *http.Request, u store.User) e
 	if len([]rune(in.Label)) > 40 || strings.ContainsFunc(in.Label, unicode.IsControl) {
 		return invalid(fieldError{"label", "Use at most 40 characters."})
 	}
+	if in.Places < 1 || in.Places > 20 {
+		return invalid(fieldError{"places", "Use a whole number from 1 to 20."})
+	}
 	raw := make([]byte, 18)
 	_, _ = rand.Read(raw) // never fails
 	code := base64.RawURLEncoding.EncodeToString(raw)
-	x, err := s.store.AddAccountInvite(r.Context(), u.ID, in.Label, linkHash(code), s.store.Now().Add(inviteLasts).UTC().Truncate(time.Second))
+	x, err := s.store.AddAccountInvite(r.Context(), u.ID, in.Label, in.Places, linkHash(code), s.store.Now().Add(inviteLasts).UTC().Truncate(time.Second))
 	if errors.Is(err, store.ErrTooMany) {
 		return problem{Status: http.StatusConflict, Code: "too_many_invites", Title: "You have 20 open links. Cancel one to make another."}
 	} else if err != nil {

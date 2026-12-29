@@ -78,6 +78,34 @@ test('from a link to a first workout', async ({ ama, server, open }) => {
   await expect(again.getByRole('button', { name: 'Sign in' })).toBeVisible();
 });
 
+test('one link for a group', async ({ ama, server, open }) => {
+  const hers = await open(ama);
+  await tap(hers, 'Your account');
+  await hers.getByRole('button', { name: /^Invite friends/ }).click();
+  await hers.getByLabel('Who is it for?').fill('Gym group');
+  await hers.getByRole('group', { name: 'How many people can join?' }).getByRole('button', { name: '5', exact: true }).click();
+  await expect(hers.getByText('Anyone who gets this link can join until it is full')).toBeVisible();
+  await expect(hers.getByLabel('Who is it for?')).toHaveValue('Gym group');
+  await tap(hers, 'Make a link');
+  await expect(hers.getByText('0 of 5 joined. Works until')).toBeVisible();
+  const code = await hers.evaluate(() => Object.values(JSON.parse(localStorage[Object.keys(localStorage).find(k => k.endsWith(':own'))]).linkCodes)[0]);
+  for (const name of ['Esi', 'Yaw']) {
+    const page = await open(null, newPhone);
+    await page.goto(`${server.url}/#join=${code}`);
+    await fill(page, name, `${name.toLowerCase()}@example.com`);
+    await step(page, 'Your equipment');
+  }
+  await tap(hers, 'Done');
+  await hers.getByRole('button', { name: /^Invite friends/ }).click();
+  await expect(hers.getByText('2 of 5 joined. Works until')).toBeVisible();
+  await expect(hers.getByRole('button', { name: 'Copy link' })).toBeVisible(); // it can still be sent
+  await expect(hers.getByText('Esi')).toHaveCount(0);
+  await tap(hers, 'Cancel the link for Gym group');
+  await expect(question(hers)).toContainText('Anyone who already joined keeps their account');
+  await question(hers).getByRole('button', { name: 'Cancel link' }).click();
+  await expect(hers.getByText('Gym group')).toHaveCount(0);
+});
+
 test('without equipment, and carrying on after leaving halfway', async ({ ama, server, open }) => {
   const page = await open(null, newPhone);
   await page.goto(server.url + await invite(ama));

@@ -98,7 +98,7 @@ paths:
       tags: [Account]
       operationId: checkSignUpLink
       summary: See who a link is from, before using it
-      description: The link stays unused. `invite_not_found` also means used, cancelled or older than 7 days.
+      description: The link stays unused. `invite_not_found` also means full, cancelled or older than 7 days.
       security: []
       requestBody:
         required: true
@@ -128,8 +128,8 @@ paths:
       operationId: signUp
       summary: Make an account with a link, and sign in
       description: |
-        A link makes one account. The new account has no equipment and `set_up` is false. Save the equipment, then make and
-        use a plan (`/v1/training/plan`), which ends the setup. `email_taken` leaves the link unused.
+        This takes one of the places of the link. The new account has no equipment and `set_up` is false. Save the equipment, then make and
+        use a plan (`/v1/training/plan`), which ends the setup. `email_taken` takes no place.
       security: []
       requestBody:
         required: true
@@ -413,7 +413,7 @@ paths:
       tags: [Account]
       operationId: listInvites
       summary: Your links for new accounts
-      description: The ones that still work, and the ones used in the last 30 days.
+      description: The ones that still work, and the ones someone used in the last 30 days.
       responses:
         '200':
           description: Your links
@@ -428,9 +428,9 @@ paths:
     post:
       tags: [Account]
       operationId: addInvite
-      summary: Make a link that lets one person make an account
+      summary: Make a link that lets people make an account
       description: |
-        Only for accounts where `can_invite` is true. It works once, for 7 days. The code is only shown here, so keep it on the phone.
+        Only for accounts where `can_invite` is true. It makes as many accounts as it has places, for 7 days. The code is only shown here, so keep it on the phone.
         The link is the address of the web app followed by `/#join=` and the code. What comes after `#` never reaches a server or its logs.
       requestBody:
         required: true
@@ -441,6 +441,7 @@ paths:
               additionalProperties: false
               properties:
                 label: { type: string, maxLength: 40, description: Who it is for. Only you see this. }
+                places: { type: integer, minimum: 1, maximum: 20, default: 1, description: How many people can join with it. More than 1 is for a group. }
       responses:
         '200':
           description: The new link
@@ -1284,12 +1285,14 @@ components:
         can_invite: { type: boolean, description: May make links for new accounts. }
     AccountInvite:
       type: object
-      required: [id, label, expires_at, used_at]
+      required: [id, label, expires_at, used_at, places, joined]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         label: { type: string }
         expires_at: { type: string, format: date-time }
-        used_at: { type: string, format: date-time, nullable: true, description: When someone made an account with it. }
+        used_at: { type: string, format: date-time, nullable: true, description: The last time someone made an account with it. }
+        places: { type: integer, description: How many accounts it can make. }
+        joined: { type: integer, description: How many it has made. It is full when this reaches `places`. }
     Countdowns:
       type: object
       description: 'Seconds for each countdown. Null means the usual time. When changing them, fields left out stay as they are.'

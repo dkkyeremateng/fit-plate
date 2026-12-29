@@ -133,14 +133,61 @@ func TestLinksThatStopWorking(t *testing.T) {
 	}
 }
 
-// Two people who open the same link at the same moment don't both get in.
-func TestOneAccountForEachLink(t *testing.T) {
+func TestALinkForAGroup(t *testing.T) {
 	a := newApp(t)
-	code, _ := a.add("Ama", "Africa/Accra").newLink("")
+	ama, nobody := a.add("Ama", "Africa/Accra"), person{app: a}
+	for _, places := range []int{0, -1, 21} {
+		ama.refused(422, "invalid", "POST", "/v1/invites", obj{"places": places}, "places")
+	}
+	got := ama.want(200, "POST", "/v1/invites", obj{"label": "Gym group", "places": 3})
+	code := got.str("code")
+	link := func(places, joined float64, used any) {
+		t.Helper()
+		list := ama.want(200, "GET", "/v1/invites", nil)
+		same(t, "places", list.num("invites", 0, "places"), places)
+		same(t, "joined", list.num("invites", 0, "joined"), joined)
+		same(t, "last used", list.get("invites", 0, "used_at"), used)
+	}
+	link(3, 0, nil)
+	a.join(code, "Esi")
+	nobody.refused(409, "email_taken", "POST", "/v1/auth/signup", joining(code, "Esi")) // takes no place
+	link(3, 1, "2026-03-02T18:00:00Z")
+	a.later(6 * 24 * time.Hour)
+	a.join(code, "Yaw")
+	link(3, 2, "2026-03-08T18:00:00Z")
+	a.later(24 * time.Hour)
+	nobody.refused(404, "invite_not_found", "POST", "/v1/auth/signup", joining(code, "Efua")) // a place left, but too old
+	link(3, 2, "2026-03-08T18:00:00Z")
+	ama = ama.signIn()
+	ama.newLink("") // clears out old ones, but not one that says who joined lately
+	same(t, "both are listed", len(ama.want(200, "GET", "/v1/invites", nil).list("invites")), 2)
+
+	id := ama.want(200, "GET", "/v1/invites", nil).str("invites", 0, "id")
+	ama.want(204, "DELETE", "/v1/invites/"+id, nil)
+	link(3, 2, "2026-03-08T18:00:00Z")
+	got = ama.want(200, "POST", "/v1/invites", obj{"places": 2})
+	a.join(got.str("code"), "Kojo")
+	ama.want(204, "DELETE", "/v1/invites/"+got.str("invite", "id"), nil)
+	nobody.refused(404, "invite_not_found", "POST", "/v1/auth/signup", joining(got.str("code"), "Efua")) // cancelled halfway
+	person{a, "", "kojo@example.com", ""}.signIn()                                                       // who joined before that stays
+}
+
+// Two people who open the same link at the same moment don't both get in.
+func TestNoMoreAccountsThanPlaces(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	for _, places := range []int{1, 3} {
+		code := ama.want(200, "POST", "/v1/invites", obj{"places": places}).str("code")
+		same(t, "accounts made", a.rush(code, fmt.Sprintf("Esi%d", places)), places)
+	}
+}
+
+// rush has six people use a link at the same moment, and counts who got in.
+func (a *app) rush(code, name string) int {
 	got := make(chan int, 6)
 	for i := range cap(got) {
 		go func() {
-			got <- person{app: a}.call("POST", "/v1/auth/signup", joining(code, fmt.Sprintf("Esi%d", i))).Status
+			got <- person{app: a}.call("POST", "/v1/auth/signup", joining(code, fmt.Sprintf("%s%d", name, i))).Status
 		}()
 	}
 	made := 0
@@ -149,7 +196,7 @@ func TestOneAccountForEachLink(t *testing.T) {
 			made++
 		}
 	}
-	same(t, "accounts made", made, 1)
+	return made
 }
 
 // find looks for some words in every column of every table.

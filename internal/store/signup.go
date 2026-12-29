@@ -11,35 +11,37 @@ import (
 
 const (
 	mostLinks = 20                  // open at once, for each person
-	usedLinks = 30 * 24 * time.Hour // how long a used link stays on the list
+	usedLinks = 30 * 24 * time.Hour // how long a link stays on the list after someone last used it
 )
 
 // ErrTooMany means someone has as many open links as they can have.
 var ErrTooMany = errors.New("too many")
 
-// AccountInvite is a link that lets one person make an account.
+// AccountInvite is a link that lets people make an account, as many as it has places.
 type AccountInvite struct {
 	ID      string
 	Label   string
 	Expires time.Time
-	Used    *time.Time
+	Used    *time.Time // the last time
+	Places  int
+	Joined  int
 }
 
 // AddAccountInvite saves a new link and clears out old ones.
-func (s *Store) AddAccountInvite(ctx context.Context, userID, label string, codeHash []byte, expires time.Time) (AccountInvite, error) {
-	x := AccountInvite{ID: uuid.NewString(), Label: label, Expires: expires}
+func (s *Store) AddAccountInvite(ctx context.Context, userID, label string, places int, codeHash []byte, expires time.Time) (AccountInvite, error) {
+	x := AccountInvite{ID: uuid.NewString(), Label: label, Expires: expires, Places: places}
 	return x, s.write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM account_invites WHERE (used_at IS NULL AND expires_at <= ?1) OR used_at <= ?1 - ?2", s.now(), usedLinks.Milliseconds()); err != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM account_invites WHERE (joined = places OR expires_at <= ?1) AND coalesce(used_at, 0) <= ?1 - ?2", s.now(), usedLinks.Milliseconds()); err != nil {
 			return err
 		}
 		var open int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM account_invites WHERE from_user_id = ? AND used_at IS NULL", userID).Scan(&open); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM account_invites WHERE from_user_id = ? AND joined < places AND expires_at > ?", userID, s.now()).Scan(&open); err != nil {
 			return err
 		}
 		if open >= mostLinks {
 			return ErrTooMany
 		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO account_invites (id, from_user_id, code_hash, label, expires_at) VALUES (?, ?, ?, ?, ?)", x.ID, userID, codeHash, label, expires.UnixMilli())
+		_, err := tx.ExecContext(ctx, "INSERT INTO account_invites (id, from_user_id, code_hash, label, places, expires_at) VALUES (?, ?, ?, ?, ?, ?)", x.ID, userID, codeHash, label, places, expires.UnixMilli())
 		return err
 	})
 }
@@ -51,11 +53,11 @@ func (s *Store) AccountInvites(ctx context.Context, userID string) ([]AccountInv
 		var x AccountInvite
 		var expires int64
 		var used *int64
-		err := r.Scan(&x.ID, &x.Label, &expires, &used)
+		err := r.Scan(&x.ID, &x.Label, &expires, &used, &x.Places, &x.Joined)
 		x.Expires, x.Used = time.UnixMilli(expires).UTC(), moment(used)
 		list = append(list, x)
 		return err
-	}, "SELECT id, label, expires_at, used_at FROM account_invites WHERE from_user_id = ?1 AND ((used_at IS NULL AND expires_at > ?2) OR used_at > ?2 - ?3) ORDER BY expires_at DESC, id", userID, s.now(), usedLinks.Milliseconds())
+	}, "SELECT id, label, expires_at, used_at, places, joined FROM account_invites WHERE from_user_id = ?1 AND ((joined < places AND expires_at > ?2) OR used_at > ?2 - ?3) ORDER BY expires_at DESC, id", userID, s.now(), usedLinks.Milliseconds())
 	return list, err
 }
 
@@ -65,8 +67,8 @@ func (s *Store) CancelAccountInvite(ctx context.Context, userID, id string) erro
 	return err
 }
 
-// openLink finds a link that still works. ErrNotFound also means used, too old or cancelled.
-const openLink = "FROM account_invites i JOIN users u ON u.id = i.from_user_id WHERE i.code_hash = ? AND i.used_at IS NULL AND i.expires_at > ? AND u.can_invite = 1"
+// openLink finds a link that still works. ErrNotFound also means full, too old or cancelled.
+const openLink = "FROM account_invites i JOIN users u ON u.id = i.from_user_id WHERE i.code_hash = ? AND i.joined < i.places AND i.expires_at > ? AND u.can_invite = 1"
 
 // AccountInviteFrom says who made a link, by its code.
 func (s *Store) AccountInviteFrom(ctx context.Context, codeHash []byte) (name string, expires time.Time, err error) {
@@ -75,8 +77,8 @@ func (s *Store) AccountInviteFrom(ctx context.Context, codeHash []byte) (name st
 	return name, time.UnixMilli(at).UTC(), err
 }
 
-// SignUp makes an account with a link, which then stops working. They still have to say what equipment they have.
-// ErrTaken means there is an account with that email. The link keeps working then.
+// SignUp makes an account with a link, which takes one of its places. They still have to say what equipment they have.
+// ErrTaken means there is an account with that email. That takes no place.
 func (s *Store) SignUp(ctx context.Context, codeHash []byte, u User) (User, error) {
 	u.ID, u.SetUp, u.CanInvite = uuid.NewString(), false, false
 	err := s.write(ctx, func(tx *sql.Tx) error {
@@ -88,7 +90,7 @@ func (s *Store) SignUp(ctx context.Context, codeHash []byte, u User) (User, erro
 		if u, err = s.addUser(ctx, tx, u); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE account_invites SET used_at = ? WHERE id = ?", s.now(), id)
+		_, err = tx.ExecContext(ctx, "UPDATE account_invites SET used_at = ?, joined = joined + 1 WHERE id = ?", s.now(), id)
 		return err
 	})
 	return u, err
@@ -100,7 +102,7 @@ func (s *Store) LetInvite(ctx context.Context, userID string, on bool) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE users SET can_invite = ? WHERE id = ?", on, userID); err != nil || on {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM account_invites WHERE from_user_id = ? AND used_at IS NULL", userID)
+		_, err := tx.ExecContext(ctx, "DELETE FROM account_invites WHERE from_user_id = ? AND joined < places", userID)
 		return err
 	})
 }

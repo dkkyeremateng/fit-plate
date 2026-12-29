@@ -45,7 +45,7 @@ A website on the same address sends `"use_cookie": true` instead, and never sees
 
 **Make an account** with a link from someone whose `can_invite` is true. Nobody else can join.
 
-1. The link is the address of the web app, then `/#join=` and a code. The code works once, for 7 days. The API only stores a hash of it.
+1. The link is the address of the web app, then `/#join=` and a code. It makes one account, or up to 20 when it was made for a group (`places`), and works for 7 days. The API only stores a hash of the code.
 2. `POST /v1/auth/signup/check` says who it is from. `POST /v1/auth/signup` makes the account and signs in. Before that, show what is kept about people (`NOTE` in `web/static/js/join.js`), and ask them to agree to it and to say they are 18 or over.
 3. While `set_up` is false in `/v1/me`, ask for their equipment (`PUT /v1/me/equipment`), then make and use a plan as below. That ends the setup.
 

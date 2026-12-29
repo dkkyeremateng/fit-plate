@@ -20,7 +20,7 @@ You need Docker on your computer and on the server, and SSH access. The smallest
    docker compose exec api /fitplate partner link -log-for-each-other ama@example.com kofi@example.com
    ```
 
-   Everyone else can join with a link: the first account makes them under **Your account**, **Invite friends**. Each one works once, for 7 days.
+   Everyone else can join with a link: the first account makes them under **Your account**, **Invite friends**. A link is for one person or a small group, and works for 7 days.
    FitPlate can't send email yet, so when someone forgets their password, set a new one here, tell them, and ask them to change it:
 
    ```sh
