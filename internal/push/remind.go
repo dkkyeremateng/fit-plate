@@ -28,11 +28,8 @@ var pauses = []time.Duration{2 * time.Second, 10 * time.Second}
 // Round sends the reminders that are due now.
 func Round(ctx context.Context, st *store.Store, sender *Sender, log *slog.Logger) {
 	endpoints, err := st.TakeReminders(ctx)
-	if err != nil {
-		if ctx.Err() == nil {
-			log.ErrorContext(ctx, "could not look for reminders", "error", err)
-		}
-		return
+	if err != nil && ctx.Err() == nil {
+		log.ErrorContext(ctx, "could not look for some reminders", "error", err)
 	}
 	var all sync.WaitGroup
 	few := make(chan struct{}, 8)

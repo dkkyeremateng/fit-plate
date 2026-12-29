@@ -118,10 +118,12 @@ func (s *Store) ForgetEndpoint(ctx context.Context, endpoint string) error {
 }
 
 // TakeReminders returns the phones to remind now, and marks those people as reminded today.
-// Marking comes first: a missed reminder is better than two. Someone who started a workout today gets none.
+// Marking comes first: a missed reminder is better than two. Someone who trained today, or is training now, gets none.
+// Something wrong with one person doesn't stop the others, so there can be phones and an error.
 func (s *Store) TakeReminders(ctx context.Context) ([]string, error) {
 	type person struct {
-		id, zone, last string
+		id, zone       string
+		last, reminded string
 		days           []int
 		minute         int
 	}
@@ -129,42 +131,46 @@ func (s *Store) TakeReminders(ctx context.Context) ([]string, error) {
 	err := each(ctx, s.db, func(r *sql.Rows) error {
 		var p person
 		var bits int
-		err := r.Scan(&p.id, &p.zone, &bits, &p.minute, &p.last)
+		err := r.Scan(&p.id, &p.zone, &bits, &p.minute, &p.last, &p.reminded)
 		p.days = daysOf(bits)
 		people = append(people, p)
 		return err
-	}, `SELECT r.user_id, u.timezone, r.days, r.at_minute, r.last_day FROM reminders r JOIN users u ON u.id = r.user_id
+	}, `SELECT r.user_id, u.timezone, r.days, r.at_minute, r.last_day, r.reminded_day FROM reminders r JOIN users u ON u.id = r.user_id
 		WHERE EXISTS (SELECT 1 FROM push_devices d JOIN login_sessions l USING (token_hash) WHERE l.user_id = r.user_id AND l.expires_at > ?)`, s.now())
 	if err != nil {
 		return nil, err
 	}
-	endpoints := []string{}
+	endpoints, failed := []string{}, error(nil)
 	for _, p := range people {
 		now := s.Now().In(User{Timezone: p.zone}.Location())
 		day, weekday, minute := clock(now)
-		if p.last >= day || !slices.Contains(p.days, weekday) || minute < p.minute || minute >= p.minute+int(Late.Minutes()) {
+		if max(p.last, p.reminded) >= day || !slices.Contains(p.days, weekday) || minute < p.minute || minute >= p.minute+int(Late.Minutes()) {
 			continue
 		}
+		var phones []string
 		err := s.write(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, "UPDATE reminders SET last_day = ? WHERE user_id = ?", day, p.id); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE reminders SET reminded_day = ? WHERE user_id = ?", day, p.id); err != nil {
 				return err
 			}
 			midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 			var trained bool
 			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM workout_people p JOIN workouts w ON w.id = p.workout_id
-				WHERE p.user_id = ? AND p.deleted_at IS NULL AND (p.performed_on = ? OR w.started_at >= ?))`, p.id, day, midnight.UnixMilli()).Scan(&trained); err != nil || trained {
+				WHERE p.user_id = ? AND p.deleted_at IS NULL AND (p.performed_on IS NULL AND w.started_at >= ?
+					OR p.performed_on = ? AND EXISTS (SELECT 1 FROM exercise_logs x WHERE x.workout_id = p.workout_id AND x.user_id = p.user_id)))`, p.id, midnight.UnixMilli(), day).Scan(&trained); err != nil || trained {
 				return err
 			}
 			return each(ctx, tx, func(r *sql.Rows) error {
 				var endpoint string
 				err := r.Scan(&endpoint)
-				endpoints = append(endpoints, endpoint)
+				phones = append(phones, endpoint)
 				return err
 			}, "SELECT endpoint FROM push_devices JOIN login_sessions l USING (token_hash) WHERE l.user_id = ? AND l.expires_at > ?", p.id, s.now())
 		})
 		if err != nil {
-			return nil, err
+			failed = errors.Join(failed, err)
+			continue
 		}
+		endpoints = append(endpoints, phones...)
 	}
-	return endpoints, nil
+	return endpoints, failed
 }

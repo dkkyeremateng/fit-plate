@@ -1,6 +1,6 @@
 // The workout in hand: who is lifting, their sets, and what comes next.
 // Targets, plates and how a pair is shared come from the API. Nothing here decides them.
-import { state, sub, save, saveCopies, today, dayOf } from './store.js';
+import { state, sub, justDone, save, saveCopies, today, dayOf } from './store.js';
 import { syncSoon } from './sync.js';
 import { esc, listWords } from './ui.js';
 
@@ -215,6 +215,7 @@ export function finish() {
   queue(d, body);
   if (body.exercises.length) {
     const bests = exercises().filter(ex => newBest(ex, state.me.id)).map(ex => ex.id);
+    state.earlier = justDone();
     state.done = { id: d.id, label: d.label, mode: d.mode, name: d.name, performed_on: dayOf(at), exercises: body.exercises, new_bests: bests };
     carryOver();
   }

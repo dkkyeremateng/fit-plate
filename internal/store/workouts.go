@@ -161,7 +161,8 @@ func (s *Store) savePartner(ctx context.Context, tx *sql.Tx, starter, userID str
 		if w.FinishedAt != nil {
 			at = *w.FinishedAt
 		}
-		theirs.PerformedOn = at.In(u.Location()).Format(time.DateOnly)
+		// A fast clock can't push it into tomorrow, wherever they live.
+		theirs.PerformedOn = min(at.In(u.Location()).Format(time.DateOnly), s.Now().In(u.Location()).Format(time.DateOnly))
 	}
 	return PartnerSaved, s.saveHalf(ctx, tx, half.UserID, userID, theirs)
 }

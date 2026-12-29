@@ -1,7 +1,7 @@
 // Everything the app knows, kept on the phone so a workout never needs a connection.
 // `copies` came from the API and can be fetched again. `own` was made here, and is only safe once it has been sent.
 const copies = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress', 'sharing', 'invite', 'theirs'];
-const own = ['draft', 'outbox', 'done', 'choices', 'mePatch', 'days', 'inviteCode', 'stale'];
+const own = ['draft', 'outbox', 'done', 'earlier', 'choices', 'mePatch', 'days', 'inviteCode', 'stale'];
 const empty = () => ({
   me: null, partner: null, gear: null, catalogue: null,
   plan: null,                          // what the workouts were made for, and any offer of new ones
@@ -16,6 +16,7 @@ const empty = () => ({
   draft: null,                         // the workout under way
   outbox: {},                          // workouts the API hasn't got yet, by ID
   done: null,                          // the workout just finished, until the API has it
+  earlier: [],                         // ones finished before that, while the API still hadn't got them
   mePatch: null,                       // changes to your account the API hasn't got yet
   days: {},                            // weights and walks the API hasn't got yet: 'weights/2026-03-02' -> kg, or null to remove it
   stale: false,                        // targets need fetching again
@@ -62,6 +63,8 @@ export function forget() {
   localStorage.removeItem(LAST);
   Object.assign(state, empty());
 }
+// Workouts finished on this phone that aren't in the history from the API yet, newest first.
+export const justDone = () => [state.done, ...state.earlier].filter(w => w && !state.history.list.some(x => x.id === w.id));
 // Someone else signed in from another tab or the installed app. Going on would save this person's sets to their account.
 export const notMine = () => { const id = read(LAST); return !!id && !!state.me && id !== state.me.id; };
 // Another tab saved something. Take it over, so two tabs never write over each other's sets.

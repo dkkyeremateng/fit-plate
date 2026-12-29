@@ -1,6 +1,6 @@
 // The sets each muscle got this week, next to what the workouts give in a full week.
 // The API says what one set of each exercise counts for. Adding it up here keeps it right without a connection.
-import { state, today } from './store.js';
+import { state, justDone, today } from './store.js';
 import { act, actions, openSheet, plural } from './ui.js';
 import { known } from './session.js';
 
@@ -16,7 +16,7 @@ function count(list) {
 }
 const days = () => state.plan?.workouts_a_week || 3;
 export function muscleWeek() {
-  const week = weekDays(), finished = [...state.history.list.filter(w => w.id !== state.done?.id), ...(state.done ? [state.done] : [])].filter(w => week.includes(w.performed_on));
+  const week = weekDays(), finished = [...state.history.list, ...justDone()].filter(w => week.includes(w.performed_on));
   const done = count(finished.flatMap(w => w.exercises.map(e => [e.exercise_id, e.sets.length])));
   const both = count(state.training.solo.workouts.flatMap(w => w.exercises.map(e => [e.exercise_id, e.sets]))); // the two workouts take turns
   return (state.catalogue.muscles || []).map(m => ({ ...m, done: done[m.id] || 0, plan: Math.round((both[m.id] || 0) / 2 * days()) }));

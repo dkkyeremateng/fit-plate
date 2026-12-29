@@ -323,3 +323,22 @@ func TestCorrectingTheBarWeight(t *testing.T) {
 		t.Errorf("squat: %v", got.Body)
 	}
 }
+
+// Holding the phone while a partner trains isn't training.
+func TestOnlyThePartnerTrained(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	a.later(time.Hour)
+	ama.want(200, "PUT", "/v1/me/reminders", obj{"days": []int{1}, "time": "19:30"})
+	ama.reminded(phoneAddress)
+	w := a.finished("A")
+	w["exercises"], w["mode"], w["partner"] = []obj{}, "shared", obj{"user_id": kofi.id, "exercises": []obj{done("goblet_squat", 8, 10)}}
+	// A phone whose clock is a few hours fast finishes "tomorrow".
+	w["finished_at"] = "2026-03-03T02:00:00Z"
+	ama.save(uuid.NewString(), w)
+	same(t, "Ama's days", ama.progress().list("activity", "workout_days"), []any{})
+	same(t, "Kofi's days", kofi.progress().list("activity", "workout_days"), []any{"2026-03-02"})
+	a.at("2026-03-02T19:30:00Z")
+	a.sends(1, "Ama hasn't trained")
+}

@@ -37,9 +37,10 @@ func (s *Store) Walks(ctx context.Context, userID, from string) ([]string, error
 	return s.days(ctx, "SELECT logged_date FROM activity_logs WHERE user_id = ? AND type = 'walk' AND logged_date >= ? ORDER BY logged_date", userID, from)
 }
 
-// WorkoutDays reads the days someone finished a workout, from a day on.
+// WorkoutDays reads the days someone finished a workout with sets of their own, from a day on.
 func (s *Store) WorkoutDays(ctx context.Context, userID, from string) ([]string, error) {
-	return s.days(ctx, "SELECT DISTINCT performed_on FROM workout_people WHERE user_id = ? AND deleted_at IS NULL AND performed_on >= ? ORDER BY performed_on", userID, from)
+	return s.days(ctx, `SELECT DISTINCT performed_on FROM workout_people p WHERE user_id = ? AND deleted_at IS NULL AND performed_on >= ?
+		AND EXISTS (SELECT 1 FROM exercise_logs x WHERE x.workout_id = p.workout_id AND x.user_id = p.user_id) ORDER BY performed_on`, userID, from)
 }
 
 func (s *Store) days(ctx context.Context, query string, args ...any) ([]string, error) {

@@ -80,7 +80,7 @@ b, .b { font-weight: 650; }
 .btn.light { background: #fff; color: var(--indigo); }
 .btn.danger { background: var(--palm-wash); color: var(--palm-ink); }
 .btn.big { min-height: 58px; font-size: 17px; border-radius: 16px; }
-.btn[aria-disabled="true"] { background: #D5D9E8; color: var(--ink-2); }
+.btn:is(:disabled, [aria-disabled="true"]) { background: #D5D9E8; color: var(--ink-2); }
 .chip { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 14px; font-weight: 650; background: var(--wash); color: var(--indigo); flex: none; white-space: nowrap; }
 .chip.stage-chip { background: rgb(255 255 255 / .5); color: var(--ink); }
 .chip.dark { background: rgb(255 255 255 / .14); color: #fff; }
@@ -311,7 +311,7 @@ details.slab > form { padding-bottom: 14px; }
 @media (hover: hover) {
   .slab-link:hover, .pick:hover { background: #F8F9FD; }
   .ex-row:not([aria-current="true"]):hover { background: #F5F6FB; }
-  .btn:not(.quiet, .soft, .gold, .light, .danger, [aria-disabled="true"]):hover { background: var(--indigo-2); }
+  .btn:not(.quiet, .soft, .gold, .light, .danger, :disabled, [aria-disabled="true"]):hover { background: var(--indigo-2); }
 }
 /* Follow along on short screens: the figure and the count matter more than the page title. */
 @media (max-height: 700px) {

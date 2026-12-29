@@ -1,6 +1,6 @@
 // Past workouts: look back, fix, delete or add one. Changing them needs a connection.
 import { call, why } from './api.js';
-import { state, saveCopies, today, niceDay } from './store.js';
+import { state, justDone, saveCopies, today, niceDay } from './store.js';
 import { fetchTraining } from './sync.js';
 import { $, act, actions, ask, button, choice, closeSheet, esc, fillSheet, openSheet, plural, toast } from './ui.js';
 import { known, newID, nextLabel, timed } from './session.js';
@@ -16,10 +16,10 @@ function itemHTML(w, unsent, theirs) {
 }
 let shown = 6;
 export function pastHTML() {
-  const list = state.history.list.filter(w => w.id !== state.done?.id);
+  const list = state.history.list, unsent = justDone();
   return `
     <section class="slab"><div class="split"><h2>Past workouts</h2><button type="button" ${act('openPast')} class="chip">Add one</button></div>
-      ${state.done || list.length ? `<div class="rule">${state.done ? itemHTML(state.done, true) : ''}${list.slice(0, shown).map(w => itemHTML(w)).join('')}</div>` : '<p class="muted">Your workouts show here once you finish one. You can also add one you did before.</p>'}
+      ${unsent.length || list.length ? `<div class="rule">${unsent.map(w => itemHTML(w, true)).join('')}${list.slice(0, shown).map(w => itemHTML(w)).join('')}</div>` : '<p class="muted">Your workouts show here once you finish one. You can also add one you did before.</p>'}
       ${state.history.next || list.length > shown ? button('Show older', act('showOlder'), 'quiet') : ''}</section>`;
 }
 export function theirPastHTML() {

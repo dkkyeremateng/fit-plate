@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -253,4 +254,51 @@ func TestReminderMistakes(t *testing.T) {
 	for _, good := range []string{"https://fcm.googleapis.com/fcm/send/abc:def", "https://updates.push.services.mozilla.com/wpush/v2/abc", "https://web.push.apple.com/abc", "https://wns2-par02p.notify.windows.com/w/?token=abc"} {
 		ama.reminded(good)
 	}
+}
+
+func TestOneReminderADayWhateverTheTime(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	set := func(at string) {
+		t.Helper()
+		ama.want(200, "PUT", "/v1/me/reminders", obj{"days": []int{1, 2}, "time": at})
+	}
+	set("18:30")
+	ama.reminded(phoneAddress)
+	a.at("2026-03-02T18:30:00Z")
+	a.sends(1, "Monday")
+	set("19:00")
+	ama.want(204, "DELETE", "/v1/me/reminders/device", nil)
+	ama.reminded(phoneAddress)
+	a.at("2026-03-02T19:00:00Z")
+	a.sends(0, "already reminded today")
+	a.at("2026-03-03T18:50:00Z")
+	set("18:30")
+	set("19:00") // a slip, put right before anything was sent
+	a.at("2026-03-03T19:00:00Z")
+	a.sends(1, "Tuesday, not reminded yet")
+}
+
+func TestOnePersonsTroubleDoesNotStopTheOthers(t *testing.T) {
+	a := newApp(t)
+	for i, name := range []string{"Ama", "Kofi", "Esi"} {
+		p := a.add(name, "Africa/Accra")
+		p.want(200, "PUT", "/v1/me/reminders", obj{"days": []int{1}, "time": "18:30"})
+		p.reminded(phoneAddress + string(rune('a'+i)))
+	}
+	db, err := sql.Open("sqlite", a.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close() //nolint:errcheck // only for this test
+	if _, err := db.ExecContext(t.Context(), `CREATE TRIGGER trouble BEFORE UPDATE ON reminders WHEN OLD.user_id = (SELECT min(user_id) FROM reminders) BEGIN SELECT RAISE(ABORT, 'trouble'); END`); err != nil {
+		t.Fatal(err)
+	}
+	a.at("2026-03-02T18:30:00Z")
+	a.sends(2, "one of the three has trouble")
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER trouble"); err != nil {
+		t.Fatal(err)
+	}
+	a.later(time.Minute)
+	a.sends(1, "the third, once it works again")
 }

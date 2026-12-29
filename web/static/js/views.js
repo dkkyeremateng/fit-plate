@@ -1,5 +1,5 @@
 // The Workout tab: today's workout, the warm-up and cool-down, follow along, and logging by hand.
-import { state, sub, today } from './store.js';
+import { state, sub, justDone, today } from './store.js';
 import { act, button, choice, esc, plural, switchRow } from './ui.js';
 import { CHECK, GEAR_ART, PLAY, PAUSE, plateArt } from './art.js';
 import { demoFigure, demoHTML, phaseBars, thumb, variantName } from './demos.js';
@@ -63,7 +63,7 @@ const feelsHTML = ex => { const two = pairOf(ex); return !two ? feelHTML(ex) : t
 function weekHTML() {
   const now = today(), days = weekDays();
   const goal = state.plan && state.plan.source !== 'standard' ? state.plan.workouts_a_week : 0;
-  const trained = new Set([...state.history.list, ...(state.done ? [state.done] : [])].map(w => w.performed_on)), n = days.filter(d => trained.has(d)).length;
+  const trained = new Set([...state.history.list, ...justDone()].map(w => w.performed_on)), n = days.filter(d => trained.has(d)).length;
   return `
     <section class="stack" style="gap:10px"><div class="split base"><h3>This week</h3><p class="sm muted">${goal && n <= goal ? `Trained on ${n} of ${goal} days` : n ? `Trained on ${plural(n, 'day')}` : 'No workout yet'}</p></div>
       <ul class="week-dots">${days.map((d, i) => `<li class="${d === now ? 'today' : ''}"><span class="disc ${trained.has(d) ? 'on' : ''}"></span>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}<span class="sr">${trained.has(d) ? 'trained' : 'no workout'}</span></li>`).join('')}</ul>${musclesRowHTML()}</section>`;

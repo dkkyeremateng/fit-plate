@@ -1,6 +1,6 @@
 // Sends what was made on the phone and fetches what is new.
 import { call, Failed, why } from './api.js';
-import { state, sub, notMine, save, saveCopies, signedInAs } from './store.js';
+import { state, sub, justDone, notMine, save, saveCopies, signedInAs } from './store.js';
 import { listWords, plural, toast } from './ui.js';
 
 let show = () => {};
@@ -126,9 +126,9 @@ function applyDay({ weight, activity }, key, value) {
 }
 // What the API sent, with what it hasn't got yet on top.
 export function withDays() {
-  const { weight, activity } = structuredClone(state.progress), last = state.done;
+  const { weight, activity } = structuredClone(state.progress), done = justDone();
   for (const [key, value] of Object.entries(state.days)) applyDay({ weight, activity }, key, value);
-  return { weight: weight.days, goals: activity.weekly_goals, walks: activity.walk_days, workoutDays: [...activity.workout_days, ...(last ? [last.performed_on] : [])], workouts: activity.workouts_done + (last ? 1 : 0), lifts: activity.lifts };
+  return { weight: weight.days, goals: activity.weekly_goals, walks: activity.walk_days, workoutDays: [...activity.workout_days, ...done.map(w => w.performed_on)], workouts: activity.workouts_done + done.length, lifts: activity.lifts };
 }
 async function sendDay(key, still) {
   const value = state.days[key];
@@ -158,7 +158,7 @@ export async function fetchTraining() {
   state.bests = bests.bests;
   state.progress = progress;
   state.history = { list: history.workouts, next: history.next_cursor };
-  if (!unsent()) Object.assign(state, { stale: false, done: null }); // otherwise these are from before that workout
+  if (!unsent()) Object.assign(state, { stale: false, done: null, earlier: [] }); // otherwise these are from before that workout
   save();
   saveCopies();
 }

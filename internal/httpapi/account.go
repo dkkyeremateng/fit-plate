@@ -82,61 +82,64 @@ func (s *server) updateMe(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err := read(r, &in); err != nil {
 		return err
 	}
-	var wrong []fieldError
-	check := func(field, why string) {
-		if why != "" {
-			wrong = append(wrong, fieldError{field, why})
+	u, err := s.store.ChangeProfile(r.Context(), u.ID, func(u *store.User) error {
+		var wrong []fieldError
+		check := func(field, why string) {
+			if why != "" {
+				wrong = append(wrong, fieldError{field, why})
+			}
 		}
-	}
-	if in.Name != nil {
-		name, why := CheckName(*in.Name)
-		u.Name = name
-		check("name", why)
-	}
-	if in.Timezone != nil {
-		u.Timezone = *in.Timezone
-		check("timezone", CheckTimezone(u.Timezone))
-	}
-	if in.Experience != nil {
-		if u.Experience = slices.Index(experiences, *in.Experience); u.Experience < 0 {
-			check("experience", "Use new, some or regular.")
+		if in.Name != nil {
+			name, why := CheckName(*in.Name)
+			u.Name = name
+			check("name", why)
 		}
-	}
-	if in.WarmUp != nil {
-		u.WarmUp = *in.WarmUp
-	}
-	if in.Follow != nil {
-		u.FollowAlong = *in.Follow
-	}
-	if in.Voice != nil {
-		u.Voice = *in.Voice
-	}
-	if in.Pair != nil {
-		u.PairExercises = *in.Pair
-	}
-	if in.CoolDown != nil {
-		u.CoolDown = *in.CoolDown
-	}
-	for _, c := range countdowns {
-		sec, sent := in.Countdowns[c.name]
-		delete(in.Countdowns, c.name)
-		switch {
-		case !sent:
-		case sec == nil:
-			delete(u.Countdowns, c.name)
-		case *sec < c.least || *sec > c.most:
-			check("countdowns."+c.name, fmt.Sprintf("Use a whole number from %d to %d, or null for the usual time.", c.least, c.most))
-		default:
-			u.Countdowns[c.name] = *sec
+		if in.Timezone != nil {
+			u.Timezone = *in.Timezone
+			check("timezone", CheckTimezone(u.Timezone))
 		}
-	}
-	for name := range in.Countdowns {
-		check("countdowns."+name, "There is no countdown with that name.")
-	}
-	if len(wrong) > 0 {
-		return invalid(wrong...)
-	}
-	if err := s.store.SaveProfile(r.Context(), u); err != nil {
+		if in.Experience != nil {
+			if u.Experience = slices.Index(experiences, *in.Experience); u.Experience < 0 {
+				check("experience", "Use new, some or regular.")
+			}
+		}
+		if in.WarmUp != nil {
+			u.WarmUp = *in.WarmUp
+		}
+		if in.Follow != nil {
+			u.FollowAlong = *in.Follow
+		}
+		if in.Voice != nil {
+			u.Voice = *in.Voice
+		}
+		if in.Pair != nil {
+			u.PairExercises = *in.Pair
+		}
+		if in.CoolDown != nil {
+			u.CoolDown = *in.CoolDown
+		}
+		for _, c := range countdowns {
+			sec, sent := in.Countdowns[c.name]
+			delete(in.Countdowns, c.name)
+			switch {
+			case !sent:
+			case sec == nil:
+				delete(u.Countdowns, c.name)
+			case *sec < c.least || *sec > c.most:
+				check("countdowns."+c.name, fmt.Sprintf("Use a whole number from %d to %d, or null for the usual time.", c.least, c.most))
+			default:
+				u.Countdowns[c.name] = *sec
+			}
+		}
+		for name := range in.Countdowns {
+			check("countdowns."+name, "There is no countdown with that name.")
+		}
+		if len(wrong) > 0 {
+			return invalid(wrong...)
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	return reply(w, replyUser(u))

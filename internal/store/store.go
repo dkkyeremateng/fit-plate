@@ -48,8 +48,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err := f.Close(); err != nil {
 		return nil, err
 	}
-	query := url.Values{"_txlock": {"immediate"}, "_pragma": {"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(FULL)", "foreign_keys(1)"}}
-	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: path}).EscapedPath(), RawQuery: query.Encode()}).String())
+	db, err := connect(path, url.Values{"_txlock": {"immediate"}, "_pragma": {"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(FULL)", "foreign_keys(1)"}})
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +65,26 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, errors.Join(fmt.Errorf("update tables: %w", err), db.Close())
 	}
 	return &Store{db: db, Now: time.Now}, nil
+}
+
+// OpenAsItIs opens a FitPlate database that is already there and changes nothing in it, not even its tables. For backups.
+func OpenAsItIs(ctx context.Context, path string) (*Store, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
+	}
+	db, err := connect(path, url.Values{"mode": {"rw"}, "_pragma": {"busy_timeout(5000)"}})
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{db: db, Now: time.Now}
+	if err := s.Ping(ctx); err != nil {
+		return nil, errors.Join(fmt.Errorf("%s isn't a FitPlate database: %w", path, err), db.Close())
+	}
+	return s, nil
+}
+
+func connect(path string, query url.Values) (*sql.DB, error) {
+	return sql.Open("sqlite", (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: path}).EscapedPath(), RawQuery: query.Encode()}).String())
 }
 
 // Close closes the database.
@@ -92,7 +111,7 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
 		return errors.Join(err, os.Remove(path))
 	}
-	saved, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Opaque: (&url.URL{Path: path}).EscapedPath(), RawQuery: "mode=ro"}).String())
+	saved, err := connect(path, url.Values{"mode": {"ro"}})
 	if err != nil {
 		return err
 	}

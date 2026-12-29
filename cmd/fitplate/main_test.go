@@ -70,4 +70,22 @@ func TestLookingAfterAccounts(t *testing.T) {
 	if err := st.Close(); err != nil {
 		t.Error(err)
 	}
+
+	// A wrong path or an empty file is no database, so there is nothing to back up and nothing is made.
+	missing, empty, copied := filepath.Join(dir, "elsewhere", "fitplate.db"), filepath.Join(dir, "empty.db"), filepath.Join(dir, "copy.db")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FITPLATE_DB", missing)
+	fails("no such file", "", "backup", copied)
+	t.Setenv("FITPLATE_DB", empty)
+	fails("isn't a FitPlate database", "", "backup", copied)
+	for _, path := range []string{missing, copied} {
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("%s was made", path)
+		}
+	}
+	if info, err := os.Stat(empty); err != nil || info.Size() != 0 {
+		t.Errorf("the empty file changed: %v %v", info, err)
+	}
 }

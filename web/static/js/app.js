@@ -261,7 +261,8 @@ actions.answerBreak = accept => answer(() => call('POST', '/v1/training/break', 
 actions.retrySend = id => { delete state.outbox[id].refused; save(); sync(); render(); };
 actions.dropSend = id => ask({ title: 'Remove this workout?', body: 'Its sets are only on this phone, so they will be gone.', yes: 'Remove', no: 'Keep it', danger: true, onYes() {
   delete state.outbox[id];
-  if (state.done?.id === id) state.done = null;
+  const left = [state.done, ...state.earlier].filter(w => w && w.id !== id);
+  Object.assign(state, { done: left[0] || null, earlier: left.slice(1) });
   state.stale = true;
   save();
   sync();

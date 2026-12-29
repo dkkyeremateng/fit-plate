@@ -78,7 +78,11 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 		}
 		return fmt.Errorf("unknown command %q", strings.Join(args, " "))
 	}
-	st, err := store.Open(ctx, env("FITPLATE_DB", "data/fitplate.db"))
+	open := store.Open
+	if command == "backup" {
+		open = store.OpenAsItIs // a wrong path mustn't make an empty database and call its copy a backup
+	}
+	st, err := open(ctx, env("FITPLATE_DB", "data/fitplate.db"))
 	if err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}

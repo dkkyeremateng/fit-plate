@@ -76,18 +76,28 @@ func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE email = ?", email))
 }
 
-// SaveProfile saves the parts of an account its owner can change.
-func (s *Store) SaveProfile(ctx context.Context, u User) error {
-	if u.Countdowns == nil {
-		u.Countdowns = Countdowns{}
-	}
-	countdowns, err := json.Marshal(u.Countdowns)
-	if err != nil {
+// ChangeProfile lets change edit the newest version of an account, and saves the parts its owner can change.
+// Two phones changing different things at the same moment both get their way.
+func (s *Store) ChangeProfile(ctx context.Context, userID string, change func(*User) error) (u User, err error) {
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		if u, err = scanUser(tx.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE id = ?", userID)); err != nil {
+			return err
+		}
+		if u.Countdowns == nil {
+			u.Countdowns = Countdowns{}
+		}
+		if err := change(&u); err != nil {
+			return err
+		}
+		countdowns, err := json.Marshal(u.Countdowns)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE users SET name = ?, timezone = ?, experience = ?, warm_up = ?, follow_along = ?, voice = ?, pair_exercises = ?, cool_down = ?, countdowns = ? WHERE id = ?",
+			u.Name, u.Timezone, u.Experience, u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, string(countdowns), u.ID)
 		return err
-	}
-	_, err = s.db.ExecContext(ctx, "UPDATE users SET name = ?, timezone = ?, experience = ?, warm_up = ?, follow_along = ?, voice = ?, pair_exercises = ?, cool_down = ?, countdowns = ? WHERE id = ?",
-		u.Name, u.Timezone, u.Experience, u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, string(countdowns), u.ID)
-	return err
+	})
+	return u, err
 }
 
 // SetPassword changes a password and signs out every device except the one in keep, which may be nil.

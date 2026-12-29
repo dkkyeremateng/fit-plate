@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -239,5 +240,23 @@ func TestAddressBehindAProxy(t *testing.T) {
 	}
 	if got := (&server{opt: Options{BehindProxy: true}}).address(r); got != "2001:db8:1:2::/64" {
 		t.Errorf("behind a proxy: %s", got)
+	}
+}
+
+// Two phones changing different settings at the same moment both get their way.
+func TestSettingsChangedAtTheSameMoment(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	for range 5 {
+		ama.want(200, "PATCH", "/v1/me", obj{"voice": false, "cool_down": false, "follow_along": false, "pair_exercises": false})
+		var all sync.WaitGroup
+		for _, name := range []string{"voice", "cool_down", "follow_along", "pair_exercises"} {
+			all.Go(func() { ama.want(200, "PATCH", "/v1/me", obj{name: true}) })
+		}
+		all.Wait()
+		got := ama.want(200, "GET", "/v1/me", nil)
+		for _, name := range []string{"voice", "cool_down", "follow_along", "pair_exercises"} {
+			same(t, name, got.get(name), true)
+		}
 	}
 }
