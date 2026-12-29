@@ -278,6 +278,9 @@ func makePlan(in PlanInputs, added, now []string, turn int, quick bool) Plan {
 				}
 			}
 			points += bonus
+			if e.Gentle {
+				points -= 6 // so a lift with weights can come twice before one of these
+			}
 			if slices.Contains(taken, e.ID) {
 				points -= 7
 			}

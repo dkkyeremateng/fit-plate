@@ -74,9 +74,9 @@ export function pictureCanvas(move) {
   return `<canvas data-rig data-picture="${move}" width="${w * SHARP}" height="${h * SHARP}" aria-hidden="true"></canvas>`;
 }
 // from and to are where a phase starts and ends: 0 is the start of the move and 1 its hardest point.
-// The pictures only show one side, so the other side is the same picture turned round.
+// Most pictures only show one side, so the other side is the same picture turned round.
 export function drawPicture(canvas, { from, to, progress, side }) {
-  const move = canvas.dataset.picture, { w, h, go, back } = PICTURES[move], sheet = sheetOf(move);
+  const move = canvas.dataset.picture, { w, h, other } = PICTURES[move], { go, back } = side && other || PICTURES[move], sheet = sheetOf(move);
   const steps = to < from ? back : go, at = from === to ? from * (steps.length - 1) : progress * (steps.length - 1);
   const i = Math.min(Math.floor(at), Math.max(0, steps.length - 2)), second = steps[i + 1] ?? steps[i];
   const share = second === steps[i] ? 0 : Math.min(1, Math.max(0, (at - i - 0.5) / FADE + 0.5));
@@ -87,7 +87,7 @@ export function drawPicture(canvas, { from, to, progress, side }) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (side) ctx.setTransform(-SHARP, 0, 0, SHARP, wide * SHARP, 0); else ctx.scale(SHARP, SHARP);
+  if (side && !other) ctx.setTransform(-SHARP, 0, 0, SHARP, wide * SHARP, 0); else ctx.scale(SHARP, SHARP);
   ctx.globalCompositeOperation = 'lighter'; // the two shares add up, so the figure never turns see-through
   for (const [frame, part] of [[steps[i], 1 - share], [second, share]]) {
     if (!part) continue;

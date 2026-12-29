@@ -155,12 +155,25 @@ func TestPlansThatCantBeUsed(t *testing.T) {
 	ama.refused(422, "invalid", "PUT", plan, with(want, "workouts", poor), "workouts[1].exercises[0]", "workouts[1].exercises[1]", "workouts[1].exercises[2]", "workouts[1].exercises[3]", "workouts[1].exercises[4]")
 	ama.refused(422, "invalid", "PUT", plan, with(with(want, "minutes", 15), "workouts", good), "workouts[0].exercises")
 
-	// Too little to work with. Then the draft they were looking at no longer fits what they have.
+	// The draft they were looking at no longer fits what they have.
 	ama.want(200, "PUT", "/v1/me/equipment", obj{"items": []string{}})
-	ama.refused(422, "no_plan", "POST", drafts, answers("stay_fit", 30, "new", "floor"))
 	ama.refused(422, "invalid", "PUT", plan, with(want, "workouts", good), "workouts[0].exercises[0]")
 	if got := ama.want(200, "GET", plan, nil); got.str("source") != "standard" {
 		t.Errorf("something was saved: %s", got.Raw)
+	}
+}
+
+func TestNoEquipment(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	ama.want(200, "PUT", "/v1/me/equipment", obj{"items": []string{}})
+	want := answers("stay_fit", 30, "new", "lunge", "overhead", "floor") // the least anyone can have
+	ama.accept(want, ama.draft(want))
+	for _, id := range slices.Concat(ids(ama.draft(want))...) {
+		e, known := training.ExerciseByID(id)
+		if !known || !e.IsBodyweight || len(e.Equipment) > 0 || len(e.LeaveOutTags) > 0 {
+			t.Errorf("%s doesn't suit them", id)
+		}
 	}
 }
 

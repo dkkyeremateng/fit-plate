@@ -34,7 +34,7 @@ const run = new Function(`
     exercises: LIBRARY.map(e => ({
       id: e.id, name: e.name, movement: e.group, level: e.level, equipment: e.gear, leave_out_tags: e.tags, unit: e.unit === 'sec' ? 'seconds' : 'reps',
       per_side: e.unit.includes('/') ? e.unit.split('/')[1] : '', is_bodyweight: !!e.isBodyweight, one_dumbbell: ONE_DUMBBELL.includes(e.id),
-      default_sets: e.sets, rep_min: e.repMin, rep_max: e.repMax, rest_sec: e.restSec, default_weight_kg: e.defaultWeight, keeps_own_reps: !!e.ownReps, tip: e.tip
+      default_sets: e.sets, rep_min: e.repMin, rep_max: e.repMax, rest_sec: e.restSec, default_weight_kg: e.defaultWeight, keeps_own_reps: !!e.ownReps, gentle: !!e.gentle, tip: e.tip
     })),
     workouts: ['A', 'B'].map(label => ({ label, exercises: WORKOUT_TEMPLATES[label].exercises.map(e => e.id) })),
     alternatives: Object.fromEntries(Object.entries(ALTERNATIVES).map(([id, list]) => [id, list.map(([to, reason]) => ({ exercise_id: to, reason }))])),

@@ -88,47 +88,10 @@ func everyInput(f func(PlanInputs)) {
 	}
 }
 
-// possible reports whether at least 3 exercises could fill each workout.
-func possible(in PlanInputs) bool {
-	for _, label := range Labels {
-		n, seen := 0, map[string]bool{}
-		for _, e := range Exercises() {
-			slots := 0
-			for _, movement := range moveOrder[label] {
-				if movement == e.Movement {
-					slots++
-				}
-			}
-			for i := range slots {
-				key := fmt.Sprint(e.Movement, i)
-				if suits(e, in) && !seen[key] {
-					seen[key] = true
-					n++
-					break
-				}
-			}
-		}
-		if n < 3 {
-			return false
-		}
-	}
-	return true
-}
-
+// Whatever someone owns or leaves out, there is a good plan, and another one to try.
 func TestEveryMixGivesAGoodPlan(t *testing.T) {
-	poor, same := 0, 0
 	everyInput(func(in PlanInputs) {
 		p := MakePlan(in, nil, nil, 0)
-		if !possible(in) {
-			poor++
-			if len(p.Check()) == 0 {
-				t.Fatalf("%+v can't have 3 exercises, but its plan passes", in)
-			}
-			if !slices.Contains(in.LeaveOut, "floor") || slices.Contains(in.Equipment, "dumbbells") || slices.Contains(in.Equipment, "kettlebell") || slices.Contains(in.Equipment, "band") {
-				t.Fatalf("no plan for %+v", in)
-			}
-			return
-		}
 		for turn := range 3 {
 			if wrong := MakePlan(in, nil, nil, turn).Check(); len(wrong) > 0 {
 				t.Fatalf("%+v, turn %d: %v", in, turn, wrong)
@@ -137,17 +100,31 @@ func TestEveryMixGivesAGoodPlan(t *testing.T) {
 		if again := MakePlan(in, nil, nil, 0); !sameExercises(p, again) {
 			t.Fatal("the same answers gave another plan")
 		}
-		other, turn, found := AnotherPlan(in, nil, nil, 0)
-		if found && (sameExercises(other, p) || len(other.Check()) > 0 || turn == 0) {
-			t.Fatalf("%+v: another plan is the same, or poor", in)
-		}
-		if !found {
-			same++
+		if other, turn, found := AnotherPlan(in, nil, nil, 0); !found || sameExercises(other, p) || len(other.Check()) > 0 || turn == 0 {
+			t.Fatalf("%+v: no other plan, or a poor one", in)
 		}
 	})
-	if poor > 336 || same > 507 {
-		t.Errorf("%d mixes have no plan and %d have only one", poor, same)
-	}
+}
+
+// Light moves are for people without equipment, or for a movement that has nothing else left.
+func TestLightMovesComeLast(t *testing.T) {
+	everyInput(func(in PlanInputs) {
+		if !slices.Contains(in.Equipment, "dumbbells") {
+			return
+		}
+		p := MakePlan(in, nil, nil, 0)
+		for _, label := range Labels {
+			_, doing := p.Workout(label, nil)
+			for _, e := range doing {
+				fuller := func(o Exercise) bool {
+					return o.Movement == e.Movement && !o.IsBodyweight && suits(o, in) && !slices.ContainsFunc(doing, func(d Exercise) bool { return d.ID == o.ID })
+				}
+				if e.Gentle && slices.ContainsFunc(built.Exercises, fuller) {
+					t.Fatalf("%+v: %s, but there are lifts with weights", in, e.ID)
+				}
+			}
+		}
+	})
 }
 
 func without(list []string, item string) []string {
@@ -166,9 +143,6 @@ func TestChangingEquipmentGivesAPlanThatFits(t *testing.T) {
 		for _, item := range in.Equipment {
 			less := in
 			less.Equipment = without(in.Equipment, item)
-			if !possible(less) {
-				continue
-			}
 			before := MakePlan(less, nil, nil, 0)
 			added := before.AddedEquipment(in.Equipment, in.Level, true)
 			after := MakePlan(in, added, before.Doing(nil), 0)

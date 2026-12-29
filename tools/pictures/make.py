@@ -30,7 +30,8 @@ def run(a, b):
 # narrow: clear thin gaps that open to the outside. gaps: clear closed ones too:
 # left, top, right and bottom of a box, and the smallest gap to clear in it, and how close to the paper's
 # white it must be (14 if left out). middle: the body's middle, for a move that is
-# turned round for the other side while standing. made: the function in compose.py that puts the frames together.
+# turned round for the other side while standing. other: frames for the other side, for sources that show both.
+# made: the function in compose.py that puts the frames together.
 NONE = 10 ** 9
 MOVES = {
     'goblet_squat': ('dumbbell-goblet-squat', [1, 2, 3, 4, 6, 8], [9, 10, 11, 12, 13, 16], {}),
@@ -84,8 +85,30 @@ MOVES = {
     'lunge_knee_drive': ('forward-lunge', [6, 7, 8, 10, 17], [17, 10, 8, 7, 6], {'made': 'knee_drive'}),
     'kb_row': ('kettlebell-bent-over-row', [1, 2, 3, 4, 5, 6, 8], [9, 10, 11, 12, 14, 16], {'made': 'kettlebell_row'}),
     'band_row': ('kettlebell-bent-over-row', [1, 2, 3, 4, 5, 6, 8], [9, 10, 11, 12, 14, 16], {'made': 'band_row'}),
+    # No equipment.
+    'wall_sit': ('wall-sit', [6], [6], {'made': 'wall_sit'}),
+    'wide_squat': ('bodyweight-sumo-squat', run(1, 7), run(9, 14), {'made': 'wide_squat'}),
+    'single_leg_reach': ('bodyweight-single-leg-deadlift', run(1, 6), run(8, 14), {}),
+    'bridge_march': ('glute-bridge-march', [5, 6, 7], [7, 6, 8], {'hole': 60, 'shadow': .3, 'other': ([10, 13, 12], [12, 13, 14])}),
+    'still_lunge': ('split-squat', run(1, 6), run(8, 13), {'hole': NONE}),
+    'side_lunge': ('lateral-lunge', run(1, 5), run(5, 8), {'other': (run(9, 13), run(13, 16))}),
+    'cossack_squat': ('cossack-squat', run(1, 4), run(4, 8), {'hole': NONE, 'other': (run(9, 12), run(12, 16))}),
+    'side_leg_raise': ('standing-hip-abduction', run(1, 8), run(9, 15), {'made': 'side_leg'}),
+    'calf_raise': ('bodyweight-standing-calf-raise', [1, 2, 3, 5, 7, 8], run(9, 14), {}),
+    'wall_push_up': ('wall-push-up', run(1, 7), run(8, 14), {'hole': 60}),
+    'knee_push_up': ('kneeling-push-up', run(1, 7), run(8, 14), {}),
+    'floor_dip': ('floor-triceps-dip', run(1, 7), run(8, 14), {'shadow': .15, 'line': True}),
+    'archer_push_up': ('archer-push-up', run(2, 7), run(7, 11), {}),
+    'doorway_row': ('bodyweight-standing-row', run(1, 7), run(8, 15), {'made': 'doorway_row'}),
+    'wall_slide': ('wall-slide', run(1, 5), run(8, 12), {'made': 'wall_slide'}),
+    'elbow_press': ('supine-elbow-press', run(1, 8), run(9, 15), {'shadow': .3, 'line': True}),
+    'y_raise': ('prone-y-raise', run(1, 7), run(8, 14), {}),
+    'knee_side_plank': ('kneeling-side-plank', run(1, 6), run(8, 14), {'shadow': .15, 'line': True}),
+    'side_plank': ('side-plank', run(1, 4), run(5, 8), {'shadow': .2, 'line': True}),
+    'mountain_climber': ('mountain-climber', [1, 2, 3, 4], [5, 6, 7, 8], {'hole': NONE, 'other': (run(8, 12), run(13, 16))}),
+    'bicycle_crunch': ('bicycle-crunch', run(1, 5), run(5, 8), {'other': (run(9, 12), run(12, 16))}),
 }
-SAME = {'pause_squat': 'air_squat'}  # moves that share a sheet
+SAME = {'pause_squat': 'air_squat', 'standing_hinge': 'hip_hinge', 'standing_march': 'march'}  # moves that share a sheet
 
 
 def frames(source):
@@ -218,7 +241,8 @@ def main():
             os.remove(os.path.join(ROOT, 'moves', old))
     listed = {}
     for move, (source, go, back, options) in MOVES.items():
-        all_frames, used = frames(source), sorted(set(go + back))
+        other = options.pop('other', ([], []))
+        all_frames, used = frames(source), sorted(set(go + back + other[0] + other[1]))
         if options.pop('band', False):
             for k in used:
                 all_frames[k - 1] = without_band(all_frames[k - 1], k)
@@ -238,6 +262,8 @@ def main():
         still.thumbnail((150, 150), Image.LANCZOS)
         listed[move] = {'sheet': save(Image.fromarray(sheet), 78, move), 'still': save(still, 80, move, '-still'), 'w': int(w), 'h': int(h),
                         'go': [used.index(k) for k in go], 'back': [used.index(k) for k in back]}
+        if other[0]:
+            listed[move]['other'] = {'go': [used.index(k) for k in other[0]], 'back': [used.index(k) for k in other[1]]}
     for move, other in SAME.items():
         listed[move] = listed[other]
     lines = ',\n'.join(f'  {move}: {json.dumps(p)}' for move, p in listed.items())

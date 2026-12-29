@@ -216,7 +216,7 @@ func TestService(t *testing.T) {
 		t.Error("that isn't the contract")
 	}
 	got := ama.want(200, "GET", "/v1/catalogue", nil)
-	if len(got.list("exercises")) != 47 || got.Header.Get("ETag") == "" {
+	if len(got.list("exercises")) != 70 || got.Header.Get("ETag") == "" {
 		t.Errorf("%d exercises, tag %q", len(got.list("exercises")), got.Header.Get("ETag"))
 	}
 	again := httptest.NewRequest("GET", "/v1/catalogue", nil)

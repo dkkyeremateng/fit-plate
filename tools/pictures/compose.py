@@ -235,3 +235,71 @@ def pull(frames):
     from make import cut_out
     source = frames('prone-y-t-w-raise')
     return {k: cut_out(over(source[k - 1], *layer(source[0].shape, area(shade, PAPER))), shadow=.85, hole=30, narrow=True) for k, shade in SHADE.items()}
+
+
+def used(move):
+    from make import MOVES
+    _, go, back, _ = MOVES[move]
+    return sorted({*go, *back})
+
+
+def cleared(rgb, shape):
+    return over(rgb, *layer(rgb.shape, area(shape, PAPER)))
+
+
+def side_leg(frames):
+    """Lifting one leg to the side, without the chair under the hand."""
+    from make import cut_out
+    chair = [(320, 194), (333, 194), (338, 197.5), (352, 198.5), (356, 196), (370, 196), (371, 188), (512, 188), (512, 384), (311, 384), (311, 255), (320, 255)]
+    source = frames('standing-hip-abduction')
+    return {k: cut_out(cleared(source[k - 1], chair)) for k in used('side_leg_raise')}
+
+
+def doorway_row(frames):
+    """Leaning back from the first post of the wall bars, which is left standing alone as a door frame."""
+    from make import cut_out
+    bars = [(386, 0), (512, 0), (512, 384), (436, 384), (432, 366), (430, 355), (415, 347.5), (402, 342), (394, 338), (391, 335.5), (386, 335)]
+    source, out = frames('bodyweight-standing-row'), {}
+    for k in used('doorway_row'):
+        rgb = source[k - 1].copy()
+        post = np.median(rgb[135:160, 374:386], axis=0).astype(np.uint8)  # the bars end in the middle of the post
+        rgb[:104, 374:386] = rgb[130:316, 374:386] = post
+        rgb[104:130, 379:386] = rgb[316:332, 379:386] = post[5:]
+        out[k] = cut_out(cleared(rgb, bars), hole=60)
+    return out
+
+
+def on_wall(frames, move, source, wall, **options):
+    """The wall is nearly as pale as the paper, so its shape is given."""
+    from make import cut_out
+    pictures, out = frames(source), {}
+    _, inside = layer(pictures[0].shape, area(wall, 255))
+    for k in used(move):
+        cut = cut_out(pictures[k - 1], **options)
+        colour = np.where(inside[..., None] > 0, pictures[k - 1], cut[..., :3])
+        out[k] = np.dstack([colour, np.maximum(cut[..., 3], inside * 255)]).astype(np.uint8)
+    return out
+
+
+def wall_sit(frames):
+    return on_wall(frames, 'wall_sit', 'wall-sit', [(177, 1), (232, 16), (232, 357), (177, 378)], hole=60, shadow=.1)
+
+
+def wall_slide(frames):
+    return on_wall(frames, 'wall_slide', 'wall-slide', [(127, 9), (133, 8), (358, 23.5), (358, 323.5), (133, 365), (127, 362)], shadow=.1)
+
+
+def wide_squat(frames):
+    """The paper has a frame, a pink glow and shadows, all as pale as the figure. They clear up to its dark outline."""
+    from make import NONE, cut_out, parts
+    pictures, square, out = frames('bodyweight-sumo-squat'), np.ones((3, 3), np.uint8), {}
+    for k in used('wide_squat'):
+        rgb = pictures[k - 1].copy()
+        for edge in (rgb[:6], rgb[-6:], rgb[:, :6], rgb[:, -6:]):
+            edge[:] = PAPER
+        pale = (rgb.min(axis=2) > 190).astype(np.uint8)
+        _, labels, _ = parts(cv2.erode(pale, square, borderValue=1))
+        around = cv2.dilate((labels == labels[0, 0]).astype(np.uint8), square) & pale
+        rgb[around > 0] = PAPER
+        out[k] = cut_out(rgb, hole=NONE)
+    return out

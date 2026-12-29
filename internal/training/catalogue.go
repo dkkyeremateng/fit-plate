@@ -27,6 +27,7 @@ type Exercise struct {
 	RestSec       int      `json:"rest_sec"`
 	DefaultWeight float64  `json:"default_weight_kg"`
 	KeepsOwnReps  bool     `json:"keeps_own_reps"`
+	Gentle        bool     `json:"gentle"` // light: plans use it mainly when nothing harder fits
 	Tip           string   `json:"tip"`
 	fullSets      int      // how many sets count as all of them, when a plan says so
 }
@@ -139,6 +140,8 @@ var (
 		"glute_bridge": "bridge", "hip_bridge": "bridge", "kb_swing": "swing", "raised_push_up": "push-up", "push_up": "push-up", "lateral_raise": "shoulder raise",
 		"close_push_up": "push-up", "feet_raised_push_up": "push-up", "pike_push_up": "pike push-up",
 		"single_leg_bridge": "bridge", "superman_pull": "back pull", "pull_up": "pull-up", "dead_hang": "hang", "back_raise": "back raise", "band_pull_apart": "pull-apart",
+		"wall_sit": "wall sit", "standing_hinge": "hinge", "single_leg_reach": "hinge", "bridge_march": "bridge", "side_leg_raise": "leg raise", "calf_raise": "calf raise",
+		"wall_push_up": "push-up", "knee_push_up": "push-up", "archer_push_up": "push-up", "floor_dip": "dip", "elbow_press": "back press", "wall_slide": "wall slide", "y_raise": "back raise",
 	}
 )
 

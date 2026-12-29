@@ -51,6 +51,7 @@
       "rest_sec": 75,
       "default_weight_kg": 10,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Use one heavy dumbbell held vertically at your chest."
     },
     {
@@ -74,6 +75,7 @@
       "rest_sec": 75,
       "default_weight_kg": 7.5,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Pause 1 second with triceps lightly touching the floor."
     },
     {
@@ -96,6 +98,7 @@
       "rest_sec": 60,
       "default_weight_kg": 10,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Rest your free hand on your knee or a sturdy chair; pull elbow toward hip."
     },
     {
@@ -117,6 +120,7 @@
       "rest_sec": 45,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Exhale steadily; keep lower back neutral without sagging."
     },
     {
@@ -138,6 +142,7 @@
       "rest_sec": 75,
       "default_weight_kg": 10,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Push hips straight back; feel a gentle stretch in hamstrings."
     },
     {
@@ -161,6 +166,7 @@
       "rest_sec": 75,
       "default_weight_kg": 6,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Brace your core; press overhead without arching your lower back."
     },
     {
@@ -184,6 +190,7 @@
       "rest_sec": 75,
       "default_weight_kg": 6,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Step back smoothly; drive through your front heel to stand."
     },
     {
@@ -205,6 +212,7 @@
       "rest_sec": 45,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Move slowly with controlled breathing for deep core stability."
     },
     {
@@ -227,6 +235,7 @@
       "rest_sec": 75,
       "default_weight_kg": 10,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Sit back until you touch the chair, then stand without rocking."
     },
     {
@@ -250,6 +259,7 @@
       "rest_sec": 60,
       "default_weight_kg": 10,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Rest the dumbbell on your hips and push through your heels."
     },
     {
@@ -271,6 +281,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Push the chair against a wall first so it cannot slide."
     },
     {
@@ -292,6 +303,7 @@
       "rest_sec": 60,
       "default_weight_kg": 7.5,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Keep your back flat and pull both elbows past your ribs."
     },
     {
@@ -313,6 +325,7 @@
       "rest_sec": 60,
       "default_weight_kg": 3,
       "keeps_own_reps": true,
+      "gentle": false,
       "tip": "Go light. Stop at shoulder height and lower slowly."
     },
     {
@@ -336,6 +349,7 @@
       "rest_sec": 75,
       "default_weight_kg": 6,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Both feet stay put. Drop straight down, then push through the front heel."
     },
     {
@@ -355,6 +369,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Reach forward as you sit back, and keep your heels down."
     },
     {
@@ -376,6 +391,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Drop to your knees if you need to. Keep a straight line from head to hips."
     },
     {
@@ -397,6 +413,7 @@
       "rest_sec": 45,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Push through your heels and squeeze at the top."
     },
     {
@@ -418,6 +435,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Hold a wall if you need help balancing."
     },
     {
@@ -439,6 +457,7 @@
       "rest_sec": 45,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Lift only a little, and look at the floor."
     },
     {
@@ -460,6 +479,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Stand on the band, keep your back flat and pull to your waist."
     },
     {
@@ -483,6 +503,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Stand on the band and check it for tears first."
     },
     {
@@ -504,6 +525,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Stand on the band and push your hips straight back."
     },
     {
@@ -525,6 +547,7 @@
       "rest_sec": 45,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Keep your arms straight and squeeze your shoulder blades."
     },
     {
@@ -546,6 +569,7 @@
       "rest_sec": 75,
       "default_weight_kg": 12,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Hold it close to your chest and sit between your heels."
     },
     {
@@ -567,6 +591,7 @@
       "rest_sec": 75,
       "default_weight_kg": 16,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Keep the kettlebell close to your legs and your back flat."
     },
     {
@@ -588,6 +613,7 @@
       "rest_sec": 60,
       "default_weight_kg": 12,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Hold the handle with both hands and pull to your waist."
     },
     {
@@ -609,6 +635,7 @@
       "rest_sec": 60,
       "default_weight_kg": 12,
       "keeps_own_reps": true,
+      "gentle": false,
       "tip": "The power comes from your hips. Your arms only guide it."
     },
     {
@@ -632,6 +659,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Check the bar holds your weight. Step down, never drop."
     },
     {
@@ -655,6 +683,7 @@
       "rest_sec": 90,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Pull your elbows down to your ribs, then lower slowly."
     },
     {
@@ -678,6 +707,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Lift your knees without swinging."
     },
     {
@@ -699,6 +729,7 @@
       "rest_sec": 90,
       "default_weight_kg": 7.5,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Rest one dumbbell on each shoulder and keep your elbows up."
     },
     {
@@ -718,6 +749,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Stay tall and still at the bottom for 3 seconds, then stand."
     },
     {
@@ -739,6 +771,7 @@
       "rest_sec": 75,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Push the chair against a wall. Sit back slowly and touch down lightly."
     },
     {
@@ -760,6 +793,7 @@
       "rest_sec": 75,
       "default_weight_kg": 6,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Keep your hips level. Touch a wall with one hand if you wobble."
     },
     {
@@ -781,6 +815,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Keep both hips at the same height as you lift."
     },
     {
@@ -805,6 +840,7 @@
       "rest_sec": 90,
       "default_weight_kg": 5,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Push the chair against a wall. Most of your weight stays on the front foot."
     },
     {
@@ -826,6 +862,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Finish standing tall on one leg before you step back again."
     },
     {
@@ -847,6 +884,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Hands under your chest, elbows brushing your ribs."
     },
     {
@@ -870,6 +908,7 @@
       "rest_sec": 75,
       "default_weight_kg": 5,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Squeeze your glutes and do not lean away from the weight."
     },
     {
@@ -893,6 +932,7 @@
       "rest_sec": 75,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Push the chair against a wall. Do not let your hips sag."
     },
     {
@@ -915,6 +955,7 @@
       "rest_sec": 90,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Hips high. Lower the top of your head towards the floor, slowly."
     },
     {
@@ -936,6 +977,7 @@
       "rest_sec": 75,
       "default_weight_kg": 8,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Leave one dumbbell on the floor while you row the other."
     },
     {
@@ -957,6 +999,7 @@
       "rest_sec": 60,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Keep your chest off the floor and pull your elbows to your ribs."
     },
     {
@@ -980,6 +1023,7 @@
       "rest_sec": 75,
       "default_weight_kg": 5,
       "keeps_own_reps": true,
+      "gentle": false,
       "tip": "Use dumbbells that will not roll. Feet wide, hips square to the floor."
     },
     {
@@ -1001,6 +1045,7 @@
       "rest_sec": 45,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Feet wide. Tap slowly without rocking your hips."
     },
     {
@@ -1022,6 +1067,7 @@
       "rest_sec": 45,
       "default_weight_kg": 0,
       "keeps_own_reps": false,
+      "gentle": false,
       "tip": "Stop lowering before your lower back lifts off the floor."
     },
     {
@@ -1043,7 +1089,496 @@
       "rest_sec": 45,
       "default_weight_kg": 0,
       "keeps_own_reps": true,
+      "gentle": false,
       "tip": "Press your lower back into the floor. Bend your knees to make it easier."
+    },
+    {
+      "id": "wall_sit",
+      "name": "Wall Sit",
+      "movement": "squat",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [],
+      "unit": "seconds",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 20,
+      "rep_max": 20,
+      "rest_sec": 60,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Slide down until your thighs are level, or stop higher. Keep breathing."
+    },
+    {
+      "id": "wide_squat",
+      "name": "Wide Squat",
+      "movement": "squat",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 12,
+      "rep_max": 15,
+      "rest_sec": 60,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Feet wide and toes turned out a little. Your knees follow your toes."
+    },
+    {
+      "id": "standing_hinge",
+      "name": "Standing Hip Hinge",
+      "movement": "hinge",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 12,
+      "rep_max": 15,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": true,
+      "tip": "Soft knees. Push your hips back until you feel the backs of your legs."
+    },
+    {
+      "id": "single_leg_reach",
+      "name": "Single-Leg Reach",
+      "movement": "hinge",
+      "level": 1,
+      "equipment": [],
+      "leave_out_tags": [],
+      "unit": "reps",
+      "per_side": "leg",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 60,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Keep your hips level. Touch a wall with one hand if you wobble."
+    },
+    {
+      "id": "bridge_march",
+      "name": "Bridge March",
+      "movement": "hinge",
+      "level": 1,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "leg",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Keep your hips up and level as you lift one foot, then the other."
+    },
+    {
+      "id": "still_lunge",
+      "name": "Bodyweight Split Squat",
+      "movement": "lunge",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [
+        "lunge"
+      ],
+      "unit": "reps",
+      "per_side": "leg",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 60,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Both feet stay put. Hold a wall if you need help balancing."
+    },
+    {
+      "id": "side_leg_raise",
+      "name": "Side Leg Raise",
+      "movement": "lunge",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [],
+      "unit": "reps",
+      "per_side": "leg",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 12,
+      "rep_max": 15,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": true,
+      "tip": "Hold a wall. Stay tall and lift only as high as you can without leaning."
+    },
+    {
+      "id": "calf_raise",
+      "name": "Calf Raise",
+      "movement": "lunge",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 12,
+      "rep_max": 20,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": true,
+      "tip": "Rest your hands on a wall. Rise as high as you can and lower slowly."
+    },
+    {
+      "id": "side_lunge",
+      "name": "Side Lunge",
+      "movement": "lunge",
+      "level": 1,
+      "equipment": [],
+      "leave_out_tags": [
+        "lunge"
+      ],
+      "unit": "reps",
+      "per_side": "leg",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 60,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Sit back over the bent leg and keep the other leg straight."
+    },
+    {
+      "id": "cossack_squat",
+      "name": "Cossack Squat",
+      "movement": "lunge",
+      "level": 2,
+      "equipment": [],
+      "leave_out_tags": [
+        "lunge"
+      ],
+      "unit": "reps",
+      "per_side": "leg",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 5,
+      "rep_max": 8,
+      "rest_sec": 75,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Keep the heel of the bent leg down. Go only as low as is comfortable."
+    },
+    {
+      "id": "wall_push_up",
+      "name": "Wall Push-Up",
+      "movement": "push",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 10,
+      "rep_max": 15,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": true,
+      "tip": "Step your feet further from the wall to make it harder."
+    },
+    {
+      "id": "knee_push_up",
+      "name": "Knee Push-Up",
+      "movement": "push",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 60,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Keep a straight line from your head to your knees."
+    },
+    {
+      "id": "floor_dip",
+      "name": "Floor Dip",
+      "movement": "push",
+      "level": 1,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 60,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Bend your elbows straight back. Stop if the front of your shoulders hurts."
+    },
+    {
+      "id": "archer_push_up",
+      "name": "Archer Push-Up",
+      "movement": "push",
+      "level": 2,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "side",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 4,
+      "rep_max": 8,
+      "rest_sec": 90,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Hands wide. Lower towards one hand and keep the other arm straight."
+    },
+    {
+      "id": "doorway_row",
+      "name": "Doorway Row",
+      "movement": "pull",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 10,
+      "rep_max": 15,
+      "rest_sec": 60,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Hold a solid door frame, never the door. Lean back, then pull your chest to it."
+    },
+    {
+      "id": "elbow_press",
+      "name": "Lying Elbow Press",
+      "movement": "pull",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 10,
+      "rep_max": 15,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Push your elbows into the floor to lift your upper back."
+    },
+    {
+      "id": "wall_slide",
+      "name": "Wall Slide",
+      "movement": "pull",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [
+        "overhead"
+      ],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 10,
+      "rep_max": 15,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": true,
+      "tip": "Keep your back and arms on the wall. Stop where they start to lift off."
+    },
+    {
+      "id": "y_raise",
+      "name": "Lying Y Raise",
+      "movement": "pull",
+      "level": 1,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Thumbs up. Lift your arms, not your lower back."
+    },
+    {
+      "id": "standing_march",
+      "name": "Standing March",
+      "movement": "core",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [],
+      "unit": "reps",
+      "per_side": "leg",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 10,
+      "rep_max": 20,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": true,
+      "tip": "Stand tall and lift each knee slowly, up to hip height."
+    },
+    {
+      "id": "knee_side_plank",
+      "name": "Knee Side Plank Lift",
+      "movement": "core",
+      "level": 0,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "side",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Elbow under your shoulder. Lift your hips until your body is straight."
+    },
+    {
+      "id": "side_plank",
+      "name": "Side Plank Lift",
+      "movement": "core",
+      "level": 1,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "side",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Elbow under your shoulder, feet together. Do not let your hips roll back."
+    },
+    {
+      "id": "mountain_climber",
+      "name": "Slow Mountain Climber",
+      "movement": "core",
+      "level": 1,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "side",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 15,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Hands under your shoulders. Bring each knee in slowly and keep your hips low."
+    },
+    {
+      "id": "bicycle_crunch",
+      "name": "Bicycle Crunch",
+      "movement": "core",
+      "level": 1,
+      "equipment": [],
+      "leave_out_tags": [
+        "floor"
+      ],
+      "unit": "reps",
+      "per_side": "side",
+      "is_bodyweight": true,
+      "one_dumbbell": false,
+      "default_sets": 3,
+      "rep_min": 8,
+      "rep_max": 12,
+      "rest_sec": 45,
+      "default_weight_kg": 0,
+      "keeps_own_reps": false,
+      "gentle": false,
+      "tip": "Go slowly and do not pull on your neck."
     }
   ],
   "workouts": [
@@ -1109,6 +1644,50 @@
       {
         "exercise_id": "box_squat",
         "reason": "Both feet planted, down to a chair"
+      }
+    ],
+    "push_up": [
+      {
+        "exercise_id": "knee_push_up",
+        "reason": "Easier, on your knees"
+      },
+      {
+        "exercise_id": "wall_push_up",
+        "reason": "Easier still, standing at a wall"
+      }
+    ],
+    "knee_push_up": [
+      {
+        "exercise_id": "wall_push_up",
+        "reason": "Easier, standing at a wall"
+      }
+    ],
+    "back_raise": [
+      {
+        "exercise_id": "doorway_row",
+        "reason": "Standing up, pulling on a door frame"
+      }
+    ],
+    "step_back_lunge": [
+      {
+        "exercise_id": "still_lunge",
+        "reason": "Feet stay still, easier to balance"
+      },
+      {
+        "exercise_id": "side_leg_raise",
+        "reason": "No bending, holding a wall"
+      }
+    ],
+    "still_lunge": [
+      {
+        "exercise_id": "side_leg_raise",
+        "reason": "No bending, holding a wall"
+      }
+    ],
+    "side_plank": [
+      {
+        "exercise_id": "knee_side_plank",
+        "reason": "Easier, on your knees"
       }
     ]
   },

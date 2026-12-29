@@ -21,7 +21,7 @@ function frameAt(id, sec) {
   while (left >= move.phases[i][1]) left -= move.phases[i++][1];
   const [, len, t0, t1, side = 0] = move.phases[i], progress = left / len;
   const t = mix(t0, t1, (1 - Math.cos(Math.PI * progress)) / 2);
-  return { phase: i, progress, from: t0, to: t1, side, parts: move.draw ? move.draw(t) : figure(move.pose(t, side)) };
+  return { phase: i, progress, from: t0, to: t1, side, parts: move.draw ? move.draw(t, side) : figure(move.pose(t, side)) };
 }
 const shapes = parts => parts.map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('');
 
