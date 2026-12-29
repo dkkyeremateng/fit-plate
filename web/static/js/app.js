@@ -17,6 +17,7 @@ import { watchCharts } from './chart.js';
 import { signInHTML } from './account.js';
 import { loadReminders } from './reminders.js';
 import { app } from './hub.js';
+import './text.js';
 import './sheets.js';
 import './plan.js';
 import { redrawWatch, watch } from './watch.js';

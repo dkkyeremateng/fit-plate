@@ -45,6 +45,22 @@ networks:
     name: NAME_OF_ITS_NETWORK
 ```
 
+## Undo an update
+
+Before every update, `push.sh` copies the database to `copies` on the server and keeps the newest 10. The version before it stays there as `fitplate:before`.
+These copies are on the same server, so they help after a bad update but not when the server is lost.
+
+To go back, on the server in the `fitplate` folder. What people did since the update is lost:
+
+```sh
+ls copies                                   # choose the newest, or an older one
+docker compose stop
+docker tag fitplate:before fitplate
+docker run --rm -v fitplate_data:/data -v "$PWD/copies:/copies:ro" busybox sh -c \
+  'rm -f /data/fitplate.db-wal /data/fitplate.db-shm && cp /copies/CHOSEN.db /data/fitplate.db && chown 65532:65532 /data/fitplate.db'
+docker compose up -d --wait
+```
+
 ## Backups
 
 With `backup` in `COMPOSE_PROFILES`, every change is copied to your storage within seconds and kept for 30 days. For Cloudflare R2, the region is `auto`.

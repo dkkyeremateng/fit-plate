@@ -26,6 +26,9 @@ export function beep(freq = 660, sec = 0.12, later = 0) {
 }
 export const chime = () => [523.25, 659.25, 783.99].forEach((freq, i) => beep(freq, 0.25, i * 0.12));
 
+// Felt in a pocket or over loud music. iPhones don't let web apps do this.
+export const buzz = () => { navigator.vibrate?.([220, 120, 220]); };
+
 export const canSpeak = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 // Says it out loud, for moves where you can't see the phone. The words are on screen too.
 export function say(text) {

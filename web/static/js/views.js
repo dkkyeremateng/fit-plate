@@ -198,8 +198,8 @@ function clockHTML(ex) {
   }
   return `
     <div class="hero on-dark stack clock">
-      <div class="split"><div class="grow"><p class="b" style="font-size:17px">${title}</p><p class="sm muted">${words}</p></div>
-        <div style="text-align:right"><p id="clock-sec" class="fig tab" style="font-size:36px">${mmss(clock.sec)}</p><p class="sm b" style="color:var(--plantain)">${{ work: 'Work', swap: 'Swap weights', rest: 'Rest' }[clock.phase]}</p></div></div>
+      <div class="split"><div class="grow"><p class="b" style="font-size:1.0625rem">${title}</p><p class="sm muted">${words}</p></div>
+        <div style="text-align:right"><p id="clock-sec" class="fig tab" style="font-size:2.25rem">${mmss(clock.sec)}</p><p class="sm b" style="color:var(--plantain)">${{ work: 'Work', swap: 'Swap weights', rest: 'Rest' }[clock.phase]}</p></div></div>
       <div class="dock-btns"><button type="button" ${act('toggleClock')} class="btn gold">${clock.on ? 'Pause' : 'Start'}</button><button type="button" ${act('resetClock')} class="chip dark">Reset</button>${isShared() ? `<button type="button" ${act('giveTurn', other(p))} class="chip dark">Swap turn</button>` : ''}</div></div>`;
 }
 // Back and forward through a list of exercises.

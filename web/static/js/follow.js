@@ -2,7 +2,7 @@
 // times each rest, ticks the sets and moves on. The warm-up before it and the cool-down after it are here too.
 import { state, save } from './store.js';
 import { $, actions, listWords, plural, reducedMotion, sheetOpen, toast } from './ui.js';
-import { GAP, beep, chime, eachAwake, everySecond, hush, letSleep, openAudio, say, stayAwake } from './sound.js';
+import { GAP, beep, buzz, chime, eachAwake, everySecond, hush, letSleep, openAudio, say, stayAwake } from './sound.js';
 import { demoClock, leadWith, variantName } from './demos.js';
 import { EASY_SEC, breaks, coolSteps, cycleSec, moves, phasesOf, repSec, restAfter, twoSided } from './pace.js';
 import { after, changed, current, easySet, exercise, exercises, hasLeft, isDone, isShared, lifterFor, lifters, nameOf, nextRow, oneAtATime, other, platesFor, rawName, setsOf, sharing, straightOn, timed, together, upNext, workout } from './session.js';
@@ -159,6 +159,7 @@ function beginLift() {
   Object.assign(guide, { stage: 'lift', t: 0, wait: 0 });
   Object.assign(demoClock(e.id), { sec: 0, paused: reducedMotion });
   beep(990, 0.35);
+  if (!guide.side) buzz(); // the rest is over
   say(!guide.side && together() && who.length === 1 ? `${rawName(who[0].p)}, go` : 'Go');
   app.render();
   scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });

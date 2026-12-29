@@ -28,7 +28,7 @@ function sheetHTML() {
   if (partner) {
     const name = esc(partner.name);
     return `
-      <div class="hero on-dark person">${avatar(state.me.name)}${avatar(partner.name, 'B')}<div><p class="wide" style="font-size:20px">Linked with ${name}</p><p class="sm muted">Since ${shortDay(partner.linked_on)}</p></div></div>
+      <div class="hero on-dark person">${avatar(state.me.name)}${avatar(partner.name, 'B')}<div><p class="wide" style="font-size:1.25rem">Linked with ${name}</p><p class="sm muted">Since ${shortDay(partner.linked_on)}</p></div></div>
       ${panel(`What ${name} can see`, `${sharing ? '' : `<p class="note">You haven't chosen yet, so ${name} can't see anything.</p>`}${switches()}${error}${sharing ? '' : button('Save', act('saveShares'))}`)}
       ${panel(`What you can see of ${name}'s`, `<p class="muted">${[partner.shares?.workouts && 'Workouts and walks', partner.shares?.weight && 'Weight'].filter(Boolean).join(', ') || `Nothing yet. ${name} chooses this in their own app.`}</p>`)}
       ${button(`Unlink from ${name}`, act('unlinkPartner'), 'danger')}`;
@@ -156,7 +156,7 @@ function barbell(weeks) {
 export function streakHTML(you) {
   const s = state.partner && state.theirs?.progress?.streak;
   if (!s) return '';
-  const person = (name, look, { workouts, walks }) => `<div class="person">${avatar(name, look)}<p class="sm"><b style="font-size:15px">${esc(name)}</b><br><span class="muted">${workouts || walks ? `${[workouts && plural(workouts, 'lift'), walks && plural(walks, 'walk')].filter(Boolean).join(', ')} to go` : 'Done for this week'}</span></p></div>`;
+  const person = (name, look, { workouts, walks }) => `<div class="person">${avatar(name, look)}<p class="sm"><b style="font-size:.9375rem">${esc(name)}</b><br><span class="muted">${workouts || walks ? `${[workouts && plural(workouts, 'lift'), walks && plural(walks, 'walk')].filter(Boolean).join(', ')} to go` : 'Done for this week'}</span></p></div>`;
   return `
     <section class="hero on-dark streak"><div><h2>${s.weeks ? `${plural(s.weeks, 'week')} in a row together` : s.starts_on > today() ? 'Your streak starts on Monday' : 'Start a streak together'}</h2>
       <p class="muted" style="margin-top:6px">${s.weeks ? `Each week you both meet your goals loads another plate.${s.best > s.weeks ? ` Your best is ${plural(s.best, 'week')}.` : ''}` : `When you both meet your weekly goals, the first plate goes on.${s.best ? ` Your best is ${plural(s.best, 'week')}.` : ''}`}</p></div>

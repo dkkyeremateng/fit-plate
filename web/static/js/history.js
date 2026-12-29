@@ -49,7 +49,7 @@ actions.showOlder = async () => {
 };
 
 /* ---- Edit or add ---- */
-let past = null; // { saved: the workout as it was, or null, id, day, label, lifts: [{ id, felt, sets: [{ weight, reps, goal, was }] }], busy }
+let past = null; // { saved: the workout as it was, or null, id, day, label, lifts: [{ id, felt, sets: [{ weight, reps, goal, was }] }], busy, first: the form before any change, settled: nothing left to lose }
 const planned = label => state.training.solo.workouts.find(w => w.label === label).exercises;
 // Where to start for an exercise: the current target when it is in a plan, otherwise a blank to fill in.
 function fresh(id) {
@@ -75,13 +75,25 @@ function formHTML() {
     <p class="sm muted">Your bests and next targets are worked out again after you save.${past.saved?.with_partner ? " Your partner's sets don't change." : ''}</p>`;
 }
 const redraw = () => fillSheet('past', formHTML());
+const copy = ({ day, label, lifts }) => JSON.stringify([day, label, lifts.map(l => [l.id, l.sets.map(s => [`${s.weight}`, `${s.reps}`])])]);
+function sheet() {
+  openSheet('past', { title: past.saved ? 'Edit workout' : 'Add a past workout', close: 'Cancel', body: formHTML(), onClose() {
+    const mine = past;
+    if (mine.settled || mine.busy || copy(mine) === mine.first) return;
+    ask({
+      title: mine.saved ? 'Leave without saving?' : 'Leave without adding it?', body: mine.saved ? 'The workout stays as it was.' : 'What you filled in will be gone.',
+      yes: 'Leave', no: 'Keep changing', onNo() { past = mine; sheet(); }
+    });
+  } });
+}
 actions.openPast = id => {
   const saved = typeof id === 'string' ? state.history.list.find(w => w.id === id) : null, label = saved?.label || nextLabel();
   past = {
     saved, id: saved?.id || newID(), label, day: saved?.performed_on || new Date(Date.parse(today()) - 864e5).toISOString().slice(0, 10),
     lifts: saved ? saved.exercises.map(e => ({ id: e.exercise_id, felt: e.felt, sets: e.sets.map(s => ({ weight: s.weight_kg ?? '', reps: s.reps, goal: s.target_reps, was: s })) })) : planned(label).map(s => fresh(s.exercise_id))
   };
-  openSheet('past', { title: saved ? 'Edit workout' : 'Add a past workout', close: 'Cancel', body: formHTML() });
+  past.first = copy(past);
+  sheet();
 };
 // Typing only updates the draft. The boxes are redrawn when a set or exercise is added or removed.
 actions.typePast = el => {
@@ -125,16 +137,21 @@ actions.savePast = async () => {
   past.busy = true;
   try {
     await call('PUT', `/v1/workouts/${past.id}`, body);
+    past.settled = true;
     closeSheet('past');
     toast(saved ? 'Workout updated' : 'Workout added');
     await reload();
   } catch (error) {
     past.busy = false;
     if (error.status === 409 || error.status === 410) {
+      past.settled = true;
       closeSheet('past');
       toast('This workout was changed on another device. Here is the newest version.');
       await reload();
-    } else pastError(why(error));
+    } else {
+      if ($('past').classList.contains('hidden')) sheet(); // left while it was saving, so don't lose it
+      pastError(why(error));
+    }
   }
 };
 actions.deletePast = id => {

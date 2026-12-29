@@ -2,7 +2,7 @@
 import { state } from './store.js';
 import { $, actions, toast } from './ui.js';
 import { PLAY, PAUSE } from './art.js';
-import { chime, eachAwake, everySecond, mmss } from './sound.js';
+import { buzz, chime, eachAwake, everySecond, mmss } from './sound.js';
 import { breaks } from './pace.js';
 import { after, current, isDone, isShared, pairOf, rawName, together, upNext, workout } from './session.js';
 import { app } from './hub.js';
@@ -18,6 +18,7 @@ export function startRest(sec) {
     if (rest.left > 0) return paintRest();
     stopRest();
     chime();
+    buzz();
     const ex = state.draft && current(), up = ex && isDone(ex) ? upNext(ex) : null;
     toast(up || (ex && pairOf(ex)) ? `Rest over. Next: ${(up || ex).name}` : 'Rest over. Next set!');
     if (up) actions.nextExercise(up.id); else app.dock();
@@ -62,6 +63,7 @@ function clockSecond() {
     return;
   }
   chime();
+  buzz();
   const shared = isShared();
   if (clock.phase === 'work') {
     Object.assign(clock, { phase: shared ? 'swap' : 'rest', sec: shared ? breaks().swap : 20, passed: false });

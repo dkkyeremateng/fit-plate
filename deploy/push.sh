@@ -14,8 +14,11 @@ esac
 docker build --platform "linux/$arch" -t fitplate ..
 ssh "$server" "mkdir -p $folder"
 scp -q compose.yaml Caddyfile litestream.yml env.example "$server:$folder/"
+# The version that runs now stays as fitplate:before, so a bad update can be undone. See README.md here.
+ssh "$server" 'docker image inspect fitplate >/dev/null 2>&1 && docker tag fitplate fitplate:before || true'
 docker save fitplate | gzip | ssh "$server" 'gunzip | docker load'
 if ssh "$server" "test -f $folder/.env"; then
+  ssh "$server" "cd $folder && sh -s" < copy.sh
   ssh "$server" "cd $folder && docker compose up -d --remove-orphans --wait"
 else
   ssh "$server" "cd $folder && cp env.example .env && chmod 600 .env"
