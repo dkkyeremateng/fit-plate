@@ -182,6 +182,9 @@ button.note { width: 100%; min-height: 50px; font-weight: 650; }
 [data-active-set], [data-finish], [data-exercise] { scroll-margin: 14px 0 270px; }
 .ex-row { width: 100%; min-height: 76px; padding: 8px 16px 8px 10px; display: flex; align-items: center; gap: 14px; }
 .ex-row[aria-current="true"] { background: var(--wash); }
+.two { position: relative; }
+.two > p { padding: 12px 18px 2px; color: var(--ink-2); }
+.two::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 0 4px 4px 0; background: var(--indigo); }
 .ex-row .state { flex: none; font-size: 13px; font-weight: 700; color: var(--ink-2); }
 .ex-row .state svg { width: 26px; height: 26px; padding: 5px; border-radius: 50%; background: var(--leaf); color: #fff; }
 /* The next step in a workout: always in reach, above the tab bar */
@@ -222,7 +225,7 @@ button.note { width: 100%; min-height: 50px; font-weight: 650; }
 select.input { appearance: auto; }
 
 /* ---------- Lists and choices ---------- */
-.cards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+.cards { display: grid; align-items: start; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
 .pick { background: var(--enamel); border-radius: 18px; padding: 12px 14px; display: flex; gap: 14px; align-items: center; min-height: 76px; }
 
 .tick { width: 26px; height: 26px; border-radius: 9px; border: 2px solid #8790B4; flex: none; display: grid; place-items: center; color: #fff; }

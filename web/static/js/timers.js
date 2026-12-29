@@ -4,7 +4,7 @@ import { $, actions, toast } from './ui.js';
 import { PLAY, PAUSE } from './art.js';
 import { chime, everySecond, mmss } from './sound.js';
 import { breaks } from './pace.js';
-import { after, current, isDone, isShared, nextUp, rawName, together, workout } from './session.js';
+import { after, current, isDone, isShared, pairOf, rawName, together, upNext, workout } from './session.js';
 import { app } from './hub.js';
 
 export const rest = { on: false, paused: false, left: 0, total: 75, who: new Set() }; // who is resting. The other person may still be lifting
@@ -18,8 +18,8 @@ export function startRest(sec) {
     if (rest.left > 0) return paintRest();
     stopRest();
     chime();
-    const ex = state.draft && current(), up = ex && isDone(ex) && nextUp(ex);
-    toast(up ? `Rest over. Next: ${up.name}` : 'Rest over. Next set!');
+    const ex = state.draft && current(), up = ex && isDone(ex) ? upNext(ex) : null;
+    toast(up || (ex && pairOf(ex)) ? `Rest over. Next: ${(up || ex).name}` : 'Rest over. Next set!');
     if (up) actions.nextExercise(up.id); else app.dock();
   });
   paintRest();

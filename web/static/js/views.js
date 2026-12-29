@@ -3,10 +3,10 @@ import { state, sub, today } from './store.js';
 import { act, button, choice, esc, plural, switchRow } from './ui.js';
 import { CHECK, GEAR_ART, PLAY, PAUSE, plateArt } from './art.js';
 import { demoFigure, demoHTML, phaseBars, thumb, variantName } from './demos.js';
-import { breaks, fitToday, minutes, moves, restOf, twoSided, warmMinutes } from './pace.js';
+import { breaks, fitToday, minutes, moves, pairsSave, restAfter, twoSided, warmMinutes } from './pace.js';
 import { canSpeak, mmss } from './sound.js';
 import { guide, guideNow, plates, setWords, settling, share, spec, warm, warmClock, weightNow } from './follow.js';
-import { allRows, after, canSwap, canTrainTogether, current, doneToday, easySet, exercises, feltOf, hasLeft, isDone, isMe, isShared, known, lifterFor, lifters, nameOf, names, newBest, nextRow, nextUp, oneAtATime, other, platesFor, setsOf, sharing, shortToday, targetOf, timed, together, underWay, view, workout } from './session.js';
+import { allRows, after, canPair, canSwap, canTrainTogether, current, doneToday, easySet, exercises, feltOf, hasLeft, isDone, isMe, isShared, known, lifterFor, lifters, nameOf, names, newBest, nextRow, oneAtATime, other, pairOf, pairs, partnerOf, platesFor, setsOf, sharing, shortToday, targetOf, timed, together, underWay, upNext, view, workout } from './session.js';
 import { clock, rest } from './timers.js';
 import { offerHTML, planRowHTML } from './plan.js';
 import { noteHTML } from './choices.js';
@@ -53,9 +53,12 @@ function shareHint(ex) {
   return `<p data-share class="note info b">${text}</p>`;
 }
 const FEELS = [['easy', 'Easy'], ['good', 'Good'], ['hard', 'Hard']];
-const feelHTML = ex => `
-  <div class="stack" style="gap:8px"><p class="b" style="padding-left:4px">How did that feel?</p>
+const feelHTML = (ex, words = 'How did that feel?') => `
+  <div class="stack" style="gap:8px"><p class="b" style="padding-left:4px">${words}</p>
     ${lifters().map(p => `<div class="feel">${together() ? avatar(p) : ''}${choice(`How that felt${together() ? ` for ${nameOf(p)}` : ''}`, FEELS, feltOf(ex, p), v => act('feel', ex.id, p, v))}</div>`).join('')}</div>`;
+
+// Asked once a pair is over, about each of the two.
+const feelsHTML = ex => { const two = pairOf(ex); return !two ? feelHTML(ex) : two.every(isDone) ? two.map(e => feelHTML(e, `${esc(e.name)}, how did it feel?`)).join('') : ''; };
 
 function weekHTML() {
   const now = today(), days = weekDays();
@@ -113,6 +116,14 @@ function rowHTML(ex, now) {
       ${thumb(ex.id)}<span class="grow"><span class="b">${esc(ex.name)}</span><br><span class="sm muted">${specLabel(ex)}</span></span>
       ${underWay() ? `<span class="state tab">${all ? `<span class="sr">Done</span>${CHECK}` : done ? `${done} of ${rows.length}` : ''}</span>` : watchMark}</button>`;
 }
+// Two that go back to back share a label.
+function rowsHTML(list, row, wrap = x => x) {
+  const twos = pairs();
+  return list.map(ex => {
+    const two = twos.find(t => t.some(e => e.id === ex.id));
+    return !two ? wrap(row(ex)) : two[0].id === ex.id ? wrap(`<div class="two"><p class="sm b">Back to back</p>${two.map(row).join('')}</div>`) : '';
+  }).join('');
+}
 const progress = () => { const rows = allRows(); return [rows.filter(r => r.done).length, rows.length]; };
 function listHTML() {
   const [done, all] = progress(), now = current()?.id;
@@ -120,7 +131,7 @@ function listHTML() {
     <section class="slab list"><div class="list-h stack" style="gap:9px;padding-bottom:12px">
       <div class="split base"><h3>${esc(workout().name)}</h3><p class="sm b tab" style="flex:none">${done} of ${all} sets</p></div>
       <div class="meter"><i style="width:${done / all * 100}%"></i></div></div>
-      <div class="rule">${exercises().map(ex => rowHTML(ex, ex.id === now)).join('')}</div></section>`;
+      <div class="rule">${rowsHTML(exercises(), ex => rowHTML(ex, ex.id === now))}</div></section>`;
 }
 function finishHTML() {
   const [done, all] = progress();
@@ -194,11 +205,11 @@ export function stepArrows(list, at, go, id) {
 }
 function openHTML(ex) {
   const list = exercises(), at = list.findIndex(e => e.id === ex.id), hidden = state.choices.hiddenDemos[ex.id], planned = ex.slot.planned_id;
-  const waiting = oneAtATime(ex) ? other(lifterFor(ex)) : null;
+  const waiting = oneAtATime(ex) ? other(lifterFor(ex)) : null, mate = partnerOf(ex);
   return `
     <section data-exercise class="stage"><div class="stage-head" ${hidden ? 'style="padding-bottom:20px"' : ''}>
       <div class="split"><p class="sm b">Exercise ${at + 1} of ${list.length}</p>${stepArrows(list, at, to => act('openExercise', list[to].id), 'step')}</div>
-      <h2>${esc(ex.name)}</h2><p>${specLabel(ex)}, ${restOf(ex)} s rest${planned === ex.id ? '' : `. Swapped in for ${esc(known(planned).name)}`}</p>
+      <h2>${esc(ex.name)}</h2><p>${specLabel(ex)}, ${restAfter(ex)} s rest${mate ? ` after both. Back to back with ${esc(mate.name)}` : ''}${planned === ex.id ? '' : `. Swapped in for ${esc(known(planned).name)}`}</p>
       <div class="chips">${isDone(ex) ? '' : `<button type="button" ${act('startGuide')} class="chip stage-chip">Follow along</button>`}
         ${canSwap(ex) ? `<button type="button" ${act('openSwap', ex.id)} class="chip stage-chip">Swap exercise</button>` : ''}
         <button type="button" ${act('hideDemo', ex.id)} class="chip stage-chip">${hidden ? 'Show demo' : 'Hide demo'}</button></div></div>
@@ -239,7 +250,7 @@ function guideHTML() {
           const row = setsOf(lastEx, p)[i];
           return row?.done ? `<div class="split fix"><p class="grow"><b>${together() ? `${nameOf(p)}'s last set` : 'Last set'}:</b> ${setsLabel(lastEx, [row])}${lastEx.is_bodyweight && !timed(lastEx) ? ' reps' : ''}<br><span class="sm muted">Change it if you did fewer or more.</span></p><button type="button" ${act('fixLast', p, -1)} aria-label="Fewer">−</button><button type="button" ${act('fixLast', p, 1)} aria-label="More">+</button></div>` : '';
         }).join('') : ''}
-        ${resting && lastEx && !last.easy && isDone(lastEx) ? feelHTML(lastEx) : ''}${resting ? shareHint(ex) : ''}${noteHTML(ex.id)}<p class="muted">${esc(ex.tip)}</p></section></div>
+        ${resting && lastEx && !last.easy && isDone(lastEx) ? feelsHTML(lastEx) : ''}${resting ? shareHint(ex) : ''}${noteHTML(ex.id)}<p class="muted">${esc(ex.tip)}</p></section></div>
       <div class="stack side-sticky">${listHTML()}${finishHTML()}</div></div>`;
 }
 
@@ -264,6 +275,11 @@ function timeHTML(lengths) {
   return `<div class="time-today"><p class="b">Time today</p>${choice('Time today', [[0, 'All of it'], ...lengths.map(n => [n, `${n} min`])], short, v => act('setShort', v))}
     ${short ? '<p class="sm">The main exercises stay. What you skip today keeps its weights for next time.</p>' : ''}</div>`;
 }
+// Shown when this workout has two that go together, or when it is already on.
+function pairSwitch() {
+  const on = !!state.me.pair_exercises, some = canPair().length;
+  return !some && !on ? '' : switchRow('Pair exercises', some ? `Two back to back, then rest. About ${Math.max(1, pairsSave())} min shorter, but it feels harder` : 'Nothing in this workout fits together today', on, act('toggleMe', 'pair_exercises'));
+}
 function readyHTML() {
   const lengths = fitToday(), all = workout().slots.length;
   const list = exercises(), other = state.training[workout().mode].workouts.find(w => w.label !== workout().label);
@@ -275,9 +291,10 @@ function readyHTML() {
       <div class="stage-foot ready">${timeHTML(lengths)}${button('Start workout', act('startWorkout'), 'big')}
         ${switchRow(`${warmMinutes()}-minute warm-up first`, '', state.me.warm_up, act('toggleMe', 'warm_up'))}
         ${switchRow('Follow along, hands-free', 'Counts your reps, times your rests and moves on by itself', state.me.follow_along, act('toggleMe', 'follow_along'))}
+        ${pairSwitch()}
         <button type="button" ${act('openBreaks')} class="opt"><span class="grow"><span class="b">Countdown times</span><br><span class="sm">${breaks().rest === null ? 'Each exercise has its own rest' : `${breaks().rest} s rest after each set`}</span></span><span class="link">Change</span></button></div></section>
       <div class="stack">${weekHTML()}${setupHTML(list)}${tooHardHTML(list)}<section class="slab">${needHTML(list)}</section>${planRowHTML()}</div></div>
-    <section class="stack" style="gap:10px"><div class="split"><h2>What you'll do</h2><button type="button" ${act('changeWorkouts')} class="link">Change exercises</button></div><div class="cards">${list.map(ex => `<div class="slab list small">${rowHTML(ex)}</div>`).join('')}</div></section>`;
+    <section class="stack" style="gap:10px"><div class="split"><h2>What you'll do</h2><button type="button" ${act('changeWorkouts')} class="link">Change exercises</button></div><div class="cards">${rowsHTML(list, ex => rowHTML(ex), html => `<div class="slab list small">${html}</div>`)}</div></section>`;
 }
 function liftHTML() {
   const now = current(), started = allRows().some(r => r.done);
@@ -311,12 +328,12 @@ export function dockHTML(here) {
   }
   const ex = here && underWay() ? current() : null;
   if (!ex) return !here && (rest.on || warm || guide) ? `<div class="dock-btns">${button('Back to workout', act('openTab', 'workout'), 'light')}</div>` : '';
-  const people = (oneAtATime(ex) ? [lifterFor(ex)] : lifters()).filter(p => hasLeft(ex, p)), up = nextUp(ex), one = people.length === 1;
+  const people = (oneAtATime(ex) ? [lifterFor(ex)] : lifters()).filter(p => hasLeft(ex, p)), up = upNext(ex), one = people.length === 1;
   const big = people.map(p => {
     const i = nextRow(ex, p), resting = rest.on && rest.who.has(p), row = setsOf(ex, p)[i];
     return `<button type="button" ${resting ? act('startSet', p) : act('logSet', ex.id, i, p)} class="btn big ${resting ? 'light' : 'gold'}">${together() ? avatar(p) : ''}<span>${together() ? `<span class="sr">${nameOf(p)}: </span>` : ''}${resting ? `Start set ${i + 1}` : `Set ${i + 1} done`}<small>${setsLabel(ex, [row])}${ex.is_bodyweight && !timed(ex) ? ' reps' : ''}</small></span></button>`;
   });
   if (!people.length) big.push(up ? `<button type="button" ${act('nextExercise', up.id)} class="btn big gold"><span>Next exercise<small>${esc(up.name)}</small></span></button>` : button('Finish workout', act('finishWorkout'), 'big gold'));
   const line = one ? `${together() ? `${nameOf(people[0])}, set` : 'Set'} ${nextRow(ex, people[0]) + 1} of ${setsOf(ex, people[0]).length}` : 'Tap when done';
-  return `${people.length && !rest.on ? `<div class="split"><p class="sm b">${line}</p><button type="button" ${act('showSet')} class="link">Change ${ex.is_bodyweight ? timed(ex) ? 'time' : 'reps' : 'weight or reps'}</button></div>` : ''}${people.length ? '' : feelHTML(ex)}<div class="dock-btns">${big.join('')}</div>`;
+  return `${people.length && !rest.on ? `<div class="split"><p class="sm b">${line}</p><button type="button" ${act('showSet')} class="link">Change ${ex.is_bodyweight ? timed(ex) ? 'time' : 'reps' : 'weight or reps'}</button></div>` : ''}${people.length ? '' : feelsHTML(ex)}<div class="dock-btns">${big.join('')}</div>`;
 }

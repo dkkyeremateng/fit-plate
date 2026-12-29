@@ -7,7 +7,7 @@ import { BREAKS, breaks } from './pace.js';
 import { thumb } from './demos.js';
 import { hush } from './sound.js';
 import { guide } from './follow.js';
-import { changed, current, exercise, exercises, isShared, known, together, underWay, workout } from './session.js';
+import { changed, current, exercise, exercises, isShared, known, pairs, together, underWay, workout } from './session.js';
 import { app } from './hub.js';
 
 /* ---- Swap ---- */
@@ -46,8 +46,8 @@ actions.swapTo = async use => {
 /* ---- Countdown times ---- */
 function breaksHTML() {
   const own = breaks(), rests = exercises().map(e => e.rest_sec), least = Math.min(...rests), most = Math.max(...rests);
-  const keys = !state.me.follow_along ? ['rest', ...(isShared() ? ['swap'] : [])]
-    : Object.keys(BREAKS).filter(key => key === 'swap' ? isShared() : key === 'warm_up' ? state.me.warm_up : key !== 'plates' || state.gear.plates);
+  const keys = !state.me.follow_along ? ['rest', ...(isShared() ? ['swap'] : []), ...(pairs().length ? ['pair'] : [])]
+    : Object.keys(BREAKS).filter(key => key === 'swap' ? isShared() : key === 'warm_up' ? state.me.warm_up : key === 'pair' ? pairs().length : key !== 'plates' || state.gear.plates);
   return `
     <div class="breaks">${keys.map(key => {
       const { name, note, min, max } = BREAKS[key], sec = own[key];

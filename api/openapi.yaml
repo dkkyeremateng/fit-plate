@@ -137,6 +137,7 @@ paths:
                 warm_up: { type: boolean }
                 follow_along: { type: boolean }
                 voice: { type: boolean }
+                pair_exercises: { type: boolean }
                 countdowns: { $ref: '#/components/schemas/Countdowns' }
       responses:
         '200':
@@ -728,7 +729,7 @@ components:
         current: { allOf: [{ $ref: '#/components/schemas/Workout' }], description: 'The saved workout, for `revision_conflict`.' }
     User:
       type: object
-      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, countdowns]
+      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, countdowns]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         name: { type: string }
@@ -738,6 +739,7 @@ components:
         warm_up: { type: boolean, description: Start each workout with the warm-up. }
         follow_along: { type: boolean, description: 'Lead the workout hands-free: count reps, time rests and move on by itself.' }
         voice: { type: boolean, description: Speak the count and what comes next. }
+        pair_exercises: { type: boolean, description: 'Do the `pairs` of a workout back to back. Off until someone turns it on.' }
         countdowns: { $ref: '#/components/schemas/Countdowns' }
     Countdowns:
       type: object
@@ -751,6 +753,7 @@ components:
         warm_up: { type: integer, nullable: true, minimum: 5, maximum: 30, description: Before each warm-up move. Usually 5. }
         side: { type: integer, nullable: true, minimum: 5, maximum: 60, description: Changing sides. Usually 10. }
         rep: { type: integer, nullable: true, minimum: 0, maximum: 5, description: After each rep. Usually 1. }
+        pair: { type: integer, nullable: true, minimum: 5, maximum: 120, description: Between the two exercises of a pair. Usually 15. }
     PlateSet:
       type: object
       description: Plates for one pair of dumbbells, both loaded the same.
@@ -1036,11 +1039,19 @@ components:
           type: array
           items:
             type: object
-            required: [label, name, minutes, exercises, shorter]
+            required: [label, name, minutes, exercises, pairs, shorter]
             properties:
               label: { $ref: '#/components/schemas/Label' }
               name: { type: string, example: Squat and row }
-              minutes: { type: integer, description: Rough length without the warm-up. }
+              minutes: { type: integer, description: 'Rough length without the warm-up, with nothing paired.' }
+              pairs:
+                type: array
+                description: |
+                  Neighbours that can be done back to back, by `planned_id`, for people who turned on `pair_exercises`.
+                  Do a set of the first, change over (the `pair` countdown), do a set of the second, then take the longer of the two rests.
+                  If one has more sets, finish them with a normal rest. A pair is off when either exercise is left out today, or swapped for
+                  one without `keeps_pair`. They never need a plate change halfway, and there are none for lifts two people take turns with.
+                items: { type: array, minItems: 2, maxItems: 2, items: { type: string } }
               shorter:
                 type: array
                 description: |
@@ -1072,7 +1083,7 @@ components:
                       type: array
                       items:
                         type: object
-                        required: [exercise_id, reason, sets, rep_min, rep_max, rest_sec, sharing, targets]
+                        required: [exercise_id, reason, sets, rep_min, rep_max, rest_sec, sharing, keeps_pair, targets]
                         properties:
                           exercise_id: { type: string }
                           reason: { type: string }
@@ -1081,6 +1092,7 @@ components:
                           rep_max: { type: integer }
                           rest_sec: { type: integer }
                           sharing: { type: string, nullable: true, enum: [each, turns, blocks, null] }
+                          keeps_pair: { type: boolean, description: 'True when the planned exercise is in one of `pairs` and this one can take its place there.' }
                           targets: { type: array, items: { $ref: '#/components/schemas/PersonTarget' } }
     ExerciseLog:
       type: object

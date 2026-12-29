@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -84,6 +85,71 @@ func TestLittleTimeToday(t *testing.T) {
 	}
 	if got := ama.want(200, "GET", "/v1/training", nil); got.str("next") != "B" {
 		t.Error("a shorter workout has to count as done")
+	}
+}
+
+// pairsOf gives the pairs of a workout by the IDs of what is done today, and checks that they are neighbours.
+func pairsOf(t *testing.T, a answer, workout int) [][2]string {
+	t.Helper()
+	at := map[string]int{}
+	for i := range a.list("workouts", workout, "exercises") {
+		at[a.str("workouts", workout, "exercises", i, "planned_id")] = i
+	}
+	var out [][2]string
+	for n := range a.list("workouts", workout, "pairs") {
+		first, second := at[a.str("workouts", workout, "pairs", n, 0)], at[a.str("workouts", workout, "pairs", n, 1)]
+		if second != first+1 {
+			t.Errorf("pair %d is exercises %d and %d", n, first, second)
+		}
+		out = append(out, [2]string{a.str("workouts", workout, "exercises", first, "exercise_id"), a.str("workouts", workout, "exercises", second, "exercise_id")})
+	}
+	return out
+}
+
+func TestPairedExercises(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	today := func(mode string) answer { return ama.want(200, "GET", "/v1/training?mode="+mode, nil) }
+
+	plates := obj{"items": []string{"dumbbells", "chair"}, "plates": obj{"bar_kg": 0.5, "max_per_end": 4, "plates": []obj{{"plate_kg": 1.25, "quantity": 16}}}}
+	ama.want(200, "PUT", "/v1/me/equipment", plates)
+	kofi.want(200, "PUT", "/v1/me/equipment", plates)
+	// With plates: the squat, press and row need different ones, so only the row and the plank go together.
+	got := today("solo")
+	if p := pairsOf(t, got, 0); !slices.Equal(p, [][2]string{{"single_arm_row", "plank_deadbug"}}) {
+		t.Errorf("with plates: %v", p)
+	}
+	for i := range got.list("workouts", 0, "exercises") {
+		for n, alt := range got.list("workouts", 0, "exercises", i, "alternatives") {
+			e, _ := training.ExerciseByID(alt.(obj)["exercise_id"].(string))
+			// In the row's place any pull fits, unless it works the core as hard as the plank does.
+			works := slices.Contains(e.Muscles, training.Worked{Muscle: "core", Sets: 1})
+			if want := i >= 2 && (i == 3 || !works); i != 3 && alt.(obj)["keeps_pair"] != want {
+				t.Errorf("exercise %d, swap %d for %s: keeps_pair is %v", i, n, e.ID, alt.(obj)["keeps_pair"])
+			}
+		}
+	}
+
+	// With fixed weights nothing needs loading, so there are two.
+	ama.want(200, "PUT", "/v1/me/equipment", obj{"items": []string{"dumbbells", "chair"}, "dumbbell_weights_kg": []float64{5, 7.5, 10}})
+	if p := pairsOf(t, today("solo"), 0); !slices.Equal(p, [][2]string{{"goblet_squat", "floor_press"}, {"single_arm_row", "plank_deadbug"}}) {
+		t.Errorf("fixed weights: %v", p)
+	}
+	// Two people with one pair of dumbbells: only what both do at the same time.
+	shared := today("shared")
+	if p := pairsOf(t, shared, 0); !slices.Equal(p, [][2]string{{"single_arm_row", "plank_deadbug"}}) || shared.str("workouts", 0, "exercises", 2, "sharing") != "each" {
+		t.Errorf("sharing: %v", p)
+	}
+	// With a pair each, it has to suit both. Kofi still has plates.
+	if p := pairsOf(t, today("separate"), 0); !slices.Equal(p, [][2]string{{"single_arm_row", "plank_deadbug"}}) {
+		t.Errorf("a pair each: %v", p)
+	}
+
+	// Swapping the squat for one without weights changes nothing for the press.
+	ama.want(204, "PUT", "/v1/training/swaps/A/goblet_squat", obj{"use": "air_squat"})
+	if p := pairsOf(t, today("solo"), 0); len(p) != 2 || p[0][0] != "air_squat" {
+		t.Errorf("after a swap: %v", p)
 	}
 }
 

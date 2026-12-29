@@ -28,7 +28,7 @@ export function makeDraft(label, mode = wantedMode()) {
     slots: w.exercises.map(({ planned_id, exercise_id, alternatives, missing_equipment, too_hard_for = [], ...rest }) => ({
       planned_id, use: exercise_id, was: exercise_id, missing: missing_equipment, too_hard: too_hard_for, options: [{ exercise_id, reason: planned_id === exercise_id ? 'Your planned exercise' : 'What you do now', ...rest }, ...alternatives]
     })),
-    ways: w.shorter || [], way: null, short: 0, // ways to do less of it, the one in use, and the minutes asked for
+    pairs: w.pairs || [], ways: w.shorter || [], way: null, short: 0, // ways to do less of it, the one in use, and the minutes asked for
     rows: {}, felt: {}, turn: state.me.id, open: null
   };
 }
@@ -95,6 +95,28 @@ export function nextUp(ex) {
   const list = exercises(), at = list.findIndex(e => e.id === ex.id);
   return [...list.slice(at + 1), ...list.slice(0, at)].find(e => !isDone(e)) || null;
 }
+
+/* ---- Paired exercises ---- Two neighbours done back to back: a set of each, then one rest. The API says which. */
+// A pair is off when either one is left out today, or swapped for something that doesn't fit there.
+export const canPair = () => {
+  const list = exercises();
+  return (workout().pairs || []).map(two => two.map(id => list.find(e => e.slot.planned_id === id))).filter(two => {
+    const swapped = two.filter(e => e && e.id !== e.slot.was);
+    return two.every(Boolean) && swapped.length < 2 && swapped.every(e => e.keeps_pair);
+  });
+};
+export const pairs = () => state.me.pair_exercises ? canPair() : [];
+export const pairOf = ex => pairs().find(two => two.some(e => e.id === ex.id)) || null;
+export const partnerOf = ex => pairOf(ex)?.find(e => e.id !== ex.id) || null;
+const setsDone = (ex, p) => setsOf(ex, p).filter(r => r.done).length;
+const rounds = ex => Math.min(...lifters().map(p => setsDone(ex, p)));
+// Whose set comes next after this exercise: itself, the other one of its pair, or a later exercise.
+export function upNext(ex) {
+  const left = (pairOf(ex) || [ex]).filter(e => !isDone(e));
+  return left.length ? left.reduce((a, b) => rounds(b) < rounds(a) ? b : a) : nextUp(ex);
+}
+// True between the two: this person has done a set of `ex` and not yet the matching one of the other.
+export const straightOn = (ex, p) => { const next = partnerOf(ex); return !!next && hasLeft(next, p) && setsDone(next, p) < setsDone(ex, p); };
 
 /* ---- Sharing one pair ---- 'each': both at once. 'turns': swap after every set. 'blocks': one after the other. */
 export const sharing = ex => isShared() ? ex.sharing : null;

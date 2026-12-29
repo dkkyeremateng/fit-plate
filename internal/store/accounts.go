@@ -14,16 +14,17 @@ import (
 
 // User is one person's account.
 type User struct {
-	ID           string
-	Name         string
-	Email        string
-	PasswordHash string
-	Timezone     string
-	Experience   int // 0 new, 1 some, 2 regular
-	WarmUp       bool
-	FollowAlong  bool
-	Voice        bool
-	Countdowns   Countdowns
+	ID            string
+	Name          string
+	Email         string
+	PasswordHash  string
+	Timezone      string
+	Experience    int // 0 new, 1 some, 2 regular
+	WarmUp        bool
+	FollowAlong   bool
+	Voice         bool
+	PairExercises bool
+	Countdowns    Countdowns
 }
 
 // Countdowns are the seconds someone chose, by name. A missing one means the usual time.
@@ -38,12 +39,12 @@ func (u User) Location() *time.Location {
 	return loc
 }
 
-const userColumns = "id, name, email, password_hash, timezone, experience, warm_up, follow_along, voice, countdowns"
+const userColumns = "id, name, email, password_hash, timezone, experience, warm_up, follow_along, voice, pair_exercises, countdowns"
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var countdowns []byte
-	if err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Timezone, &u.Experience, &u.WarmUp, &u.FollowAlong, &u.Voice, &countdowns); err != nil {
+	if err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Timezone, &u.Experience, &u.WarmUp, &u.FollowAlong, &u.Voice, &u.PairExercises, &countdowns); err != nil {
 		return u, missing(err)
 	}
 	return u, json.Unmarshal(countdowns, &u.Countdowns)
@@ -83,8 +84,8 @@ func (s *Store) SaveProfile(ctx context.Context, u User) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "UPDATE users SET name = ?, timezone = ?, experience = ?, warm_up = ?, follow_along = ?, voice = ?, countdowns = ? WHERE id = ?",
-		u.Name, u.Timezone, u.Experience, u.WarmUp, u.FollowAlong, u.Voice, string(countdowns), u.ID)
+	_, err = s.db.ExecContext(ctx, "UPDATE users SET name = ?, timezone = ?, experience = ?, warm_up = ?, follow_along = ?, voice = ?, pair_exercises = ?, countdowns = ? WHERE id = ?",
+		u.Name, u.Timezone, u.Experience, u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, string(countdowns), u.ID)
 	return err
 }
 

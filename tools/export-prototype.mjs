@@ -17,7 +17,7 @@ const code = ['const WORKOUT_TEMPLATES =', 'const EXTRA_EXERCISES =', 'const EQU
   'const ALTERNATIVES =', 'const WARM_UP =', 'const WEIGHT_STEP =', 'const HOME_PLATES =', 'function plateLoads(', 'const hasGear =', 'const listWords =', 'const gearWords =', 'const exerciseById =',
   'const BIG_JUMP =', 'const EASY_JUMP =', 'const goalOf =', 'const mostReps =', 'const amount =', 'function stepWeight(', 'const fitWeight =', 'const wasHeld =', 'function nextStep(', 'function setTarget(', 'function carryOn(', 'function setNext(',
   'const sessionsWith =', 'const feltIn =', 'function easierFor(', 'const strength =', 'const strongest =', 'const loggedSets =', 'const secondsFor =', 'const minutesFor =',
-  'const GOALS =', 'const MOVE_ORDER =', 'const MOST_EXERCISES =', 'function tune(', 'const MUSCLES =', 'const MUSCLE_SETS =', 'function musclesOf(', 'const jitter =', 'const slotsOf =', 'const planBefore =', 'function makePlan(', 'function shorterWays(', 'function checkPlan('].map(take).join('\n')
+  'const GOALS =', 'const MOVE_ORDER =', 'const MOST_EXERCISES =', 'function tune(', 'const MUSCLES =', 'const MUSCLE_SETS =', 'function musclesOf(', 'const jitter =', 'const slotsOf =', 'const planBefore =', 'function makePlan(', 'function shorterWays(', 'function pairScore(', 'function pairPlaces(', 'function checkPlan('].map(take).join('\n')
   // The drawings list the muscles each move works.
   + src.slice(src.indexOf('    // Each demo is a jointed figure.'), src.indexOf('\n', src.indexOf('    const DEMO_VARIANTS =')));
 
@@ -28,7 +28,8 @@ const run = new Function(`
   ${code}
 
   let seed = 20261228;
-  const rand = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+  // The high digits, because the low ones of a generator like this repeat after a few turns.
+  const rand = n => Math.floor((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32 * n);
   const pick = list => list[rand(list.length)];
 
   const catalogue = {
@@ -102,6 +103,8 @@ const run = new Function(`
       now: ['A', 'B'].flatMap(l => slotsOf(l)).filter(e => state.plans.A || loggedSets(e, 'A').length).map(e => e.id),
       workouts: Object.fromEntries(['A', 'B'].map(l => [l, slotsOf(l, made).map(e => ({ exercise_id: e.id, sets: e.sets, rep_min: e.repMin, rep_max: e.repMax, rest_sec: e.restSec }))])),
       minutes_each: ['A', 'B'].map(l => minutesFor(slotsOf(l, made))), ok: !checkPlan(made).length,
+      // Which can be done back to back: with fixed weights, and with plates that make different weights at once impossible.
+      pairs: [() => true, (a, b) => ![a, b].every(e => e.gear.includes('dumbbells')) || a.defaultWeight === b.defaultWeight].map(fits => ['A', 'B'].map(l => pairPlaces(slotsOf(l, made), fits))),
       ...(n < 200 && { shorter: ['A', 'B'].map(l => shorterWays(slotsOf(l, made))) })
     });
   }

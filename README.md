@@ -57,6 +57,8 @@ Send `"guided": true` on a set the app led to the end without a tap. When every 
 `next_targets` in the last answer has the new weights. Offline, show the logged sets and fetch `/v1/training` when back online.
 An app that works out targets by itself must match `internal/training/testdata/progression.json`, which came from the prototype's own code.
 
+**Paired exercises:** each workout has `pairs`, the neighbours that can be done back to back by people who turned on `pair_exercises`. The rules are in `internal/training/pairs.go`, and must match the prototype's pairs in `plans.json`.
+
 **Little time today:** each workout in `GET /v1/training` has `shorter`, the ways to do less of it, best first. Use the first that fits, and log only what was done.
 
 **Never show me this, and notes:** `PATCH /v1/me/exercises/{exercise_id}` hides an exercise or saves a note about it. `GET /v1/me/exercises` lists them. They are private, so keep them away from a partner. Fetch `/v1/training` again after hiding one, because another exercise may have taken its place.

@@ -207,6 +207,7 @@ type alternativeReply struct {
 	RepMax     int            `json:"rep_max"`
 	RestSec    int            `json:"rest_sec"`
 	Sharing    *string        `json:"sharing"`
+	KeepsPair  bool           `json:"keeps_pair"`
 	Targets    []personTarget `json:"targets"`
 }
 
@@ -229,6 +230,7 @@ type plannedWorkout struct {
 	Name      string      `json:"name"`
 	Minutes   int         `json:"minutes"`
 	Exercises []slotReply `json:"exercises"`
+	Pairs     [][2]string `json:"pairs"`
 	Shorter   []wayReply  `json:"shorter"`
 }
 
@@ -344,10 +346,11 @@ func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout 
 			swapped := slices.Clone(doing)
 			swapped[i] = alt
 			targets := targetsFor(alt, me, people, swapped)
-			slot.Alternatives = append(slot.Alternatives, alternativeReply{alt.ID, a.Reason, alt.Sets, alt.RepMin, alt.RepMax, alt.RestSec, sharing(alt, mode, me, targets), targets})
+			slot.Alternatives = append(slot.Alternatives, alternativeReply{alt.ID, a.Reason, alt.Sets, alt.RepMin, alt.RepMax, alt.RestSec, sharing(alt, mode, me, targets), false, targets})
 		}
 		out.Exercises = append(out.Exercises, slot)
 	}
+	out.Pairs = pairUp(out.Exercises, doing, people)
 	minutes := func(sets func(i int) int) int {
 		seconds := 0
 		for i, e := range doing {
@@ -367,6 +370,46 @@ func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout 
 		out.Shorter = append(out.Shorter, wayReply{minutes(func(i int) int { return way[i] }), way})
 	}
 	return out
+}
+
+// pairUp lists the exercises that can be done back to back, by their planned IDs, and marks the swaps that would keep a pair.
+func pairUp(slots []slotReply, doing []training.Exercise, people []lifter) [][2]string {
+	// Taking turns with one pair of dumbbells already fills the rests, so only lifts everyone does at the same time are paired.
+	together := func(how *string) bool { return how == nil || *how == training.ShareEach }
+	fits := func(a, b training.Exercise, first, second []personTarget) bool {
+		for i, p := range people {
+			if !p.gear.CanPair(a, b, weightsOf(first[i]), weightsOf(second[i]), second[i].EasySet != nil) {
+				return false
+			}
+		}
+		return true
+	}
+	out := [][2]string{}
+	for _, i := range training.Pairs(doing, func(i int) bool {
+		return together(slots[i].Sharing) && together(slots[i+1].Sharing) && fits(doing[i], doing[i+1], slots[i].Targets, slots[i+1].Targets)
+	}) {
+		first, second := slots[i], slots[i+1]
+		out = append(out, [2]string{first.PlannedID, second.PlannedID})
+		for n, alt := range first.Alternatives {
+			e, _ := training.ExerciseByID(alt.ExerciseID)
+			first.Alternatives[n].KeepsPair = together(alt.Sharing) && fits(e, doing[i+1], alt.Targets, second.Targets)
+		}
+		for n, alt := range second.Alternatives {
+			e, _ := training.ExerciseByID(alt.ExerciseID)
+			second.Alternatives[n].KeepsPair = together(alt.Sharing) && fits(doing[i], e, first.Targets, alt.Targets)
+		}
+	}
+	return out
+}
+
+func weightsOf(t personTarget) []float64 {
+	kg := make([]float64, len(t.Target.Sets))
+	for i, set := range t.Target.Sets {
+		if set.WeightKg != nil {
+			kg[i] = *set.WeightKg
+		}
+	}
+	return kg
 }
 
 // sharing says how two people use one pair for an exercise, or nil when they don't share.

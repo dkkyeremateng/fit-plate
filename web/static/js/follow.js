@@ -4,8 +4,8 @@ import { state } from './store.js';
 import { $, actions, listWords, plural, reducedMotion, sheetOpen, toast } from './ui.js';
 import { beep, chime, everySecond, hush, openAudio, say, stayAwake } from './sound.js';
 import { demoClock, leadWith, variantName } from './demos.js';
-import { EASY_SEC, breaks, cycleSec, moves, phasesOf, repSec, restOf, twoSided } from './pace.js';
-import { after, changed, current, easySet, exercise, exercises, hasLeft, isDone, isShared, lifterFor, lifters, nameOf, nextRow, nextUp, oneAtATime, other, platesFor, rawName, setsOf, sharing, timed, together, workout } from './session.js';
+import { EASY_SEC, breaks, cycleSec, moves, phasesOf, repSec, restAfter, twoSided } from './pace.js';
+import { after, changed, current, easySet, exercise, exercises, hasLeft, isDone, isShared, lifterFor, lifters, nameOf, nextRow, oneAtATime, other, platesFor, rawName, setsOf, sharing, straightOn, timed, together, upNext, workout } from './session.js';
 import { app } from './hub.js';
 
 const READY = 10;    // the "get in position" call at the end of a rest
@@ -62,8 +62,8 @@ const liftSec = () => timed(ex()) ? most() : most() * cycleSec(ex()) - (cycleSec
 const repsBy = t => timed(ex()) ? Math.floor(t) : Math.min(most(), Math.floor((t + cycleSec(ex()) - repSec(ex()) + 1e-6) / cycleSec(ex())));
 // Worked out each time, so a change to the countdown times counts at once.
 const breakSec = () => {
-  const { last, swap, fresh, change, extra } = guide, own = breaks(), from = guide.from && exercise(guide.from);
-  return (!from ? own.start : swap ? own.swap : last.easy && !fresh ? EASY_SEC : restOf(from)) + (change ? own.plates : 0) + extra;
+  const { last, swap, fresh, change, extra, straight } = guide, own = breaks(), from = guide.from && exercise(guide.from);
+  return (!from ? own.start : swap ? own.swap : straight ? own.pair : last.easy && !fresh ? EASY_SEC : restAfter(from)) + (change ? own.plates : 0) + extra;
 };
 const length = () => ({ lift: liftSec, break: breakSec, side: () => breaks().side, end: () => SAVE_SEC })[guide.stage]();
 export const share = () => Math.min(100, guide.t / length() * 100);
@@ -83,9 +83,10 @@ const needsPlates = (e, x, easy) => {
   return !!end && bellsOf(e, x.p).some(bell => guide.loaded[bell] !== end.join());
 };
 
-// The next set to do: this exercise first, then the ones after it, then any that were skipped.
+// The next set to do: this exercise or the other one of its pair, then the ones after it, then any that were skipped.
 function nextAct(want) {
-  const now = exercise(want || guide.exId), e = !now ? exercises().find(x => !isDone(x)) : isDone(now) ? nextUp(now) : now;
+  const now = exercise(want || guide.exId), stay = now && !isDone(now) && (want || guide.last?.easy); // asked for, or its easy set was just done
+  const e = !now ? exercises().find(x => !isDone(x)) : stay ? now : upNext(now);
   if (!e) return null;
   let who = lifters().map(p => ({ p, i: nextRow(e, p) })).filter(x => x.i >= 0);
   if (oneAtATime(e)) who = [who.find(x => x.p === lifterFor(e)) || who[0]];
@@ -98,13 +99,14 @@ function beginBreak(want) {
   if (!next) return beginEnd();
   const { e, who, easy } = next, same = last?.exId === e.id, change = who.some(x => needsPlates(e, x, easy));
   const swap = same && !last.easy && sharing(e) === 'turns' && last.who[0].p !== who[0].p;
+  const straight = !!last && !last.easy && !same && straightOn(exercise(last.exId), who[0].p);
   // After a short set, aim for the bottom of the range again instead of repeating it.
   if (!easy && !e.is_bodyweight) who.forEach(x => { const row = setsOf(e, x.p)[x.i]; if (!row.own) row.reps = Math.max(row.reps, Math.min(row.goal, e.rep_min)); });
-  Object.assign(guide, { exId: e.id, who, easy, stage: 'break', t: 0, from: last?.exId || null, extra: 0, side: 0, cap: null, wait: 0, change, fresh: !same, swap });
+  Object.assign(guide, { exId: e.id, who, easy, stage: 'break', t: 0, from: last?.exId || null, extra: 0, side: 0, cap: null, wait: 0, change, fresh: !same, swap, straight });
   workout().open = e.id;
   Object.assign(demoClock(e.id), { sec: 0, paused: reducedMotion });
   const people = together() ? `${listWords(who.map(x => rawName(x.p)))}. ` : '';
-  say(`${last ? swap ? 'Swap. ' : 'Rest. ' : 'Get ready. '}${last ? 'Next, ' : ''}${people}${same && !last.easy ? setWords() : `${moveName(e)}. ${spec(true)}`}. ${change ? loadWords() : ''}`);
+  say(`${last ? swap ? 'Swap. ' : straight ? 'Straight on. ' : 'Rest. ' : 'Get ready. '}${last ? 'Next, ' : ''}${people}${same && !last.easy ? setWords() : `${moveName(e)}. ${spec(true)}`}. ${change ? loadWords() : ''}`);
   app.render();
 }
 export const setWords = () => guide.easy ? 'an easy set' : `set ${guide.who[0].i + 1} of ${setsOf(ex(), guide.who[0].p).length}`;
@@ -230,7 +232,7 @@ export function guideNow() {
   const e = ex(), counting = stage === 'lift' && !timed(e);
   if (paused) return counting ? { big: repsBy(t), small: `of ${most()}`, word: 'Paused' } : secs('Paused');
   if (stage === 'side') return secs(`Switch ${e.per_side}s`);
-  if (stage === 'break') return secs(left <= READY ? 'Get in position' : guide.change ? 'Change the plates' : guide.from ? guide.swap ? 'Swap over' : 'Rest' : 'Get ready');
+  if (stage === 'break') return secs(left <= READY ? 'Get in position' : guide.change ? 'Change the plates' : guide.from ? guide.swap ? 'Swap over' : guide.straight ? 'Straight on' : 'Rest' : 'Get ready');
   if (wait > 0) return { big: Math.ceil(wait), small: 'seconds', word: 'Carry on in' };
   if (timed(e)) return secs('Hold');
   let into = t % cycleSec(e), i = 0;

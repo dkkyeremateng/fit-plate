@@ -6,9 +6,9 @@ import { $, actions, ask, closeTopSheet, plural, redraw, reducedMotion, sheetCou
 import { backChanged, startBack } from './back.js';
 import { demoClock, mountDemos, wantDemos } from './demos.js';
 import { letSleep, openAudio, say, stayAwake } from './sound.js';
-import { fitToday, moves, restOf } from './pace.js';
+import { breaks, fitToday, moves, restAfter } from './pace.js';
 import { felt, guide, guideLost, guideTo, startGuide, startWarmUp, stopGuide, stopWarmUp, warm } from './follow.js';
-import { allRows, canTrainTogether, changed, current, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, timed, together, underWay, useTarget, view, workout } from './session.js';
+import { allRows, canTrainTogether, changed, current, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, pairOf, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.js';
 import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from './timers.js';
 import { dockHTML, workoutHTML } from './views.js';
 import { historyHTML } from './history.js';
@@ -168,8 +168,9 @@ actions.logSet = (id, i, p) => {
   Object.assign(row, { done: true, guided: false });
   workout().open = id;
   view.setup = false;
-  const finished = isDone(ex), more = hasLeft(ex, p), stay = finished && !clock.on; // to ask how it felt. A running clock moves on by itself
-  const wait = () => { startRest(restOf(ex)); rest.who.add(p); };
+  const finished = isDone(ex), more = hasLeft(ex, p), over = finished && (pairOf(ex) || []).every(isDone); // the whole pair, when it is in one
+  const stay = over && !clock.on; // to ask how it felt. A running clock moves on by itself
+  const wait = () => { startRest(straightOn(ex, p) ? breaks().pair : restAfter(ex)); rest.who.add(p); };
   if (style === 'turns') handOver(p);
   else if (style === 'blocks') {
     // Between their own sets they rest. After the last one, the other person loads up.
@@ -181,7 +182,8 @@ actions.logSet = (id, i, p) => {
     }
   } else if (style || !together() || state.choices.timer === 'rest') wait();
   if (finished && !nextUp(ex)) stopRest(); // that was the whole workout
-  if (finished && !stay) workout().open = null;
+  if (!over && pairOf(ex)) workout().open = upNext(ex).id;
+  else if (finished && !stay) workout().open = null;
   changed();
   render();
   if (!stay) reveal(oneAtATime(ex) ? workout().turn : p);

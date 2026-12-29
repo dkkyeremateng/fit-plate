@@ -35,6 +35,7 @@ func TestPlansMatchThePrototype(t *testing.T) {
 		Workouts  map[string][]slot `json:"workouts"`
 		Each      []int             `json:"minutes_each"`
 		OK        bool              `json:"ok"`
+		Pairs     [][][]int         `json:"pairs"` // with fixed weights and with plates
 		Shorter   [][][]int         `json:"shorter"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
@@ -43,6 +44,8 @@ func TestPlansMatchThePrototype(t *testing.T) {
 	if len(list) < 1500 {
 		t.Fatalf("only %d plans", len(list))
 	}
+	plates := Gear{}
+	plates.UsePlates(HomeSet())
 	for n, c := range list {
 		in := PlanInputs{Goal: c.Goal, Level: c.Level, Minutes: c.Minutes, Days: 3, LeaveOut: c.LeaveOut, Equipment: c.Equipment, Hidden: c.Hidden}
 		added := Plan{PlanInputs: PlanInputs{Equipment: c.MadeFor}}.AddedEquipment(c.Equipment, c.Level, false)
@@ -55,6 +58,15 @@ func TestPlansMatchThePrototype(t *testing.T) {
 			}
 			if !slices.Equal(got, c.Workouts[label]) || Minutes(doing) != c.Each[i] {
 				t.Fatalf("plan %d, workout %s: %v (%d min), want %v (%d min)", n, label, got, Minutes(doing), c.Workouts[label], c.Each[i])
+			}
+			for with, gear := range []Gear{{}, plates} {
+				kg := func(e Exercise) []float64 { return []float64{e.DefaultWeight} }
+				fits := func(i int) bool {
+					return gear.CanPair(doing[i], doing[i+1], kg(doing[i]), kg(doing[i+1]), false)
+				}
+				if got := Pairs(doing, fits); !slices.Equal(got, c.Pairs[with][i]) {
+					t.Fatalf("plan %d, workout %s: pairs start at %v, want %v", n, label, got, c.Pairs[with][i])
+				}
 			}
 			if len(c.Shorter) > 0 && !slices.EqualFunc(ShorterWays(doing), c.Shorter[i], slices.Equal[[]int]) {
 				t.Fatalf("plan %d, workout %s: shorter ways are %v, want %v", n, label, ShorterWays(doing), c.Shorter[i])
