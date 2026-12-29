@@ -85,6 +85,7 @@ async function send(key, still) {
     if (!still()) return;
     if (error.later || error.status === 401) throw error;
     const now = state.outbox[key], saved = error.current;
+    if (now?.remove && !item.remove) return send(key, still); // left or started again while this was on its way
     if (error.status === 409 && saved && !(saved.status === 'finished' && now.body.status !== 'finished')) {
       // Changed on another phone too. This phone has the newer sets, so send them again on top.
       now.body.revision = saved.revision + 1;

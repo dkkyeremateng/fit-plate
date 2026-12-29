@@ -8,7 +8,7 @@ import { demoClock, mountDemos, wantDemos } from './demos.js';
 import { letSleep, openAudio, say, stayAwake } from './sound.js';
 import { breaks, fitToday, moves, restAfter, stretches } from './pace.js';
 import { felt, guide, guideLost, guideTo, startCoolDown, startGuide, startWarmUp, stopGuide, stopWarmUp, warm } from './follow.js';
-import { allRows, canTrainTogether, changed, current, doneToday, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, pairOf, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.js';
+import { allRows, canTrainTogether, changed, current, doneToday, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, pairOf, rawName, rebuild, restart, savedWords, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.js';
 import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from './timers.js';
 import { dockHTML, workoutHTML } from './views.js';
 import { progressHTML } from './progress.js';
@@ -101,6 +101,9 @@ actions.startWorkout = () => {
   openAudio(); // needs this tap
   fitToday();
   start();
+  begin();
+};
+function begin() {
   seen = current()?.id;
   if (state.me.follow_along) stayAwake();
   if (state.me.warm_up) startWarmUp();
@@ -108,7 +111,7 @@ actions.startWorkout = () => {
   stopClock();
   render();
   scrollTo({ top: 0 });
-};
+}
 actions.switchWorkout = label => { view.label = label; render(); };
 actions.setShort = minutes => { view.short = minutes ? { minutes, day: today() } : null; render(); };
 actions.startCoolDown = () => startCoolDown(doneToday());
@@ -131,7 +134,20 @@ actions.finishWorkout = () => {
   if (done === all) return saveWorkout();
   ask({ title: `Finish with ${done} of ${all} sets done?`, body: 'Only ticked sets are saved to your history.', yes: 'Finish workout', no: 'Keep going', onYes: saveWorkout });
 };
-actions.leaveWorkout = () => { stopTimers(); letSleep(); drop(); render(); scrollTo({ top: 0 }); };
+// Both throw ticked sets away, so they ask first when there are any.
+function throwAway(title, yes, then) {
+  const [done] = progress();
+  if (!done) return then();
+  ask({ title, body: `${done === 1 ? 'The set you ticked' : `The ${done} sets ${together() ? 'you both' : 'you'} ticked`} will be cleared and won't be in your history.`, yes, no: 'Keep going', danger: true, onYes: then });
+}
+actions.restartWorkout = () => throwAway('Start this workout again?', 'Start again', () => {
+  openAudio();
+  stopTimers();
+  restart();
+  begin();
+  toast('Started again');
+});
+actions.leaveWorkout = () => throwAway('Leave this workout?', 'Leave', () => { stopTimers(); letSleep(); drop(); render(); scrollTo({ top: 0 }); });
 // Then the cool-down starts, for people who want it. Not after a workout that was left open for hours.
 function saveWorkout(late) {
   if (!state.draft || !progress()[0]) return;

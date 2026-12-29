@@ -135,8 +135,10 @@ function listHTML() {
 }
 function finishHTML() {
   const [done, all] = progress();
-  return done ? `<button type="button" data-finish ${act('finishWorkout')} class="btn big ${done === all ? 'gold' : ''}">Finish workout</button>` : button('Leave this workout', act('leaveWorkout'), 'quiet-page');
+  return done ? `<button type="button" data-finish ${act('finishWorkout')} class="btn big ${done === all ? 'gold' : ''}">Finish workout</button>` : '';
 }
+// The other two ways out of a workout.
+const againHTML = () => `<div class="pair">${button('Start again', act('restartWorkout'), 'quiet-page')}${button('Leave workout', act('leaveWorkout'), 'quiet-page')}</div>`;
 
 /* ---- The open exercise ---- */
 const stepper = (label, value, less, more, what) => `
@@ -226,9 +228,9 @@ function warmHTML() {
   return `
     <div class="cols">
       <section data-warm class="stage ${now.turn === 2 ? 'flip' : ''}" data-demo="${now.move}"><div class="stage-head"><p class="sm b">${word} ${on + 1} of ${list.length}${now.turn ? `, ${now.turn === 2 ? 'other' : 'first'} ${now.per_side}` : ''}</p><h2>${esc(now.name)}</h2><p>${esc(now.tip)}</p></div>${demoFigure(now.move)}<div class="stage-foot" style="min-height:20px"></div></section>
-      <section class="slab list"><h3 class="list-h">${word}</h3><ul>${list.map((m, n) => `<li class="warm-row ${n === on ? 'now' : n < on ? 'done' : ''}" ${n === on ? 'aria-current="step"' : ''}><span class="n">${n < on ? CHECK : n + 1}</span><span class="grow">${esc(m.name)}</span><span class="sm muted tab">${m.seconds} s${m.per_side ? ` each ${m.per_side}` : ''}</span></li>`).join('')}</ul>
+      <div class="stack"><section class="slab list"><h3 class="list-h">${word}</h3><ul>${list.map((m, n) => `<li class="warm-row ${n === on ? 'now' : n < on ? 'done' : ''}" ${n === on ? 'aria-current="step"' : ''}><span class="n">${n < on ? CHECK : n + 1}</span><span class="grow">${esc(m.name)}</span><span class="sm muted tab">${m.seconds} s${m.per_side ? ` each ${m.per_side}` : ''}</span></li>`).join('')}</ul>
         ${cool ? '<p class="note info" style="margin:12px">Breathe slowly. Go as far as a gentle pull, and ease off if it hurts.</p>' : ''}</section>
-    </div>`;
+      ${cool ? '' : againHTML()}</div></div>`;
 }
 function warmDockHTML() {
   const { cool, steps, i } = warm, word = cool ? 'cool-down' : 'warm-up', next = steps[i + 1];
@@ -248,7 +250,7 @@ const endCard = `<section class="hero on-dark stack"><div><h2 class="xl">That's 
 function guideHTML() {
   if (guide.stage === 'end') return `
     <div class="cols">${endCard}<p class="muted" style="margin-top:4px">It saves by itself${state.me.cool_down && stretches().length ? ', then the cool-down starts' : ''}. Answering below is optional and starts the wait again.</p></div></section>
-      <div class="stack side-sticky">${exercises().map(e => `<section class="slab"><h3>${esc(e.name)}</h3>${feelHTML(e)}</section>`).join('')}</div></div>`;
+      <div class="stack side-sticky">${exercises().map(e => `<section class="slab"><h3>${esc(e.name)}</h3>${feelHTML(e)}</section>`).join('')}${againHTML()}</div></div>`;
   const { stage, who, easy, last } = guide, list = exercises(), ex = list.find(e => e.id === guide.exId), now = guideNow(), resting = stage === 'break';
   const lastEx = last && list.find(e => e.id === last.exId), words = spec();
   const side = !resting && twoSided(ex) ? guide.side ? `, other ${ex.per_side}` : `, first ${ex.per_side}` : '';
@@ -267,7 +269,7 @@ function guideHTML() {
           return row?.done ? `<div class="split fix"><p class="grow"><b>${together() ? `${nameOf(p)}'s last set` : 'Last set'}:</b> ${setsLabel(lastEx, [row])}${lastEx.is_bodyweight && !timed(lastEx) ? ' reps' : ''}<br><span class="sm muted">Change it if you did fewer or more.</span></p><button type="button" ${act('fixLast', p, -1)} aria-label="Fewer">−</button><button type="button" ${act('fixLast', p, 1)} aria-label="More">+</button></div>` : '';
         }).join('') : ''}
         ${resting && lastEx && !last.easy && isDone(lastEx) ? feelsHTML(lastEx) : ''}${resting ? shareHint(ex) : ''}${noteHTML(ex.id)}<p class="muted">${esc(ex.tip)}</p></section></div>
-      <div class="stack side-sticky">${listHTML()}${finishHTML()}</div></div>`;
+      <div class="stack side-sticky">${listHTML()}${finishHTML()}${againHTML()}</div></div>`;
 }
 
 /* ---- The tab ---- */
@@ -321,7 +323,7 @@ function liftHTML() {
     : `<button type="button" ${act('openSetup')} class="slab-link"><span class="b">${who}</span><span class="b" style="color:var(--blue)">Change</span></button>`;
   return `
     <div class="cols"><div class="stack">${now ? openHTML(now) : `${endCard}<p class="muted" style="margin-top:4px">Save it to add this workout to your history.</p></div>${finishHTML()}</section>`}</div>
-      <div class="stack side-sticky">${listHTML()}${now ? finishHTML() : ''}${setup}</div></div>`;
+      <div class="stack side-sticky">${listHTML()}${now ? finishHTML() : ''}${againHTML()}${setup}</div></div>`;
 }
 export function workoutHTML() {
   if (!state.training.solo || !state.catalogue || !state.gear) return `<section class="slab"><p>${sub.online ? 'Getting your workouts.' : 'Go online once to get your workouts. After that, they work without a connection.'}</p>${sub.online ? '' : button('Try again', act('tryAgain'), 'soft')}</section>`;

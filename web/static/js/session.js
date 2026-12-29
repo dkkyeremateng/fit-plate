@@ -232,9 +232,19 @@ function carryOver() {
     Object.assign(target, { sets: loads, last_time: { workout_id: state.draft.id, performed_on: today(), sets: rows.map(r => ({ weight_kg: r.weight || null, reps: r.reps })) }, increase: null, easier_offer: null });
   }
 }
-export function drop() {
+// Takes back what the API has of the workout under way, so none of it is kept.
+const takeBack = d => { if (d.revision) state.outbox[d.id] = { remove: true }; };
+// From the first set again, with the same people and exercises.
+export function restart() {
   const d = state.draft;
-  if (d.revision) state.outbox[d.id] = { remove: true };
+  takeBack(d);
+  state.draft = { ...d, id: newID(), revision: 0, sent: null, started_at: new Date().toISOString(), touched: Date.now(), rows: {}, felt: {}, turn: state.me.id, open: null };
+  view.setup = false;
+  save();
+  syncSoon(0);
+}
+export function drop() {
+  takeBack(state.draft);
   state.draft = null;
   view.setup = false;
   save();
