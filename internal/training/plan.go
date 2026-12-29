@@ -55,6 +55,8 @@ type PlanInputs struct {
 	Days      int      // workouts a week
 	LeaveOut  []string // see LeaveOuts
 	Equipment []string
+	// BodyweightOnly is for someone who has equipment but won't use it now. Equipment is then empty.
+	BodyweightOnly bool
 }
 
 // Slot is one exercise in a plan.
@@ -474,6 +476,7 @@ func (p Plan) AddedEquipment(items []string, level int, usableOnly bool) []strin
 
 // Carry keeps the weights and reps someone has reached when their workouts change. Each lift they have a target for gets
 // an answer that sets it again, because the new plan may have other sets and reps than the ones it was reached with.
+// Bodyweight workouts leave lifts with weights alone, so they are just as they were when someone goes back to them.
 func Carry(from, to Plan, swaps Swaps, g Gear, level int, history []Workout, answers []Answer) []Answer {
 	after, own := "", map[string]bool{}
 	for _, w := range history {
@@ -489,7 +492,7 @@ func Carry(from, to Plan, swaps Swaps, g Gear, level int, history []Workout, ans
 	}
 	var out []Answer
 	for _, e := range built.Exercises {
-		if !own[e.ID] {
+		if !own[e.ID] || (to.BodyweightOnly && !e.IsBodyweight) {
 			continue
 		}
 		t := NextTarget(from.Find(e, swaps), g, level, history, answers)

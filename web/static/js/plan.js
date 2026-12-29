@@ -1,9 +1,9 @@
 // Your plan: offers of new workouts, the questions they are made from, and a look at them before anything changes.
 // The API makes the workouts and says when to offer them.
 import { call, why } from './api.js';
-import { state, sub, saveCopies } from './store.js';
+import { state, sub, saveCopies, signedInAs } from './store.js';
 import { sync } from './sync.js';
-import { $, act, actions, ask, button, choice, closeSheet, esc, fillSheet, listWords, openSheet, plural, toast } from './ui.js';
+import { $, act, actions, ask, button, choice, closeSheet, esc, fillSheet, listWords, openSheet, plural, switchRow, toast } from './ui.js';
 import { CHECK } from './art.js';
 import { thumb } from './demos.js';
 import { restOf } from './pace.js';
@@ -48,20 +48,24 @@ export function offerNow() {
   const offer = state.plan?.offer;
   if (offer && offer.kind !== 'six_weeks') ask({ title: 'Make new workouts?', body: offerWords(offer), yes: 'Make new ones', no: 'Not now', onYes: () => { closeSheet('account'); actions.openPlan(true); } });
 }
+const backButton = () => button('Back to my usual workouts', act('usualPlan'), 'light');
 export function planRowHTML() {
   if (!state.plan) return '';
   const own = state.plan.source !== 'standard', goal = GOALS.find(g => g[0] === state.plan.goal)[1];
   return `
-    <button type="button" ${act('openPlan')} class="slab-link"><span class="grow"><span class="b">${own ? 'Your plan' : 'Standard workouts'}</span><br><span class="sm muted">${own ? `${goal}, up to ${state.plan.minutes} min` : 'Make workouts for your goal, time and equipment'}</span></span>
-      <span class="b" style="color:var(--blue);flex:none">${own ? 'Change' : 'Make a plan'}</span></button>`;
+    <button type="button" ${act('openPlan')} class="slab-link"><span class="grow"><span class="b">${own ? 'Your plan' : 'Standard workouts'}</span><br><span class="sm muted">${own ? `${goal}, up to ${state.plan.minutes} min${state.plan.bodyweight_only ? ', body weight only' : ''}` : 'Make workouts for your goal, time and equipment'}</span></span>
+      <span class="b" style="color:var(--blue);flex:none">${own ? 'Change' : 'Make a plan'}</span></button>${state.plan.bodyweight_only ? backButton() : ''}`;
 }
 
 /* ---- The questions ---- */
 const tick = (id, name) => { const on = form.leave_out.includes(id); return `<button type="button" role="checkbox" aria-checked="${on}" ${act('planLeaveOut', id)} class="opt"><span class="grow b">${name}</span><span class="tick">${on ? CHECK : ''}</span></button>`; };
 const question = (name, options, key) => `<div class="stack" style="gap:8px"><p class="b">${name}</p>${choice(name, options, form[key], v => act('planAnswer', key, v))}</div>`;
+// Only for someone who has equipment to leave at home.
+const bodyweightHTML = () => state.gear?.items.length || form.bodyweight_only
+  ? `<div class="rule">${switchRow('Body weight only', 'For a trip, or days without your equipment. Your equipment and usual workouts stay saved.', form.bodyweight_only, act('planAnswer', 'bodyweight_only', !form.bodyweight_only))}</div>` : '';
 const formHTML = () => `
   ${sub.online ? '' : '<p class="note">You need a connection to make new workouts.</p>'}
-  ${gearRowHTML()}
+  ${gearRowHTML(bodyweightHTML())}
   <section class="slab"><h3>How long do you have?</h3>
     ${question('Minutes a workout, after warm-up', [15, 30, 45, 60].map(n => [n, n]), 'minutes')}
     ${question('Workouts a week', [2, 3, 4].map(n => [n, `${n} days`]), 'workouts_a_week')}</section>
@@ -70,7 +74,7 @@ const formHTML = () => `
     ${question('Lifting experience', LEVELS, 'experience')}
     <div><p class="b">Leave out</p><div class="rule">${LEAVE_OUT.map(([id, name]) => tick(id, name)).join('')}</div></div></section>
   ${button('Make my workouts', act('makePlan', 'usual'), 'big')}
-  ${state.plan.source === 'standard' ? '' : button('Go back to the standard workouts', act('dropPlan'), 'light')}
+  ${state.plan.bodyweight_only ? backButton() : state.plan.source === 'standard' ? '' : button('Go back to the standard workouts', act('dropPlan'), 'light')}
   <p class="sm muted">You see the workouts before anything changes. Stop if anything hurts, and check with a clinician first if you're pregnant or have a health condition.</p>`;
 
 /* ---- A look at the new workouts ---- */
@@ -78,6 +82,7 @@ const inDraft = label => draft.workouts.find(w => w.label === label).exercises.m
 actions.watchNew = (label, id) => watch(inDraft(label), id);
 const draftHTML = () => `
   <p class="muted">${draft.new_exercises ? `${plural(draft.new_exercises, 'exercise')} ${draft.new_exercises === 1 ? 'is' : 'are'} new to you.` : 'The same exercises, with new sets and reps.'} Lifts you keep carry on from your last weights. Times don't include the warm-up.</p>
+  ${form.bodyweight_only && !state.plan.bodyweight_only ? '<p class="note">These need no equipment. You can go back to your usual workouts, swaps and weights at any time.</p>' : ''}
   ${draft.workouts.map(w => `
     <section class="slab list"><div class="list-h split base"><h3>${esc(w.name)}</h3><p class="sm muted" style="flex:none">About ${w.minutes} min</p></div>
       <ul class="rule">${inDraft(w.label).map(ex => `<li><button type="button" ${act('watchNew', w.label, ex.id)} class="ex-row">${thumb(ex.id)}<span class="grow"><span class="b">${esc(ex.name)}</span>${ex.is_new ? ' <span class="tag soft">New</span>' : ''}<br><span class="sm muted">${specLabel(ex)}, ${restOf(ex)} s rest</span></span>${watchMark}</button></li>`).join('')}</ul></section>`).join('')}
@@ -95,7 +100,7 @@ onGear(() => { if (form) { draft = null; show(true); } });
 
 function open() {
   const { goal, minutes, workouts_a_week, leave_out } = state.plan;
-  form = { goal, minutes, workouts_a_week, leave_out: [...leave_out], experience: state.me.experience };
+  form = { goal, minutes, workouts_a_week, leave_out: [...leave_out], experience: state.me.experience, bodyweight_only: !!state.plan.bodyweight_only };
   draft = null;
   openSheet('plan', { title: 'Your plan', body: html(), onClose() { form = draft = null; } });
 }
@@ -152,6 +157,11 @@ actions.dropPlan = () => ask({
     await call('DELETE', '/v1/training/plan');
     await changed('The standard workouts are back');
   })
+});
+actions.usualPlan = () => request(async () => {
+  await call('POST', '/v1/training/plan/usual');
+  signedInAs(await call('GET', '/v1/me')); // the experience from before is back too
+  await changed('Your usual workouts are back');
 });
 actions.keepPlan = offer => request(async () => {
   await call('POST', '/v1/training/plan/keep', { offer });

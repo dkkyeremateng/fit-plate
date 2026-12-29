@@ -17,7 +17,7 @@ const code = ['const WORKOUT_TEMPLATES =', 'const EXTRA_EXERCISES =', 'const EQU
   'const ALTERNATIVES =', 'const WARM_UP =', 'const WEIGHT_STEP =', 'const HOME_PLATES =', 'function plateLoads(', 'const hasGear =', 'const listWords =', 'const gearWords =', 'const exerciseById =',
   'const BIG_JUMP =', 'const EASY_JUMP =', 'const goalOf =', 'const mostReps =', 'const amount =', 'function stepWeight(', 'const fitWeight =', 'const wasHeld =', 'function nextStep(', 'function setTarget(', 'function carryOn(', 'function setNext(',
   'const sessionsWith =', 'const feltIn =', 'function easierFor(', 'const strength =', 'const strongest =', 'const loggedSets =', 'const secondsFor =', 'const minutesFor =',
-  'const GOALS =', 'const MOVE_ORDER =', 'const MOST_EXERCISES =', 'function tune(', 'const jitter =', 'const slotsOf =', 'function makePlan(', 'function checkPlan('].map(take).join('\n');
+  'const GOALS =', 'const MOVE_ORDER =', 'const MOST_EXERCISES =', 'function tune(', 'const jitter =', 'const slotsOf =', 'const planBefore =', 'function makePlan(', 'function checkPlan('].map(take).join('\n');
 
 const run = new Function(`
   let state = {}, own = [];

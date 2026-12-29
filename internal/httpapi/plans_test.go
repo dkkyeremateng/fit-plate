@@ -177,6 +177,129 @@ func TestNoEquipment(t *testing.T) {
 	}
 }
 
+// Someone with equipment trains without it for a while, such as on a trip, and goes back to exactly what they had.
+func TestBodyweightOnlyAndBack(t *testing.T) {
+	trip := with(answers("lose_weight", 30, "some"), "bodyweight_only", true)
+	for name, own := range map[string]obj{"standard workouts": nil, "own plan": answers("get_stronger", 45, "some", "lunge")} {
+		t.Run(name, func(t *testing.T) {
+			a := newApp(t)
+			ama := a.add("Ama", "Africa/Accra")
+			if own != nil {
+				ama.accept(own, ama.draft(own))
+				a.later(24 * time.Hour)
+			}
+			training0 := ama.want(200, "GET", "/v1/training", nil)
+			lift := ids(training0)[0][0]
+			reps := int(training0.num("workouts", 0, "exercises", 0, "rep_min")) + 1 // part of the way up its range
+			for range 2 {
+				ama.save(uuid.NewString(), a.finished("A", done(lift, 10, reps, reps, reps, reps)))
+				a.later(48 * time.Hour)
+			}
+			first := ids(ama.want(200, "GET", "/v1/training", nil))
+			swapped := first[1][0]
+			use := ""
+			for _, w := range ama.want(200, "GET", "/v1/training", nil).list("workouts") {
+				for _, e := range w.(obj)["exercises"].([]any) {
+					if e.(obj)["exercise_id"] == swapped {
+						use = e.(obj)["alternatives"].([]any)[0].(obj)["exercise_id"].(string)
+					}
+				}
+			}
+			ama.want(204, "PUT", "/v1/training/swaps/B/"+swapped, obj{"use": use})
+			ama.refused(409, "nothing_to_undo", "POST", "/v1/training/plan/usual", nil)
+			before, plan, gear := ama.want(200, "GET", "/v1/training", nil), ama.want(200, "GET", "/v1/training/plan", nil), ama.want(200, "GET", "/v1/me/equipment", nil)
+			target := ama.target(lift)
+
+			ama.accept(trip, ama.draft(trip))
+			away := ama.want(200, "GET", "/v1/training/plan", nil)
+			if away.get("bodyweight_only") != true || away.get("offer") != nil {
+				t.Errorf("on the trip: %s", away.Raw)
+			}
+			now := ama.want(200, "GET", "/v1/training", nil)
+			for _, w := range now.list("workouts") {
+				for _, e := range w.(obj)["exercises"].([]any) {
+					list := []string{e.(obj)["exercise_id"].(string)}
+					for _, x := range e.(obj)["alternatives"].([]any) {
+						list = append(list, x.(obj)["exercise_id"].(string))
+					}
+					for _, id := range list {
+						if e, _ := training.ExerciseByID(id); len(e.Equipment) > 0 {
+							t.Errorf("%s needs %v", id, e.Equipment)
+						}
+					}
+				}
+			}
+			if got := ama.want(200, "GET", "/v1/me/equipment", nil); string(got.Raw) != string(gear.Raw) {
+				t.Errorf("equipment changed: %s", got.Raw)
+			}
+			ama.refused(422, "invalid", "PUT", "/v1/training/plan", with(trip, "workouts", []obj{
+				{"label": "A", "exercises": []obj{{"exercise_id": "goblet_squat", "sets": 3}, {"exercise_id": "pushup", "sets": 3}, {"exercise_id": "plank", "sets": 3}}},
+				{"label": "B", "exercises": accepted(ama.draft(trip))[1]["exercises"]}}), "workouts[0].exercises[0]")
+
+			// A second set of workouts on the trip doesn't lose the way back.
+			a.later(48 * time.Hour)
+			next := with(with(trip, "kind", "another"), "turn", 0)
+			ama.accept(trip, ama.draft(next))
+			a.later(48 * time.Hour)
+			// Made with the equipment again, a plan follows the usual workouts: only what they didn't do there is new.
+			home := ama.draft(answers("get_stronger", 45, "some"))
+			for _, w := range home.list("workouts") {
+				for _, e := range w.(obj)["exercises"].([]any) {
+					if e.(obj)["exercise_id"] == lift && e.(obj)["is_new"] == true {
+						t.Errorf("%s is called new", lift)
+					}
+				}
+			}
+
+			ama.want(204, "POST", "/v1/training/plan/usual", nil)
+			after := ama.want(200, "GET", "/v1/training", nil)
+			if !slices.EqualFunc(ids(after), ids(before), slices.Equal) {
+				t.Errorf("workouts %v, want %v", ids(after), ids(before))
+			}
+			if got := ama.target(lift); string(got.Raw) != string(target.Raw) {
+				t.Errorf("target\n%s, want\n%s", got.Raw, target.Raw)
+			}
+			got := ama.want(200, "GET", "/v1/training/plan", nil)
+			if got.get("bodyweight_only") != false || got.get("offer") != nil || got.str("source") != plan.str("source") || got.str("goal") != plan.str("goal") || got.num("minutes") != plan.num("minutes") {
+				t.Errorf("plan: %s", got.Raw)
+			}
+			// The swap is a swap again, so it can be taken back.
+			ama.want(204, "DELETE", "/v1/training/swaps/B/"+swapped, nil)
+			if got := ids(ama.want(200, "GET", "/v1/training", nil)); !slices.EqualFunc(got, first, slices.Equal) {
+				t.Errorf("without the swap: %v, want %v", got, first)
+			}
+			ama.refused(409, "nothing_to_undo", "POST", "/v1/training/plan/usual", nil)
+
+			// An experience they change on their account during a trip is theirs to keep.
+			ama.accept(trip, ama.draft(trip))
+			ama.want(200, "PATCH", "/v1/me", obj{"experience": "regular"})
+			ama.want(204, "POST", "/v1/training/plan/usual", nil)
+			if got := ama.want(200, "GET", "/v1/me", nil).str("experience"); got != "regular" {
+				t.Errorf("experience %q", got)
+			}
+		})
+	}
+}
+
+// Weights reached before a trip carry over to a new plan made after it.
+func TestWeightsOutliveATrip(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	ama.save(uuid.NewString(), a.finished("A", done("goblet_squat", 10, 12, 12, 12)))
+	a.later(48 * time.Hour)
+	trip, home := with(answers("lose_weight", 30, "new"), "bodyweight_only", true), answers("stay_fit", 30, "new")
+	ama.accept(trip, ama.draft(trip))
+	a.later(48 * time.Hour)
+	ama.want(200, "PUT", "/v1/me/equipment", obj{"items": []string{"dumbbells", "chair", "band"}})
+	if got := ama.want(200, "GET", "/v1/training/plan", nil); got.get("offer") != nil {
+		t.Errorf("offered equipment on a trip: %s", got.Raw)
+	}
+	ama.accept(home, ama.draft(home))
+	if kg := ama.target("goblet_squat").num("sets", 0, "weight_kg"); kg != 10.5 {
+		t.Errorf("%v kg, want 10.5", kg)
+	}
+}
+
 func TestEquipmentChangesOfferNewWorkouts(t *testing.T) {
 	a := newApp(t)
 	ama := a.add("Ama", "Africa/Accra")

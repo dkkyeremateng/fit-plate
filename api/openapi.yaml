@@ -277,6 +277,7 @@ paths:
                 workouts_a_week: { $ref: '#/components/schemas/WorkoutsAWeek' }
                 experience: { $ref: '#/components/schemas/Experience' }
                 leave_out: { $ref: '#/components/schemas/LeaveOut' }
+                bodyweight_only: { $ref: '#/components/schemas/BodyweightOnly' }
                 workouts:
                   type: array
                   minItems: 2
@@ -316,7 +317,7 @@ paths:
       operationId: draftPlan
       summary: Make new workouts to look at. Nothing is saved
       description: |
-        Uses the equipment on your account. The same request gives the same workouts until your equipment or plan changes.
+        Uses the equipment on your account, or none with `bodyweight_only`. The same request gives the same workouts until your equipment or plan changes.
         When fewer than 3 exercises are possible, it returns 422 with the code `no_plan`.
       requestBody:
         required: true
@@ -332,6 +333,7 @@ paths:
                 workouts_a_week: { $ref: '#/components/schemas/WorkoutsAWeek' }
                 experience: { $ref: '#/components/schemas/Experience' }
                 leave_out: { $ref: '#/components/schemas/LeaveOut' }
+                bodyweight_only: { $ref: '#/components/schemas/BodyweightOnly' }
                 kind:
                   type: string
                   enum: [usual, another, fresh]
@@ -390,6 +392,18 @@ paths:
                 offer: { type: string, enum: [equipment_added, six_weeks], description: The `kind` of the offer. After `six_weeks` it is asked again in another six. }
       responses:
         '204': { description: Kept }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/plan/usual:
+    post:
+      tags: [Training]
+      operationId: usualPlan
+      summary: Go back from bodyweight workouts to the ones you did before
+      description: |
+        Brings back the last workouts without `bodyweight_only`, with their lasting swaps and your weights.
+        Your experience goes back too, unless you changed it on your account in the meantime. Fetch `/v1/me` again.
+        Returns 409 with the code `nothing_to_undo` when you are already on them.
+      responses:
+        '204': { description: Your usual workouts are back. Fetch `/v1/training` again }
         default: { $ref: '#/components/responses/Problem' }
   /v1/training/swaps/{label}/{exercise_id}:
     parameters:
@@ -629,6 +643,7 @@ components:
     PlanMinutes: { type: integer, enum: [15, 30, 45, 60], description: The most time for each workout. }
     WorkoutsAWeek: { type: integer, enum: [2, 3, 4] }
     LeaveOut: { type: array, uniqueItems: true, items: { type: string, enum: [lunge, overhead, floor] }, description: 'Lunges, overhead moves and getting on the floor. Only you see this.' }
+    BodyweightOnly: { type: boolean, default: false, description: 'Make workouts without equipment, such as for a trip. The equipment on your account stays as it is.' }
     Felt: { type: string, enum: [easy, good, hard, null], nullable: true }
     Answer:
       type: object
@@ -836,13 +851,14 @@ components:
           description: A light set to do first. Don't log it.
     Plan:
       type: object
-      required: [source, goal, minutes, workouts_a_week, leave_out, started_on, offer]
+      required: [source, goal, minutes, workouts_a_week, leave_out, bodyweight_only, started_on, offer]
       properties:
         source: { type: string, enum: [standard, rules], description: '`standard` is the workouts everyone starts with. The answers below are then only a starting point for a first plan.' }
         goal: { $ref: '#/components/schemas/Goal' }
         minutes: { $ref: '#/components/schemas/PlanMinutes' }
         workouts_a_week: { $ref: '#/components/schemas/WorkoutsAWeek' }
         leave_out: { $ref: '#/components/schemas/LeaveOut' }
+        bodyweight_only: { type: boolean, description: 'These workouts use no equipment, whatever you own. `/v1/training/plan/usual` goes back.' }
         started_on: { type: string, format: date, nullable: true, description: Null for the workouts you started with. }
         offer:
           type: object

@@ -11,12 +11,12 @@ let gear = null; // what is being changed: { items, kind: 'any' | 'fixed' | 'pla
 const redraws = [];
 export const onGear = fn => redraws.push(fn); // the sheets that show what you have
 
-export function gearRowHTML() {
+export function gearRowHTML(more = '') {
   if (!state.gear || !state.catalogue) return '';
   const own = state.catalogue.equipment.filter(e => state.gear.items.includes(e.id));
   return `
     <section class="slab"><div class="split"><h3>Your equipment</h3><button type="button" ${act('openGear')} aria-label="Change your equipment" class="link">Change</button></div>
-      ${own.length ? `<ul class="gear-list">${own.map(e => `<li>${gearIcon(e.id)}${esc(e.short_name)}</li>`).join('')}</ul>` : '<p class="muted">None, so your workouts use body weight only.</p>'}</section>`;
+      ${own.length ? `<ul class="gear-list">${own.map(e => `<li>${gearIcon(e.id)}${esc(e.short_name)}</li>`).join('')}</ul>` : '<p class="muted">None, so your workouts use body weight only.</p>'}${more}</section>`;
 }
 actions.openGear = () => {
   startGear();

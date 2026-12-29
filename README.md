@@ -63,6 +63,7 @@ An app that works out targets by itself must match `internal/training/testdata/p
 2. `POST /v1/training/plan/drafts` makes two workouts to look at and saves nothing. For **Try another**, send `"kind": "another"` with the `turn` you last got. On `no_plan`, ask them to leave out less.
 3. `PUT /v1/training/plan` uses them. Then fetch `/v1/training` again. A workout under way can still be saved as it was started.
 4. `POST /v1/training/plan/keep` turns an offer down. `DELETE /v1/training/plan` goes back to the standard workouts.
+5. For a trip, send `"bodyweight_only": true` with the answers in steps 2 and 3. The equipment on the account stays as it is. `POST /v1/training/plan/usual` then brings back the usual workouts, swaps, weights and experience.
 
 **To keep history on the phone**, start with `/v1/workouts/changes?after=0`, save `next_after`, and ask again from there.
 

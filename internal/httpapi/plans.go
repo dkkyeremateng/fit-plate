@@ -26,6 +26,7 @@ type planReply struct {
 	Minutes   int         `json:"minutes"`
 	Days      int         `json:"workouts_a_week"`
 	LeaveOut  []string    `json:"leave_out"`
+	BodyOnly  bool        `json:"bodyweight_only"`
 	StartedOn *string     `json:"started_on"`
 	Offer     *offerReply `json:"offer"`
 }
@@ -35,6 +36,14 @@ const (
 	offerAdded    = "equipment_added"
 	offerSixWeeks = "six_weeks"
 )
+
+// planItems is the equipment to make workouts for.
+func (l lifter) planItems(bodyweightOnly bool) []string {
+	if bodyweightOnly {
+		return []string{}
+	}
+	return l.gear.Items
+}
 
 // planOffer is the reason to make new workouts, or nil. What can't be done matters most.
 func (l lifter) planOffer(now time.Time) *offerReply {
@@ -55,11 +64,11 @@ func (l lifter) planOffer(now time.Time) *offerReply {
 	if out.Kind != "" {
 		return &out
 	}
-	if added := plan.AddedEquipment(l.gear.Items, l.user.Experience, true); len(added) > 0 {
+	if added := plan.AddedEquipment(l.planItems(plan.BodyweightOnly), l.user.Experience, true); len(added) > 0 {
 		out.Kind, out.Equipment = offerAdded, added
 		return &out
 	}
-	r := plan.Review(l.record.History, l.gear.Items, l.user.Experience, now, l.user.Location())
+	r := plan.Review(l.record.History, l.planItems(plan.BodyweightOnly), l.user.Experience, now, l.user.Location())
 	if r == nil {
 		return nil
 	}
@@ -76,7 +85,7 @@ func (s *server) replyPlan(w http.ResponseWriter, r *http.Request, u store.User)
 		return err
 	}
 	p := me.record.Plan
-	out := planReply{Source: p.Source, Goal: p.Goal, Minutes: p.Minutes, Days: p.Days, LeaveOut: p.LeaveOut, Offer: me.planOffer(s.store.Now())}
+	out := planReply{Source: p.Source, Goal: p.Goal, Minutes: p.Minutes, Days: p.Days, LeaveOut: p.LeaveOut, BodyOnly: p.BodyweightOnly, Offer: me.planOffer(s.store.Now())}
 	if !p.MadeAt.IsZero() {
 		day := p.MadeAt.In(u.Location()).Format(time.DateOnly)
 		out.StartedOn = &day
@@ -95,9 +104,10 @@ type planAnswers struct {
 	Days       int      `json:"workouts_a_week"`
 	Experience string   `json:"experience"`
 	LeaveOut   []string `json:"leave_out"`
+	BodyOnly   bool     `json:"bodyweight_only"`
 }
 
-func (in planAnswers) check(c *checker, equipment []string) training.PlanInputs {
+func (in planAnswers) check(c *checker, me lifter) training.PlanInputs {
 	level := slices.Index(experiences, in.Experience)
 	c.must(slices.Contains(training.Goals, in.Goal), "goal", "Use get_stronger, lose_weight or stay_fit.")
 	c.must(slices.Contains(training.PlanMinutes, in.Minutes), "minutes", "Use 15, 30, 45 or 60.")
@@ -107,7 +117,7 @@ func (in planAnswers) check(c *checker, equipment []string) training.PlanInputs 
 	for i, tag := range in.LeaveOut {
 		c.must(slices.Contains(training.LeaveOuts, tag) && !slices.Contains(in.LeaveOut[:i], tag), fmt.Sprintf("leave_out[%d]", i), "Use lunge, overhead or floor, once each.")
 	}
-	return training.PlanInputs{Goal: in.Goal, Level: level, Minutes: in.Minutes, Days: in.Days, LeaveOut: in.LeaveOut, Equipment: equipment}
+	return training.PlanInputs{Goal: in.Goal, Level: level, Minutes: in.Minutes, Days: in.Days, LeaveOut: in.LeaveOut, Equipment: me.planItems(in.BodyOnly), BodyweightOnly: in.BodyOnly}
 }
 
 func (s *server) draftPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -124,13 +134,17 @@ func (s *server) draftPlan(w http.ResponseWriter, r *http.Request, u store.User)
 		return err
 	}
 	var c checker
-	want := in.planAnswers.check(&c, me.gear.Items)
+	want := in.planAnswers.check(&c, me)
 	c.must(slices.Contains([]string{"usual", "another", "fresh"}, in.Kind), "kind", "Use usual, another or fresh.")
 	c.must(in.Turn >= 0 && in.Turn <= 100000, "turn", "Use the turn of the draft on screen.")
 	if len(c.wrong) > 0 {
 		return invalid(c.wrong...)
 	}
-	current, doing := me.record.Plan, me.record.Plan.Doing(me.record.Swaps)
+	current, swaps, err := s.planBefore(r, me, want)
+	if err != nil {
+		return err
+	}
+	doing := current.Doing(swaps)
 	added := current.AddedEquipment(want.Equipment, want.Level, false)
 	// The standard exercises only count as theirs once they have done them.
 	var now []string
@@ -208,7 +222,7 @@ func (s *server) usePlan(w http.ResponseWriter, r *http.Request, u store.User) e
 		return err
 	}
 	var c checker
-	plan := training.Plan{PlanInputs: in.planAnswers.check(&c, me.gear.Items), Source: training.Rules, Workouts: map[string][]training.Slot{}}
+	plan := training.Plan{PlanInputs: in.planAnswers.check(&c, me), Source: training.Rules, Workouts: map[string][]training.Slot{}}
 	at := map[string]int{}
 	for i, x := range in.Workouts {
 		_, twice := at[x.Label]
@@ -240,8 +254,20 @@ func (s *server) usePlan(w http.ResponseWriter, r *http.Request, u store.User) e
 	return s.replyPlan(w, r, u)
 }
 
+// planBefore is the plan that a new one follows. Someone back with their equipment carries on from what they did with it.
+func (s *server) planBefore(r *http.Request, me lifter, next training.PlanInputs) (training.Plan, training.Swaps, error) {
+	if me.record.Plan.BodyweightOnly && !next.BodyweightOnly {
+		return s.store.UsualPlan(r.Context(), me.user.ID)
+	}
+	return me.record.Plan, me.record.Swaps, nil
+}
+
 func (s *server) startPlan(r *http.Request, me lifter, plan training.Plan) error {
-	keep := training.Carry(me.record.Plan, plan, me.record.Swaps, me.gear, me.user.Experience, me.record.History, me.record.Answers)
+	before, swaps, err := s.planBefore(r, me, plan.PlanInputs)
+	if err != nil {
+		return err
+	}
+	keep := training.Carry(before, plan, swaps, me.gear, me.user.Experience, me.record.History, me.record.Answers)
 	return s.store.UsePlan(r.Context(), me.user.ID, plan, keep)
 }
 
@@ -252,11 +278,30 @@ func (s *server) dropPlan(w http.ResponseWriter, r *http.Request, u store.User) 
 	}
 	if me.record.Plan.Source != training.Standard { // otherwise there is nothing to go back from
 		plan := training.StandardPlan()
-		plan.PlanInputs = me.record.Plan.PlanInputs // their answers, for the next time they make a plan
-		plan.Equipment = me.gear.Items              // they know what they have, so don't offer straight away
+		plan.PlanInputs = me.record.Plan.PlanInputs                // their answers, for the next time they make a plan
+		plan.Equipment, plan.BodyweightOnly = me.gear.Items, false // they know what they have, so don't offer straight away
 		if err := s.startPlan(r, me, plan); err != nil {
 			return err
 		}
+	}
+	return noContent(w)
+}
+
+// usualPlan goes back from bodyweight workouts to the ones someone did before, with their swaps.
+func (s *server) usualPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	if !me.record.Plan.BodyweightOnly {
+		return problem{Status: http.StatusConflict, Code: "nothing_to_undo", Title: "You are already on your usual workouts."}
+	}
+	plan, swaps, err := s.store.UsualPlan(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.store.RestorePlan(r.Context(), u.ID, plan, swaps); err != nil {
+		return err
 	}
 	return noContent(w)
 }

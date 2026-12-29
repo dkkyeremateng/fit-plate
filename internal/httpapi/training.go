@@ -178,7 +178,9 @@ func (s *server) lifter(ctx context.Context, u store.User) (lifter, error) {
 
 // alternatives lists what can fill a slot, for people of this experience or more. After a swap, the planned exercise comes first.
 func (l lifter) alternatives(plan, doing training.Exercise, all []training.Exercise, level int) []training.Alternative {
-	list := l.gear.Alternatives(plan, level, l.record.Plan.LeaveOut, all)
+	gear := l.gear
+	gear.Items = l.planItems(l.record.Plan.BodyweightOnly)
+	list := gear.Alternatives(plan, level, l.record.Plan.LeaveOut, all)
 	if plan.ID != doing.ID {
 		list = append([]training.Alternative{{ExerciseID: plan.ID, Reason: "Your planned exercise"}}, list...)
 	}
