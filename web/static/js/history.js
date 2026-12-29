@@ -8,11 +8,11 @@ import { fromAPI, setsLabel } from './views.js';
 import { app } from './hub.js';
 
 const setCount = w => w.exercises.reduce((n, e) => n + e.sets.length, 0);
-function itemHTML(w, unsent) {
+function itemHTML(w, unsent, theirs) {
   return `
-    <details class="past"><summary><span><span class="b">${esc(w.name)}</span><br><span class="sm muted">${niceDay(w.performed_on)}${w.with_partner ? `, with ${esc(state.partner?.name || 'your partner')}` : ''}${unsent ? '. Saved on this phone' : ''}</span></span><span class="sm muted" style="flex:none">${plural(setCount(w), 'set')}</span></summary>
+    <details class="past"><summary><span><span class="b">${esc(w.name)}</span><br><span class="sm muted">${niceDay(w.performed_on)}${w.with_partner ? `, with ${theirs ? 'you' : esc(state.partner?.name || 'your partner')}` : ''}${unsent ? '. Saved on this phone' : ''}</span></span><span class="sm muted" style="flex:none">${plural(setCount(w), 'set')}</span></summary>
       <ul class="stack" style="gap:10px;padding-bottom:16px">${w.exercises.map(e => { const ex = known(e.exercise_id); return `<li><span class="sm muted">${esc(ex.name)}</span>${w.new_bests.includes(e.exercise_id) ? ' <span class="tag">New best</span>' : ''}<br><span class="tab">${setsLabel(ex, fromAPI(e.sets))}</span>${e.felt ? `<span class="sm muted">, felt ${e.felt}</span>` : ''}</li>`; }).join('')}</ul>
-      ${unsent ? '' : `<div class="pair" style="padding-bottom:16px">${button('Edit', act('openPast', w.id), 'quiet')}${button('Delete', act('deletePast', w.id), 'danger')}</div>`}</details>`;
+      ${unsent || theirs ? '' : `<div class="pair" style="padding-bottom:16px">${button('Edit', act('openPast', w.id), 'quiet')}${button('Delete', act('deletePast', w.id), 'danger')}</div>`}</details>`;
 }
 let shown = 6;
 export function pastHTML() {
@@ -22,6 +22,22 @@ export function pastHTML() {
       ${state.done || list.length ? `<div class="rule">${state.done ? itemHTML(state.done, true) : ''}${list.slice(0, shown).map(w => itemHTML(w)).join('')}</div>` : '<p class="muted">Your workouts show here once you finish one. You can also add one you did before.</p>'}
       ${state.history.next || list.length > shown ? button('Show older', act('showOlder'), 'quiet') : ''}</section>`;
 }
+export function theirPastHTML() {
+  const { list, next } = state.theirs.workouts;
+  return `
+    <section class="slab"><h2>Past workouts</h2>${list.length ? `<div class="rule">${list.slice(0, shown).map(w => itemHTML(w, false, true)).join('')}</div>` : '<p class="muted">No workouts yet.</p>'}
+      ${next || list.length > shown ? button('Show older', act('showOlderTheirs'), 'quiet') : ''}</section>`;
+}
+actions.showOlderTheirs = async () => {
+  const past = state.theirs.workouts;
+  shown += 20;
+  if (past.list.length >= shown || !past.next) return app.render();
+  try {
+    const more = await call('GET', `/v1/partner/workouts?limit=20&cursor=${encodeURIComponent(past.next)}`);
+    Object.assign(past, { list: [...past.list, ...more.workouts], next: more.next_cursor });
+  } catch (error) { shown = past.list.length; toast(why(error)); }
+  app.render();
+};
 actions.showOlder = async () => {
   shown += 20;
   if (state.history.list.length >= shown || !state.history.next) return app.render();

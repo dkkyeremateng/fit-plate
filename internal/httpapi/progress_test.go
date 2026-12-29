@@ -101,10 +101,12 @@ func TestWeeklyGoals(t *testing.T) {
 	same(t, "and so does the next", goal(), 4.0)
 	// The week before keeps what was planned then.
 	end := func(day string) time.Time { at, _ := time.Parse(time.DateOnly, day); return at }
+	planned, err := a.store.PlannedDays(t.Context(), ama.id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for monday, want := range map[string]int{"2026-03-02": 3, "2026-03-09": 2, "2026-03-16": 4} {
-		if n, err := a.store.PlannedDays(t.Context(), ama.id, end(monday)); err != nil || n != want {
-			t.Errorf("the week that ends before %s: %d workouts (%v), want %d", monday, n, err, want)
-		}
+		same(t, "the week that ends before "+monday, planned(end(monday)), want)
 	}
 }
 

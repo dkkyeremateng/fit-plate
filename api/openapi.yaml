@@ -28,6 +28,7 @@ tags:
   - name: Training
   - name: Workouts
   - name: Progress
+  - name: Partner
   - name: Service
 paths:
   /healthz:
@@ -321,28 +322,174 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
   /v1/partner:
     get:
-      tags: [Account]
+      tags: [Partner]
       operationId: getPartner
-      summary: Who you are linked with
+      summary: Who you are linked with, and what you each share
+      responses:
+        '200': { $ref: '#/components/responses/Partner' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Partner]
+      operationId: unlinkPartner
+      summary: Unlink
+      description: Sharing stops at once, both ways. You each keep your own data. It doesn't need your partner's agreement.
+      responses:
+        '204': { description: 'Unlinked, or there was no link' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/sharing:
+    put:
+      tags: [Partner]
+      operationId: setSharing
+      summary: Choose what your partner can see
+      description: Works at once. The two of you don't have to choose the same.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Sharing' }
+      responses:
+        '200': { $ref: '#/components/responses/Partner' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/invite:
+    post:
+      tags: [Partner]
+      operationId: invitePartner
+      summary: Make an invite code
+      description: The code works once, for 7 days, and takes the place of any earlier one. It is only shown here, so keep it on the phone. Nothing is shared until it is accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sharing]
+              additionalProperties: false
+              properties:
+                sharing: { $ref: '#/components/schemas/Sharing' }
       responses:
         '200':
-          description: The link. `partner` is null when there isn't one
+          description: The code
           content:
             application/json:
               schema:
                 type: object
-                required: [partner]
+                required: [code, expires_at]
                 properties:
-                  partner:
+                  code: { type: string, example: ABCD-2345 }
+                  expires_at: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Partner]
+      operationId: cancelInvite
+      summary: Take back your invite
+      responses:
+        '204': { description: 'Gone, or there was none' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/invite/check:
+    post:
+      tags: [Partner]
+      operationId: checkInvite
+      summary: See who a code is from, before accepting it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              additionalProperties: false
+              properties:
+                code: { type: string, maxLength: 40, description: 'Small letters, spaces and dashes don''t matter.' }
+      responses:
+        '200':
+          description: Who sent it and what they will share
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, expires_at, shares]
+                properties:
+                  name: { type: string }
+                  expires_at: { type: string, format: date-time }
+                  shares: { $ref: '#/components/schemas/Sharing' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/invite/accept:
+    post:
+      tags: [Partner]
+      operationId: acceptInvite
+      summary: Accept a code and link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, sharing]
+              additionalProperties: false
+              properties:
+                code: { type: string, maxLength: 40 }
+                sharing: { $ref: '#/components/schemas/Sharing' }
+      responses:
+        '200': { $ref: '#/components/responses/Partner' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/progress:
+    get:
+      tags: [Partner]
+      operationId: getPartnerProgress
+      summary: Your partner's progress, and your streak together
+      responses:
+        '200':
+          description: Each part is null when it isn't shared. The streak needs workouts shared by both of you
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [weight, activity, streak]
+                properties:
+                  weight:
+                    nullable: true
+                    allOf: [{ $ref: '#/components/schemas/WeightProgress' }]
+                  activity:
+                    nullable: true
+                    allOf: [{ $ref: '#/components/schemas/ActivityProgress' }]
+                  streak:
                     type: object
                     nullable: true
-                    required: [user_id, name, linked_on, can_log_for_them, they_can_log_for_you]
+                    description: Weeks in a row, Monday to Sunday, in which you both met your weekly goals. This week counts once you are both done, and never ends a streak before it is over.
+                    required: [weeks, best, starts_on, you_to_go, partner_to_go]
                     properties:
-                      user_id: { $ref: '#/components/schemas/ID' }
-                      name: { type: string }
-                      linked_on: { type: string, format: date }
-                      can_log_for_them: { type: boolean, description: They let you record their sets when you train on one phone. }
-                      they_can_log_for_you: { type: boolean }
+                      weeks: { type: integer }
+                      best: { type: integer }
+                      starts_on: { type: string, format: date, description: The first full week since you linked. }
+                      you_to_go: { $ref: '#/components/schemas/ToGo' }
+                      partner_to_go: { $ref: '#/components/schemas/ToGo' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/workouts:
+    get:
+      tags: [Partner]
+      operationId: listPartnerWorkouts
+      summary: Your partner's finished workouts, newest first
+      description: Refused with `not_shared` when they don't share workouts. `felt` is always null here.
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 200 }, description: '`next_cursor` from the page before.' }
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkoutPage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/walks/{date}:
+    parameters:
+      - $ref: '#/components/parameters/Date'
+    put:
+      tags: [Partner]
+      operationId: setPartnerWalk
+      summary: Save a walk together for your partner
+      description: Only when they let you log for them. Save your own with `PUT /v1/walks/{date}`.
+      responses:
+        '204': { description: Saved }
         default: { $ref: '#/components/responses/Problem' }
   /v1/catalogue:
     get:
@@ -636,12 +783,7 @@ paths:
           description: One page
           content:
             application/json:
-              schema:
-                type: object
-                required: [workouts, next_cursor]
-                properties:
-                  workouts: { type: array, items: { $ref: '#/components/schemas/Workout' } }
-                  next_cursor: { type: string, nullable: true, description: Null on the last page. }
+              schema: { $ref: '#/components/schemas/WorkoutPage' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/workouts/changes:
     get:
@@ -827,6 +969,43 @@ components:
     Problem:
       description: Something was wrong. `code` is fixed, so apps can rely on it; the text may change.
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Partner:
+      description: The link and what you each share
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [partner, sharing, invite]
+            properties:
+              partner:
+                type: object
+                nullable: true
+                description: Null when you aren't linked.
+                required: [user_id, name, linked_on, can_log_for_them, they_can_log_for_you, shares]
+                properties:
+                  user_id: { $ref: '#/components/schemas/ID' }
+                  name: { type: string }
+                  linked_on: { type: string, format: date }
+                  can_log_for_them: { type: boolean, description: They let you record their sets when you train on one phone. }
+                  they_can_log_for_you: { type: boolean }
+                  shares:
+                    type: object
+                    description: What they let you see.
+                    required: [workouts, weight]
+                    properties:
+                      workouts: { type: boolean }
+                      weight: { type: boolean }
+              sharing:
+                description: What you share. Null when you aren't linked, or haven't chosen yet. Then your partner sees nothing, so ask.
+                nullable: true
+                allOf: [{ $ref: '#/components/schemas/Sharing' }]
+              invite:
+                type: object
+                nullable: true
+                description: Your open invite. The code itself can't be read again.
+                required: [expires_at]
+                properties:
+                  expires_at: { type: string, format: date-time }
   schemas:
     ID: { type: string, format: uuid, example: 0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2f11 }
     Label: { type: string, enum: [A, B], description: For the app only. Show people the workout's name instead. }
@@ -848,6 +1027,26 @@ components:
         time: { $ref: '#/components/schemas/TimeOfDay' }
         this_device: { type: boolean, description: Whether this phone gets them. }
         public_key: { type: string, description: What a browser needs to subscribe. }
+    WorkoutPage:
+      type: object
+      required: [workouts, next_cursor]
+      properties:
+        workouts: { type: array, items: { $ref: '#/components/schemas/Workout' } }
+        next_cursor: { type: string, nullable: true, description: Null on the last page. }
+    Sharing:
+      type: object
+      required: [workouts, weight, log_for_me]
+      additionalProperties: false
+      properties:
+        workouts: { type: boolean, description: 'Finished workouts, bests, walks and weekly goals, including earlier ones.' }
+        weight: { type: boolean, description: 'Every weight, the average and the change, including earlier ones.' }
+        log_for_me: { type: boolean, description: Your partner can record your sets when you train on one phone. }
+    ToGo:
+      type: object
+      required: [workouts, walks]
+      properties:
+        workouts: { type: integer }
+        walks: { type: integer }
     WeightProgress:
       type: object
       required: [average_kg, change_kg, days]
@@ -910,7 +1109,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, server_error]
         title: { type: string }
         fields:
           type: array

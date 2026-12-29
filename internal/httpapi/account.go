@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -269,23 +268,3 @@ func (s *server) setEquipment(w http.ResponseWriter, r *http.Request, u store.Us
 
 // cents rounds a weight to 10 g, so the same weight always compares equal.
 func cents(kg float64) float64 { return math.Round(kg*100) / 100 }
-
-func (s *server) getPartner(w http.ResponseWriter, r *http.Request, u store.User) error {
-	type partnerReply struct {
-		UserID           string `json:"user_id"`
-		Name             string `json:"name"`
-		LinkedOn         string `json:"linked_on"`
-		CanLogForThem    bool   `json:"can_log_for_them"`
-		TheyCanLogForYou bool   `json:"they_can_log_for_you"`
-	}
-	out := struct {
-		Partner *partnerReply `json:"partner"`
-	}{}
-	p, err := s.store.Partner(r.Context(), u.ID)
-	if err == nil {
-		out.Partner = &partnerReply{p.User.ID, p.User.Name, p.LinkedAt.In(u.Location()).Format(time.DateOnly), p.CanLogForThem, p.TheyCanLogForYou}
-	} else if !errors.Is(err, store.ErrNotFound) {
-		return err
-	}
-	return reply(w, out)
-}

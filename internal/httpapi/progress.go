@@ -66,10 +66,11 @@ func (s *server) weights(r *http.Request, u store.User) (*weightReply, error) {
 func (s *server) activity(r *http.Request, u store.User) (*activityReply, error) {
 	today, out := s.today(u), &activityReply{Lifts: []liftReply{}}
 	out.Goals.Walks = training.WalksAWeek
-	var err error
-	if out.Goals.Workouts, err = s.store.PlannedDays(r.Context(), u.ID, weekEnd(u, today)); err != nil {
+	planned, err := s.store.PlannedDays(r.Context(), u.ID)
+	if err != nil {
 		return nil, err
 	}
+	out.Goals.Workouts = planned(weekEnd(u, today))
 	from := training.AddDays(today, -recentDays)
 	if out.WorkoutDays, err = s.store.WorkoutDays(r.Context(), u.ID, from); err != nil {
 		return nil, err

@@ -34,7 +34,9 @@ async function run() {
   const id = state.me.id, still = () => state.me?.id === id;
   try {
     if (state.mePatch) await sendMe(still);
-    for (const key of Object.keys(state.days)) if (still()) await sendDay(key, still);
+    const days = Object.keys(state.days);
+    for (const key of days) if (still()) await sendDay(key, still);
+    if (still() && !state.stale && state.partner && days.some(k => k.includes('walks'))) await fetchTheirs(); // the streak may have changed
     for (const key of Object.keys(state.outbox)) if (still()) await send(key, still);
     if (still() && state.stale) await fetchTraining();
     sub.online = true;
@@ -53,7 +55,8 @@ function failed(error) {
   else if (error.later) {
     wait = Math.min(300, wait * 2 || 5);
     syncSoon(wait * 1000);
-  } else console.error(error);
+  } else if (error.code === 'partner_not_available') setTimeout(refresh, 0, true); // your partner just changed what you can do
+  else console.error(error);
 }
 
 async function sendMe(still) {
@@ -114,6 +117,7 @@ export function changeDay(kind, day, value) {
   syncSoon(400);
 }
 function applyDay({ weight, activity }, key, value) {
+  if (key.startsWith('partner')) return;
   const [kind, day] = key.split('/');
   if (kind === 'weights') weight.days = [...weight.days.filter(w => w.logged_on !== day), ...(value === null ? [] : [{ logged_on: day, weight_kg: value }])].sort((a, b) => a.logged_on.localeCompare(b.logged_on));
   else activity.walk_days = [...activity.walk_days.filter(d => d !== day), ...(value === null ? [] : [day])];
@@ -145,12 +149,40 @@ export async function fetchTraining() {
   const unsent = () => waiting().some(x => x.remove || x.body.status === 'finished');
   const [bests, progress, history, plan, ...answers] = await Promise.all([call('GET', '/v1/bests'), call('GET', '/v1/progress'), call('GET', '/v1/workouts?limit=20'), call('GET', '/v1/training/plan'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
   if (state.me?.id !== id) return;
+  await fetchTheirs();
+  if (state.me?.id !== id) return;
   state.training = Object.fromEntries(modes.map((mode, i) => [mode, answers[i]]));
   state.plan = plan;
   state.bests = bests.bests;
   state.progress = progress;
   state.history = { list: history.workouts, next: history.next_cursor };
   if (!unsent()) Object.assign(state, { stale: false, done: null }); // otherwise these are from before that workout
+  save();
+  saveCopies();
+}
+
+// What your partner lets you see. Anything they stop sharing leaves this phone here.
+async function fetchTheirs() {
+  const id = state.me.id, before = state.partner?.user_id;
+  let theirs = null;
+  if (before) {
+    try {
+      const [progress, list] = await Promise.all([call('GET', '/v1/partner/progress'), state.partner.shares?.workouts ? call('GET', '/v1/partner/workouts?limit=20') : null]);
+      theirs = { progress, workouts: list && { list: list.workouts, next: list.next_cursor } };
+    } catch (error) {
+      if (error.status !== 403 && error.status !== 404) throw error; // they changed their mind a moment ago
+    }
+  }
+  if (state.me?.id !== id || state.partner?.user_id !== before) return;
+  state.theirs = theirs;
+  saveCopies();
+}
+// The answer to /v1/partner.
+export function usePartner({ partner, sharing, invite }) {
+  if (partner?.user_id !== state.partner?.user_id) state.theirs = null;
+  Object.assign(state, { partner, sharing, invite });
+  if (!invite) state.inviteCode = null;
+  if (!partner?.can_log_for_them && !state.draft) state.choices.together = false;
   save();
   saveCopies();
 }
@@ -164,7 +196,8 @@ export async function refresh(force) {
     signedInAs(me);
     const [partner, gear, catalogue, said] = await Promise.all([call('GET', '/v1/partner'), call('GET', '/v1/me/equipment'), call('GET', '/v1/catalogue'), call('GET', '/v1/me/exercises')]);
     if (state.me.id !== me.id) return;
-    Object.assign(state, { partner: partner.partner, gear, catalogue, said: said.exercises, stale: true });
+    usePartner(partner);
+    Object.assign(state, { gear, catalogue, said: said.exercises, stale: true });
     saveCopies();
     fetchedAt = Date.now();
     sub.online = true;

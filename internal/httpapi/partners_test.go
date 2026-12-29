@@ -1,0 +1,227 @@
+package httpapi
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"fitplate/internal/training"
+)
+
+func share(workouts, weight, log bool) obj {
+	return obj{"workouts": workouts, "weight": weight, "log_for_me": log}
+}
+
+func (p person) shares(workouts, weight, log bool) {
+	p.t.Helper()
+	p.want(200, "PUT", "/v1/partner/sharing", share(workouts, weight, log))
+}
+
+func (p person) partner() answer {
+	p.t.Helper()
+	return p.want(200, "GET", "/v1/partner", nil)
+}
+
+const squatID = "0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2f11"
+
+// Every switch hides its data when it is off, nothing is shared before someone chooses, and unlinking hides everything.
+func TestSharing(t *testing.T) {
+	a := newApp(t)
+	ama, kofi, esi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra"), a.add("Esi", "Africa/Accra")
+	kofi.weigh("2026-03-01", 86.4)
+	kofi.walk("2026-03-02")
+	kofi.save(squatID, a.finished("A", felt(done("goblet_squat", 10, 12, 12), "hard")))
+	a.link(ama, kofi, false)
+
+	see := func(workouts, weight, streak bool) {
+		t.Helper()
+		got := ama.want(200, "GET", "/v1/partner/progress", nil)
+		same(t, "workouts shown", got.get("activity") != nil, workouts)
+		same(t, "weight shown", got.get("weight") != nil, weight)
+		same(t, "streak shown", got.get("streak") != nil, streak)
+		same(t, "told workouts are shared", ama.partner().get("partner", "shares", "workouts"), workouts)
+		same(t, "told weight is shared", ama.partner().get("partner", "shares", "weight"), weight)
+		if raw := string(got.Raw); strings.Contains(raw, "86.4") != weight || strings.Contains(raw, "goblet_squat") != workouts {
+			t.Errorf("workouts %v and weight %v, but the answer is %s", workouts, weight, raw)
+		}
+		if !workouts {
+			ama.refused(403, "not_shared", "GET", "/v1/partner/workouts", nil)
+			return
+		}
+		list := ama.want(200, "GET", "/v1/partner/workouts", nil)
+		same(t, "the workout", list.get("workouts", 0, "id"), squatID)
+		same(t, "how hard it felt stays private", list.get("workouts", 0, "exercises", 0, "felt"), nil)
+	}
+	see(false, false, false)
+	same(t, "nothing chosen yet", kofi.partner().get("sharing"), nil)
+	kofi.shares(false, false, false)
+	see(false, false, false)
+	kofi.shares(true, false, false)
+	see(true, false, false) // the streak needs both
+	ama.shares(false, true, false)
+	see(true, false, false)
+	ama.shares(true, false, false)
+	see(true, false, true)
+	kofi.shares(false, true, false)
+	see(false, true, false)
+	kofi.shares(true, true, true)
+	see(true, true, true)
+	same(t, "what Kofi chose", kofi.partner().get("sharing"), share(true, true, true))
+	same(t, "Kofi sees no weight", kofi.want(200, "GET", "/v1/partner/progress", nil).get("weight"), nil)
+
+	// Looking isn't editing, and nobody else gets in.
+	ama.refused(404, "not_found", "GET", "/v1/workouts/"+squatID, nil)
+	ama.refused(404, "not_found", "DELETE", "/v1/workouts/"+squatID, nil)
+	esi.refused(404, "not_found", "GET", "/v1/partner/progress", nil)
+	esi.refused(404, "not_found", "GET", "/v1/partner/workouts", nil)
+	esi.refused(404, "not_found", "PUT", "/v1/partner/walks/2026-03-02", nil)
+	esi.refused(404, "not_found", "PUT", "/v1/partner/sharing", share(true, true, true))
+	ama.refused(422, "invalid", "PUT", "/v1/partner/sharing", obj{"workouts": true}, "sharing")
+
+	ama.want(204, "DELETE", "/v1/partner", nil)
+	ama.want(204, "DELETE", "/v1/partner", nil)
+	for _, p := range []person{ama, kofi} {
+		same(t, "partner after unlinking", p.partner().get("partner"), nil)
+		same(t, "sharing after unlinking", p.partner().get("sharing"), nil)
+		p.refused(404, "not_found", "GET", "/v1/partner/progress", nil)
+		p.refused(404, "not_found", "GET", "/v1/partner/workouts", nil)
+		p.refused(404, "not_found", "PUT", "/v1/partner/walks/2026-03-02", nil)
+	}
+	same(t, "Kofi keeps their workouts", len(kofi.want(200, "GET", "/v1/workouts", nil).list("workouts")), 1)
+	same(t, "and weights", len(kofi.progress().list("weight", "days")), 1)
+	a.later(time.Minute)
+	a.link(ama, kofi, false) // linking again doesn't bring the old choices back
+	see(false, false, false)
+}
+
+func TestLogForMe(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "America/New_York")
+	a.link(ama, kofi, false)
+	ama.refused(409, "partner_not_available", "PUT", "/v1/partner/walks/2026-03-02", nil)
+	kofi.shares(false, false, true)
+	ama.want(200, "GET", "/v1/training?mode=shared", nil)
+	ama.want(204, "PUT", "/v1/partner/walks/2026-03-02", nil)
+	same(t, "Kofi's walks", kofi.progress().list("activity", "walk_days"), []any{"2026-03-02"})
+	same(t, "Ama's walks", ama.progress().list("activity", "walk_days"), []any{})
+	a.at("2026-03-04T02:00:00Z") // still the 3rd in New York
+	ama = ama.signIn()
+	ama.want(204, "PUT", "/v1/partner/walks/2026-03-04", nil)
+	same(t, "a day that hasn't started there", kofi.progress().list("activity", "walk_days"), []any{"2026-03-02", "2026-03-03"})
+	kofi.shares(false, false, false)
+	kofi.shares(false, false, false)
+	ama.refused(409, "partner_not_available", "PUT", "/v1/partner/walks/2026-03-02", nil)
+	ama.refused(409, "partner_not_available", "GET", "/v1/training?mode=shared", nil)
+	kofi.shares(false, false, true) // off and on in the same moment
+	same(t, "allowed again", ama.partner().get("partner", "can_log_for_them"), true)
+}
+
+func TestInvites(t *testing.T) {
+	a := newApp(t)
+	ama, kofi, esi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra"), a.add("Esi", "Africa/Accra")
+	invite := func(p person, x obj) string {
+		t.Helper()
+		return p.want(200, "POST", "/v1/partner/invite", obj{"sharing": x}).str("code")
+	}
+	ama.refused(422, "invalid", "POST", "/v1/partner/invite", obj{"sharing": obj{"workouts": true, "weight": true}}, "sharing")
+	first := invite(ama, share(true, true, true))
+	code := invite(ama, share(true, false, false))
+	if len(code) != 9 || code[4] != '-' {
+		t.Errorf("code %q", code)
+	}
+	same(t, "the invite", ama.partner().get("invite", "expires_at"), "2026-03-09T18:00:00Z")
+	check := func(p person, code string) answer {
+		return p.call("POST", "/v1/partner/invite/check", obj{"code": code})
+	}
+	same(t, "the earlier code", check(kofi, first).str("code"), "invite_not_found")
+	same(t, "a wrong code", check(kofi, "ABCD-2345").str("code"), "invite_not_found")
+	same(t, "an empty code", check(kofi, "").str("code"), "invite_not_found")
+	same(t, "your own code", check(ama, code).str("code"), "own_invite")
+	got := check(kofi, " "+strings.ToLower(strings.ReplaceAll(code, "-", " "))+" ")
+	same(t, "who it is from", got.get("name"), "Ama")
+	same(t, "what they share", got.get("shares"), share(true, false, false))
+	same(t, "looking doesn't link", kofi.partner().get("partner"), nil)
+
+	accept := func(p person, code string, x obj) answer {
+		return p.call("POST", "/v1/partner/invite/accept", obj{"code": code, "sharing": x})
+	}
+	same(t, "accepting your own", accept(ama, code, share(true, true, true)).str("code"), "invite_not_found")
+	kofis := invite(kofi, share(true, true, true))
+	got = accept(kofi, code, share(false, true, true))
+	same(t, "status", got.Status, 200)
+	same(t, "Kofi's partner", got.get("partner", "name"), "Ama")
+	same(t, "Kofi's choices", got.get("sharing"), share(false, true, true))
+	same(t, "what Kofi can see", got.get("partner", "shares"), obj{"workouts": true, "weight": false})
+	same(t, "Ama's choices", ama.partner().get("sharing"), share(true, false, false))
+	same(t, "Ama can log for Kofi", ama.partner().get("partner", "can_log_for_them"), true)
+	same(t, "Kofi can't log for Ama", got.get("partner", "can_log_for_them"), false)
+
+	same(t, "a used code", check(esi, code).str("code"), "invite_not_found")
+	same(t, "Kofi's own invite went too", check(esi, kofis).str("code"), "invite_not_found")
+	ama.refused(409, "already_linked", "POST", "/v1/partner/invite", obj{"sharing": share(true, true, true)})
+	esis := invite(esi, share(true, true, true))
+	same(t, "a third person", accept(kofi, esis, share(true, true, true)).str("code"), "already_linked")
+
+	kofi.want(204, "DELETE", "/v1/partner", nil)
+	esi.want(204, "DELETE", "/v1/partner/invite", nil)
+	same(t, "a cancelled code", check(kofi, esis).str("code"), "invite_not_found")
+	same(t, "no invite", esi.partner().get("invite"), nil)
+	code = invite(esi, share(true, true, true))
+	a.later(7 * 24 * time.Hour)
+	same(t, "after 7 days", accept(kofi, code, share(true, true, true)).str("code"), "invite_not_found")
+	same(t, "the old invite isn't shown", esi.partner().get("invite"), nil)
+
+	for range 30 {
+		got = check(kofi, "ABCD-2345")
+	}
+	same(t, "guessing", got.str("code"), "too_many_tries")
+}
+
+func TestStreak(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-04T18:00:00Z") // a Wednesday, so the first full week starts on the 9th
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, false)
+	ama.shares(true, false, false)
+	kofi.shares(true, false, false)
+	n := 0
+	week := func(p person, monday string, workouts int) {
+		t.Helper()
+		for i := range 4 {
+			p.walk(training.AddDays(monday, i))
+		}
+		for i := range workouts {
+			n++
+			w := a.finished("A", done("goblet_squat", 10, 12))
+			delete(w, "finished_at")
+			w["performed_on"] = training.AddDays(monday, i)
+			p.save(testID(n), w)
+		}
+	}
+	streak := func() any {
+		t.Helper()
+		return ama.want(200, "GET", "/v1/partner/progress", nil).get("streak")
+	}
+	toGo := func(workouts, walks float64) obj { return obj{"workouts": workouts, "walks": walks} }
+	want := func(weeks, best float64, you, them obj) obj {
+		return obj{"weeks": weeks, "best": best, "starts_on": "2026-03-09", "you_to_go": you, "partner_to_go": them}
+	}
+	same(t, "before it starts", streak(), want(0, 0, toGo(3, 4), toGo(3, 4)))
+	a.at("2026-03-15T18:00:00Z")
+	week(ama, "2026-03-09", 3)
+	week(kofi, "2026-03-09", 2)
+	same(t, "one workout short", streak(), want(0, 0, toGo(0, 0), toGo(1, 0)))
+	a.at("2026-03-16T18:00:00Z") // adding the missing one later still counts
+	week(kofi, "2026-03-09", 3)
+	same(t, "next Monday", streak(), want(1, 1, toGo(3, 4), toGo(3, 4)))
+	a.at("2026-03-25T18:00:00Z")
+	same(t, "after a missed week", streak(), want(0, 1, toGo(3, 4), toGo(3, 4)))
+	kofi.shares(false, false, false)
+	same(t, "hidden", streak(), nil)
+	kofi.shares(true, false, false)
+	same(t, "and back, not reset", streak(), want(0, 1, toGo(3, 4), toGo(3, 4)))
+}
+
+func testID(n int) string {
+	return "0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2" + string("0123456789abcdef"[n/16]) + string("0123456789abcdef"[n%16]) + "0"
+}

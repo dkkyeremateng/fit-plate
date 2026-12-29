@@ -78,35 +78,46 @@ func number(r *http.Request, name string, usual, least, most int64) (int64, erro
 	return n, nil
 }
 
+type workoutsReply struct {
+	Workouts []workoutReply `json:"workouts"`
+	Next     *string        `json:"next_cursor"`
+}
+
 func (s *server) listWorkouts(w http.ResponseWriter, r *http.Request, u store.User) error {
-	limit, err := number(r, "limit", 20, 1, 100)
+	out, err := s.history(r, u)
 	if err != nil {
 		return err
+	}
+	return reply(w, out)
+}
+
+// history reads a page of someone's finished workouts.
+func (s *server) history(r *http.Request, u store.User) (*workoutsReply, error) {
+	limit, err := number(r, "limit", 20, 1, 100)
+	if err != nil {
+		return nil, err
 	}
 	var after *store.Place
 	if raw := r.URL.Query().Get("cursor"); raw != "" {
 		text, err := base64.RawURLEncoding.DecodeString(raw)
 		if err != nil || json.Unmarshal(text, &after) != nil || after == nil {
-			return invalid(fieldError{"cursor", "Use next_cursor from the page before."})
+			return nil, invalid(fieldError{"cursor", "Use next_cursor from the page before."})
 		}
 	}
 	list, err := s.store.History(r.Context(), u.ID, after, int(limit)+1)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	record, err := s.store.Record(r.Context(), u.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	out := struct {
-		Workouts []workoutReply `json:"workouts"`
-		Next     *string        `json:"next_cursor"`
-	}{Workouts: []workoutReply{}}
+	out := &workoutsReply{Workouts: []workoutReply{}}
 	if len(list) > int(limit) {
 		list = list[:limit]
 		raw, err := json.Marshal(list[limit-1].Place())
 		if err != nil {
-			return err
+			return nil, err
 		}
 		next := base64.RawURLEncoding.EncodeToString(raw)
 		out.Next = &next
@@ -115,7 +126,7 @@ func (s *server) listWorkouts(w http.ResponseWriter, r *http.Request, u store.Us
 	for _, x := range list {
 		out.Workouts = append(out.Workouts, replyWorkout(x, fresh))
 	}
-	return reply(w, out)
+	return out, nil
 }
 
 func (s *server) listChanges(w http.ResponseWriter, r *http.Request, u store.User) error {

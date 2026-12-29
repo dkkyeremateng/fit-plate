@@ -1,7 +1,7 @@
 // Everything the app knows, kept on the phone so a workout never needs a connection.
 // `copies` came from the API and can be fetched again. `own` was made here, and is only safe once it has been sent.
-const copies = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress'];
-const own = ['draft', 'outbox', 'done', 'choices', 'mePatch', 'days', 'stale'];
+const copies = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress', 'sharing', 'invite', 'theirs'];
+const own = ['draft', 'outbox', 'done', 'choices', 'mePatch', 'days', 'inviteCode', 'stale'];
 const empty = () => ({
   me: null, partner: null, gear: null, catalogue: null,
   plan: null,                          // what the workouts were made for, and any offer of new ones
@@ -9,6 +9,10 @@ const empty = () => ({
   training: {},                        // the answer to /v1/training for each mode
   bests: [], history: { list: [], next: null },
   progress: null,                      // the answer to /v1/progress
+  sharing: null,                       // what your partner can see, or null before you choose
+  invite: null,                        // your open invite. The code is in inviteCode, on the phone that made it
+  theirs: null,                        // what your partner shares: { progress, workouts: { list, next } }
+  inviteCode: null,
   draft: null,                         // the workout under way
   outbox: {},                          // workouts the API hasn't got yet, by ID
   done: null,                          // the workout just finished, until the API has it
@@ -16,7 +20,8 @@ const empty = () => ({
   days: {},                            // weights and walks the API hasn't got yet: 'weights/2026-03-02' -> kg, or null to remove it
   stale: false,                        // targets need fetching again
   // hiddenDemos: exercises shown without their figure. cooled: the last workout whose cool-down was done to the end
-  choices: { together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null }
+  // seenTheirs: your partner's last workout you looked at. walkedTogether: the last day you marked a walk for both
+  choices: { together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null, seenTheirs: null, walkedTogether: null }
 });
 
 export const state = empty();

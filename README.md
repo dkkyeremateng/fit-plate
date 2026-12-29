@@ -84,6 +84,14 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 2. Offline, keep only the newest value for each day and send it later. Days follow the time zone on the account.
 3. The average is for the last seven days. Show a change from the week before only when both weeks have three weights, as `WeightTrend` in `internal/training/progress.go` does.
 
+**Partners** link in the app, or from the command line as above. All of it needs a connection:
+
+1. `POST /v1/partner/invite` makes a code that works once, for 7 days. Keep it on the phone, because the API only stores a hash. The other person sends it to `/v1/partner/invite/check` to see who it is from, then to `/v1/partner/invite/accept`. Both send what they want to share.
+2. `PUT /v1/partner/sharing` changes that at any time. When `sharing` in `GET /v1/partner` is null, they haven't chosen yet, so nothing is shown to their partner: ask them. That is how people linked from the command line start.
+3. `GET /v1/partner/progress` and `GET /v1/partner/workouts` show what the partner shares, and the streak when both share workouts. Replace what is on the phone with each answer, so anything they stop sharing goes away.
+4. `PUT /v1/partner/walks/{date}` saves a walk together, with the same permission as recording their sets.
+5. `DELETE /v1/partner` unlinks. Each person keeps their own data.
+
 **Workout plans** need a connection to make, and work offline once accepted:
 
 1. `GET /v1/training/plan` has the answers behind someone's workouts, and `offer` when new workouts make sense: equipment was added or removed, or six steady weeks have passed.
@@ -104,7 +112,7 @@ Ignore fields you don't know, because new ones can appear.
 | `api` | The contract |
 | `cmd/fitplate` | The program: server, accounts, backups |
 | `internal/httpapi` | Requests, sign-in, checks |
-| `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests, weight averages |
+| `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests, weight averages, the streak |
 | `internal/push` | Reminders: who is due, and sending them |
 | `internal/store` | SQLite and its migrations |
 | `web` | The web app: plain files with no build step, included in the program |

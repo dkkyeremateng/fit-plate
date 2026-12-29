@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"time"
 
 	"fitplate/internal/training"
@@ -66,13 +65,26 @@ func (s *Store) RemoveWalk(ctx context.Context, userID, day string) error {
 	return err
 }
 
-// PlannedDays is how many workouts someone planned for the week that ends just before a moment. A plan counts for the
+// PlannedDays finds how many workouts someone planned for the week that ends just before a moment. A plan counts for the
 // whole week it was made in, and a later one never changes a week that is over.
-func (s *Store) PlannedDays(ctx context.Context, userID string, end time.Time) (int, error) {
-	var days int
-	err := s.db.QueryRowContext(ctx, "SELECT days FROM workout_plans WHERE user_id = ? AND created_at < ? ORDER BY created_at DESC, id DESC LIMIT 1", userID, end.UnixMilli()).Scan(&days)
-	if errors.Is(err, sql.ErrNoRows) {
-		return training.StandardPlan().Days, nil
+func (s *Store) PlannedDays(ctx context.Context, userID string) (func(end time.Time) int, error) {
+	type plan struct {
+		made int64
+		days int
 	}
-	return days, err
+	var plans []plan // newest first
+	err := each(ctx, s.db, func(r *sql.Rows) error {
+		var p plan
+		err := r.Scan(&p.made, &p.days)
+		plans = append(plans, p)
+		return err
+	}, "SELECT created_at, days FROM workout_plans WHERE user_id = ? ORDER BY created_at DESC, id DESC", userID)
+	return func(end time.Time) int {
+		for _, p := range plans {
+			if p.made < end.UnixMilli() {
+				return p.days
+			}
+		}
+		return training.StandardPlan().Days
+	}, err
 }

@@ -4,6 +4,7 @@ import { state, sub, forget, signedInAs } from './store.js';
 import { changeMe, refresh, sync, unsentWords } from './sync.js';
 import { $, act, actions, ask, button, choice, closeSheet, esc, fillSheet, openSheet, toast } from './ui.js';
 import { gearRowHTML, onGear } from './gear.js';
+import { partnerRowHTML } from './partner.js';
 import { loadReminders, remindersHTML, stopHere } from './reminders.js';
 import { view } from './session.js';
 import { app } from './hub.js';
@@ -41,7 +42,7 @@ actions.signIn = async (form) => {
 export const LEVELS = [['new', 'New'], ['some', 'Some'], ['regular', 'Regular']];
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 function accountHTML() {
-  const { me, partner } = state, unsent = unsentWords();
+  const { me } = state, unsent = unsentWords();
   return `
     <form data-do="saveMe" class="slab"><label class="field-l">Your name<input id="me-name" maxlength="40" required value="${esc(me.name)}" autocomplete="given-name" class="input" /></label>
       <div class="stack" style="gap:8px"><p class="b">Lifting experience</p>${choice('Lifting experience', LEVELS, me.experience, v => act('setLevel', v))}</div>
@@ -49,7 +50,7 @@ function accountHTML() {
       ${zone && zone !== me.timezone ? `<p class="sm muted">Your days follow ${esc(me.timezone)}. This phone is on ${esc(zone)}.</p>${button("Use this phone's time zone", act('useZone'), 'quiet')}` : ''}</form>
     ${gearRowHTML()}
     ${remindersHTML()}
-    <section class="slab"><div><h3>Partner</h3><p class="muted" style="margin-top:4px">${partner ? `Linked with ${esc(partner.name)}. ${partner.can_log_for_them ? 'You can log their sets on this phone.' : 'You can\'t log for them.'} ${partner.they_can_log_for_you ? 'They can log yours on theirs.' : ''}` : 'Nobody is linked with you yet.'}</p></div></section>
+    ${partnerRowHTML()}
     <details class="slab"><summary class="b">Change your password</summary><form data-do="savePassword" class="stack">
       <input type="email" autocomplete="username" value="${esc(me.email)}" class="hidden" readonly />
       <label class="field-l">Password now<input id="pw-now" type="password" autocomplete="current-password" required class="input" /></label>

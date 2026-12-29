@@ -88,3 +88,53 @@ func Strengths(history []Workout, from string) map[string][]StrengthPoint {
 	}
 	return out
 }
+
+// StreakSide is one of two people in a shared streak. Days are in their own time zone.
+type StreakSide struct {
+	Today    string
+	Workouts []string // days with a finished workout
+	Walks    []string
+	Goal     func(monday string) int // workouts planned for that week
+}
+
+func (p StreakSide) left(monday string) (workouts, walks int) {
+	next := AddDays(monday, 7)
+	count := func(days []string) (n int) {
+		for _, d := range days {
+			if d >= monday && d < next {
+				n++
+			}
+		}
+		return n
+	}
+	return max(0, p.Goal(monday)-count(p.Workouts)), max(0, WalksAWeek-count(p.Walks))
+}
+
+// ToGo is what someone still has to do this week.
+func (p StreakSide) ToGo() (workouts, walks int) { return p.left(Monday(p.Today)) }
+
+// SharedStreak counts the weeks in a row in which two people both met their goals, from the first full week on.
+// The week under way counts once both are done, and doesn't end a streak before that.
+func SharedStreak(a, b StreakSide, first string) (weeks, best int) {
+	now := min(Monday(a.Today), Monday(b.Today)) // still under way for whoever is behind
+	for monday := first; monday <= now; monday = AddDays(monday, 7) {
+		w1, k1 := a.left(monday)
+		w2, k2 := b.left(monday)
+		switch {
+		case w1+k1+w2+k2 == 0:
+			weeks++
+		case monday < now:
+			weeks = 0
+		}
+		best = max(best, weeks)
+	}
+	return weeks, best
+}
+
+// FirstFullWeek is the first Monday on or after a day.
+func FirstFullWeek(day string) string {
+	if monday := Monday(day); monday != day {
+		return AddDays(monday, 7)
+	}
+	return day
+}

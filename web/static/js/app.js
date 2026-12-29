@@ -12,6 +12,7 @@ import { allRows, canTrainTogether, changed, current, doneToday, drop, exercise,
 import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from './timers.js';
 import { dockHTML, workoutHTML } from './views.js';
 import { progressHTML } from './progress.js';
+import { news, unchosen } from './partner.js';
 import { watchCharts } from './chart.js';
 import { signInHTML } from './account.js';
 import { loadReminders } from './reminders.js';
@@ -41,6 +42,7 @@ function render() {
   $('app').classList.toggle('alone', !signedIn);
   document.querySelectorAll('.nav-btn').forEach(b => JSON.parse(b.dataset.args)[0] === app.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('btn-wakelock').classList.toggle('hidden', !(on || warm) || app.tab !== 'workout');
+  $('news-dot').classList.toggle('hidden', !signedIn || !(news() || unchosen()));
   $('btn-account').classList.toggle('hidden', !signedIn);
   $('btn-account').textContent = state.me?.name[0].toUpperCase() || '';
   if (signedIn) {
