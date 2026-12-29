@@ -6,7 +6,7 @@ import { demoFigure, demoHTML, phaseBars, thumb, variantName } from './demos.js'
 import { breaks, coolMinutes, extraWords, fitToday, minutes, pairsSave, restAfter, stretches, twoSided, warmMinutes } from './pace.js';
 import { canSpeak, mmss } from './sound.js';
 import { guide, guideNow, plates, setWords, settling, share, spec, warm, warmClock, weightNow } from './follow.js';
-import { allRows, after, canPair, canSwap, canTrainTogether, current, doneToday, easySet, exercises, feltOf, hasLeft, isDone, isMe, isShared, known, lifterFor, lifters, nameOf, names, newBest, nextRow, oneAtATime, other, pairOf, pairs, partnerOf, platesFor, setsOf, sharing, shortToday, targetOf, timed, together, underWay, upNext, view, workout } from './session.js';
+import { allRows, after, canPair, canSwap, canTrainTogether, current, doneToday, easySet, exercises, feltOf, hasLeft, isDone, isMe, isShared, known, lifterFor, lifters, nameOf, names, newBest, nextRow, oneAtATime, other, pairOf, pairs, partnerOf, platesFor, setsOf, sharing, shortToday, targetOf, timed, together, topOf, underWay, upNext, view, workout } from './session.js';
 import { clock, rest } from './timers.js';
 import { offerHTML, planRowHTML } from './plan.js';
 import { noteHTML } from './choices.js';
@@ -94,6 +94,16 @@ function tooHardHTML(list) {
   return `
     <section class="slab"><div><h3>Harder than ${them} is used to</h3><p class="muted" style="margin-top:4px">Swap ${hard.length > 1 ? 'these' : 'this'} for something easier today, or start as it is.</p></div>
       <div class="rule">${hard.map(ex => `<div class="split" style="min-height:52px"><span class="b">${esc(ex.name)}</span>${canSwap(ex) ? `<button type="button" ${act('openSwap', ex.id)} aria-label="Swap ${esc(ex.name)}" class="link">Swap</button>` : ''}</div>`).join('')}</div></section>`;
+}
+// At the heaviest weight, or the most reps, the next step is a harder exercise. One at a time, and only if they want it.
+function harderHTML(list) {
+  const ex = list.find(e => e.slot.harder && e.id === e.slot.was && !list.some(x => x.id === e.slot.harder) && state.choices.kept[e.id] !== topOf(e));
+  if (!ex) return '';
+  const next = esc(known(ex.slot.harder).name), reps = targetOf(ex, state.me.id).target.target_reps;
+  return `
+    <section class="slab"><div><h3>Ready for something harder?</h3><p class="muted" style="margin-top:4px">${ex.is_bodyweight ? `You've reached ${amount(ex, { reps })} on` : "You're at your heaviest weight for"} ${esc(ex.name)}. ${next} is the next step up.</p></div>
+      <div class="split" style="justify-content:flex-start;gap:12px">${thumb(ex.slot.harder)}<button type="button" ${act('watchHarder', ex.id)} class="link">Watch the demo</button></div>
+      <div class="pair">${button('Not now', act('keepExercise', ex.id), 'quiet')}${button('Try it', act('tryHarder', ex.id))}</div></section>`;
 }
 // Something about the whole app that needs a tap.
 function alertsHTML() {
@@ -315,7 +325,7 @@ function readyHTML() {
         ${switchRow('Follow along, hands-free', 'Counts your reps, times your rests and moves on by itself', state.me.follow_along, act('toggleMe', 'follow_along'))}
         ${pairSwitch()}
         <button type="button" ${act('openBreaks')} class="opt"><span class="grow"><span class="b">Countdown times</span><br><span class="sm">${breaks().rest === null ? 'Each exercise has its own rest' : `${breaks().rest} s rest after each set`}</span></span><span class="link">Change</span></button></div></section>
-      <div class="stack">${weekHTML()}${setupHTML(list)}${tooHardHTML(list)}<section class="slab">${needHTML(list)}</section>${planRowHTML()}</div></div>
+      <div class="stack">${weekHTML()}${setupHTML(list)}${tooHardHTML(list)}${harderHTML(list)}<section class="slab">${needHTML(list)}</section>${planRowHTML()}</div></div>
     <section class="stack" style="gap:10px"><div class="split"><h2>What you'll do</h2><button type="button" ${act('changeWorkouts')} class="link">Change exercises</button></div><div class="cards">${rowsHTML(list, ex => rowHTML(ex), html => `<div class="slab list small">${html}</div>`)}</div></section>`;
 }
 function liftHTML() {

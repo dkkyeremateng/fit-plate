@@ -22,7 +22,8 @@ const empty = () => ({
   stale: false,                        // targets need fetching again
   // hiddenDemos: exercises shown without their figure. cooled: the last workout whose cool-down was done to the end
   // seenTheirs: your partner's last workout you looked at. walkedTogether: the last day you marked a walk for both
-  choices: { together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null, seenTheirs: null, walkedTogether: null }
+  // kept: exercises at their heaviest weight or most reps, and the weight, where you said no to a harder one
+  choices: { kept: {}, together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null, seenTheirs: null, walkedTogether: null }
 });
 
 export const state = empty();

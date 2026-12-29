@@ -1309,7 +1309,8 @@ components:
             What the last workout led to. `increase`: more weight, or more reps for bodyweight. `easy_more_reps`: it felt easy.
             `one_more_rep`: every set was inside the rep range, so aim for one more.
             `level_sets`: the heaviest weight for every set. `build_reps`: the next weight is a big jump, so add reps first.
-            `held`: it was hard, so the increase waits once. `top_weight` and `top_reps`: nothing further to go up to.
+            `held`: it was hard, so the increase waits once. `top_weight`: this is their heaviest weight, so only the reps go up,
+            to 5 above the range. `top_reps`: the most reps we suggest.
             Always `same` for a partner, because how a lift felt is private.
         next_weight_kg: { type: number, description: 'For `build_reps`, the weight they are working towards.' }
         increase:
@@ -1486,7 +1487,7 @@ components:
                 type: array
                 items:
                   type: object
-                  required: [planned_id, exercise_id, sets, rep_min, rep_max, rest_sec, missing_equipment, too_hard_for, sharing, targets, alternatives]
+                  required: [planned_id, exercise_id, sets, rep_min, rep_max, rest_sec, missing_equipment, too_hard_for, sharing, targets, harder, alternatives]
                   properties:
                     planned_id: { type: string, description: Use it in the swap addresses. }
                     exercise_id: { type: string, description: What to do. Different from `planned_id` after a swap. }
@@ -1498,6 +1499,7 @@ components:
                     too_hard_for: { type: array, items: { $ref: '#/components/schemas/ID' }, description: 'When training together: who this is above the experience of. Offer a swap before starting.' }
                     sharing: { type: string, nullable: true, enum: [each, turns, blocks, null], description: 'How two people share one pair: at the same time, swapping after every set, or one after the other.' }
                     targets: { type: array, items: { $ref: '#/components/schemas/PersonTarget' } }
+                    harder: { type: string, nullable: true, description: 'Only when you have reached your heaviest weight or the most reps: a harder exercise to offer. It is also in `alternatives`, first. Never sent about a partner.' }
                     alternatives:
                       type: array
                       items:

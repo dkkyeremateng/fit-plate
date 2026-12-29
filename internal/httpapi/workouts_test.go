@@ -526,6 +526,42 @@ func TestNobodyElseCanSeeOrTouchYourWorkouts(t *testing.T) {
 	}
 }
 
+// Someone at their heaviest weight is offered a harder exercise. Nothing changes until they swap.
+func TestAHarderExerciseIsOffered(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	slot := func(p person, query string, path ...any) any {
+		return p.want(200, "GET", "/v1/training"+query, nil).get(append([]any{"workouts", 0, "exercises", 0}, path...)...)
+	}
+	at := "/v1/training/swaps/A/goblet_squat"
+	ama.refused(422, "invalid", "PUT", at, obj{"use": "front_squat"}, "use") // above their experience, and not earned yet
+	if err := a.store.SetGear(t.Context(), ama.id, training.Gear{Items: []string{"dumbbells", "chair"}, Dumbbells: []float64{5, 10, 20}}); err != nil {
+		t.Fatal(err)
+	}
+	ama.save(uuid.NewString(), a.finished("A", done("goblet_squat", 20, 12, 12, 12)))
+	if slot(ama, "", "harder") != "front_squat" || slot(ama, "", "alternatives", 0, "exercise_id") != "front_squat" || slot(ama, "", "exercise_id") != "goblet_squat" {
+		t.Fatalf("not offered: %v", slot(ama, ""))
+	}
+	if got := ama.target("goblet_squat"); got.str("last_outcome") != "top_weight" || got.num("sets", 0, "reps") != 13 || got.num("sets", 0, "weight_kg") != 20 {
+		t.Errorf("target: %s", got.Raw)
+	}
+	if slot(kofi, "?mode=shared", "harder") != nil {
+		t.Error("shown to a partner")
+	}
+	if slot(ama, "?mode=shared", "harder") != nil {
+		t.Error("offered when it is above the partner's experience")
+	}
+	ama.want(204, "PUT", at, obj{"use": "front_squat"})
+	if slot(ama, "", "exercise_id") != "front_squat" || slot(ama, "", "harder") != nil || slot(ama, "", "alternatives", 0, "exercise_id") != "goblet_squat" {
+		t.Errorf("after the swap: %v", slot(ama, ""))
+	}
+	ama.want(204, "DELETE", at, nil)
+	if slot(ama, "", "exercise_id") != "goblet_squat" || slot(ama, "", "harder") != "front_squat" {
+		t.Errorf("going back: %v", slot(ama, ""))
+	}
+}
+
 func TestChoicesAboutTargets(t *testing.T) {
 	a := newApp(t)
 	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")

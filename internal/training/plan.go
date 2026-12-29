@@ -246,6 +246,8 @@ func makePlan(in PlanInputs, added, now []string, turn int, quick bool) Plan {
 			usable = append(usable, e)
 		}
 	}
+	firm := slices.ContainsFunc(usable, func(e Exercise) bool { return e.mainly("chest") && !e.Gentle })
+	chest := func(e Exercise) bool { return e.mainly("chest") && !(firm && e.Gentle) }
 	var taken []string
 	for _, label := range Labels {
 		var slots []Slot
@@ -265,6 +267,16 @@ func makePlan(in PlanInputs, added, now []string, turn int, quick bool) Plan {
 				}
 			}
 			return least
+		}
+		// lifts is how many exercises, in both workouts so far, are mainly for this muscle.
+		lifts := func(muscle string) int {
+			n := 0
+			for _, s := range slices.Concat(p.Workouts["A"], slots) {
+				if exercises[s.ExerciseID].mainly(muscle) {
+					n++
+				}
+			}
+			return n
 		}
 		score := func(e Exercise) float64 {
 			points := 2.5
@@ -307,6 +319,10 @@ func makePlan(in PlanInputs, added, now []string, turn int, quick bool) Plan {
 			}
 			if !e.Gentle && workFor(e.ID) == 0 {
 				points += 2 // a muscle nothing else has worked yet
+			}
+			// Chest and shoulders take turns, or lifts with weights for the shoulders would fill every place.
+			if chest(e) && lifts("chest") <= lifts("shoulders") || !e.Gentle && e.mainly("shoulders") && lifts("shoulders") < lifts("chest") {
+				points += 9
 			}
 			switch {
 			case turn > 0:

@@ -2527,6 +2527,194 @@
       }
     ]
   },
+  "harder": {
+    "goblet_squat": [
+      "front_squat",
+      "chair_single_squat"
+    ],
+    "box_squat": [
+      "goblet_squat",
+      "front_squat"
+    ],
+    "kb_squat": [
+      "front_squat",
+      "chair_single_squat"
+    ],
+    "front_squat": [
+      "bulgarian_split_squat",
+      "chair_single_squat"
+    ],
+    "air_squat": [
+      "goblet_squat",
+      "pause_squat",
+      "chair_single_squat"
+    ],
+    "wide_squat": [
+      "goblet_squat",
+      "pause_squat"
+    ],
+    "wall_sit": [
+      "goblet_squat",
+      "pause_squat"
+    ],
+    "pause_squat": [
+      "chair_single_squat"
+    ],
+    "rdl": [
+      "single_leg_rdl"
+    ],
+    "kb_deadlift": [
+      "single_leg_rdl",
+      "kb_swing"
+    ],
+    "band_rdl": [
+      "rdl",
+      "kb_deadlift",
+      "single_leg_reach"
+    ],
+    "standing_hinge": [
+      "rdl",
+      "single_leg_reach"
+    ],
+    "single_leg_reach": [
+      "single_leg_rdl"
+    ],
+    "glute_bridge": [
+      "single_leg_rdl",
+      "single_leg_bridge"
+    ],
+    "hip_bridge": [
+      "glute_bridge",
+      "single_leg_bridge"
+    ],
+    "bridge_march": [
+      "single_leg_bridge"
+    ],
+    "reverse_lunge": [
+      "bulgarian_split_squat",
+      "cossack_squat"
+    ],
+    "split_squat": [
+      "bulgarian_split_squat",
+      "cossack_squat"
+    ],
+    "step_back_lunge": [
+      "reverse_lunge",
+      "lunge_knee_drive"
+    ],
+    "still_lunge": [
+      "split_squat",
+      "lunge_knee_drive"
+    ],
+    "lunge_knee_drive": [
+      "bulgarian_split_squat",
+      "cossack_squat"
+    ],
+    "side_lunge": [
+      "cossack_squat"
+    ],
+    "wall_push_up": [
+      "raised_push_up",
+      "knee_push_up"
+    ],
+    "knee_push_up": [
+      "push_up"
+    ],
+    "raised_push_up": [
+      "push_up"
+    ],
+    "push_up": [
+      "close_push_up",
+      "feet_raised_push_up"
+    ],
+    "close_push_up": [
+      "feet_raised_push_up",
+      "archer_push_up"
+    ],
+    "feet_raised_push_up": [
+      "archer_push_up"
+    ],
+    "floor_press": [
+      "feet_raised_push_up",
+      "archer_push_up",
+      "close_push_up"
+    ],
+    "floor_dip": [
+      "close_push_up"
+    ],
+    "ohp": [
+      "pike_push_up",
+      "single_arm_press"
+    ],
+    "single_arm_press": [
+      "pike_push_up"
+    ],
+    "band_press": [
+      "ohp",
+      "pike_push_up"
+    ],
+    "single_arm_row": [
+      "pull_up",
+      "gorilla_row"
+    ],
+    "two_arm_row": [
+      "pull_up",
+      "gorilla_row"
+    ],
+    "gorilla_row": [
+      "pull_up",
+      "renegade_row"
+    ],
+    "kb_row": [
+      "pull_up",
+      "gorilla_row"
+    ],
+    "band_row": [
+      "pull_up",
+      "superman_pull"
+    ],
+    "band_pull_apart": [
+      "y_raise"
+    ],
+    "doorway_row": [
+      "superman_pull",
+      "y_raise"
+    ],
+    "elbow_press": [
+      "superman_pull",
+      "y_raise"
+    ],
+    "back_raise": [
+      "superman_pull"
+    ],
+    "superman_pull": [
+      "pull_up"
+    ],
+    "dead_hang": [
+      "pull_up"
+    ],
+    "plank_deadbug": [
+      "hollow_hold",
+      "plank_tap"
+    ],
+    "deadbug_birddog": [
+      "leg_lower",
+      "hollow_hold"
+    ],
+    "plank_tap": [
+      "hollow_hold"
+    ],
+    "leg_lower": [
+      "hollow_hold",
+      "knee_raise"
+    ],
+    "bicycle_crunch": [
+      "hollow_hold"
+    ],
+    "knee_side_plank": [
+      "side_plank"
+    ]
+  },
   "warm_up": [
     {
       "move": "march",

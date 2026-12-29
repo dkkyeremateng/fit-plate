@@ -80,6 +80,7 @@ type Target struct {
 	Outcome    string
 	NextWeight float64 // for BuildReps
 	From       []Load  // before the increase, or nil when there is nothing to undo
+	AtTop      bool    // at the heaviest weight or the most reps, so a harder exercise is the next step
 	Easier     *Load   // an easier target on offer
 	EasierOnce bool    // offered after one hard workout
 }
@@ -160,7 +161,10 @@ func earned(e Exercise, g Gear, lift Lift, goal int, heldBefore bool) outcome {
 	}
 	next := g.heavier(e, top)
 	if next == top {
-		return outcome{kind: TopWeight}
+		if low >= mostReps(e) {
+			return outcome{kind: TopWeight}
+		}
+		return outcome{kind: TopWeight, to: &Load{top, min(mostReps(e), low+times)}}
 	}
 	jump := next / top
 	needed := e.RepMax + extraReps(jump)
@@ -207,7 +211,7 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 			if e.IsBodyweight {
 				to.Weight, t.Goal = 0, to.Reps
 			}
-			t.Sets, t.From = repeat(to, e.Sets), nil
+			t.Sets, t.From, t.AtTop = repeat(to, e.Sets), nil, false
 		case a.Kind == AnswerUndo && a.ExerciseID == e.ID && t.From != nil:
 			t.Sets, t.From = t.From, nil
 			t.Goal = e.RepMin
@@ -217,7 +221,7 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 		case a.Kind == AnswerEasier && a.ExerciseID == e.ID:
 			asked = len(done)
 			if a.Accepted {
-				t.Sets, t.From = repeat(Load{a.Weight, a.Reps}, e.Sets), nil
+				t.Sets, t.From, t.AtTop = repeat(Load{a.Weight, a.Reps}, e.Sets), nil, false
 				if e.IsBodyweight {
 					t.Goal = a.Reps
 				}
@@ -228,7 +232,7 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 			if e.IsBodyweight {
 				reps = min(reps, t.Goal) // it may already have been made easier
 			}
-			t.Goal, t.From = reps, nil
+			t.Goal, t.From, t.AtTop = reps, nil, false
 			sets := slices.Clone(t.Sets)
 			for i, s := range sets {
 				sets[i].Reps = reps
@@ -277,7 +281,7 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 			if e.IsBodyweight {
 				from = repeat(Load{0, goal}, e.Sets)
 			}
-			t = Target{Outcome: got.kind, NextWeight: got.nextWeight, Goal: goal, Sets: from, Last: w}
+			t = Target{Outcome: got.kind, NextWeight: got.nextWeight, Goal: goal, Sets: from, Last: w, AtTop: got.kind == TopWeight || got.kind == TopReps}
 			if got.to != nil {
 				t.Sets, t.From = repeat(*got.to, e.Sets), from
 				for i, s := range from { // a set that already had more reps keeps them

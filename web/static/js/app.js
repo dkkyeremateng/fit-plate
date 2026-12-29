@@ -8,7 +8,7 @@ import { demoClock, mountDemos, wantDemos } from './demos.js';
 import { letSleep, openAudio, say, stayAwake } from './sound.js';
 import { breaks, fitToday, moves, restAfter, stretches } from './pace.js';
 import { felt, guide, guideLost, guideTo, startCoolDown, startGuide, startWarmUp, stopGuide, stopWarmUp, warm } from './follow.js';
-import { allRows, canTrainTogether, changed, current, doneToday, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, pairOf, rawName, rebuild, restart, savedWords, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.js';
+import { allRows, canTrainTogether, changed, current, doneToday, drop, exercise, exercises, finish, hasLeft, isDone, known, lifters, nextUp, oneAtATime, other, pairOf, rawName, rebuild, restart, savedWords, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.js';
 import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from './timers.js';
 import { dockHTML, workoutHTML } from './views.js';
 import { progressHTML } from './progress.js';
@@ -245,6 +245,7 @@ actions.feel = (id, p, how) => {
 };
 actions.demoVariant = (id, variant) => { Object.assign(demoClock(id), { variant, sec: 0, fresh: true }); render(); redrawWatch(); };
 actions.watchExercise = id => watch(exercises(), id);
+actions.watchHarder = id => { const { harder, options } = exercise(id).slot; watch([{ ...known(harder), ...options.find(o => o.exercise_id === harder) }], harder); };
 
 /* ---------------------- Answers that need the API ---------------------- */
 async function answer(request, use) {

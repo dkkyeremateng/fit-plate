@@ -194,6 +194,16 @@ func (l lifter) alternatives(plan, doing training.Exercise, all []training.Exerc
 	return list
 }
 
+// harder is the exercise to try in place of one they have nothing further to go up to in, or "". They have earned one step above their experience.
+func (l lifter) harder(doing training.Exercise, all []training.Exercise, level int) string {
+	if !l.target(doing).AtTop {
+		return ""
+	}
+	gear := l.gear
+	gear.Items = l.planItems(l.record.Plan.BodyweightOnly)
+	return gear.Harder(doing, level, l.record.Plan.PlanInputs, all)
+}
+
 // hides reports whether they never want to see an exercise.
 func (l lifter) hides(id string) bool { return slices.Contains(l.record.Plan.Hidden, id) }
 
@@ -227,6 +237,7 @@ type slotReply struct {
 	Sharing      *string            `json:"sharing"`
 	Targets      []personTarget     `json:"targets"`
 	Alternatives []alternativeReply `json:"alternatives"`
+	Harder       *string            `json:"harder"`
 }
 
 type plannedWorkout struct {
@@ -351,7 +362,17 @@ func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout 
 		}
 		slot.Targets = targetsFor(e, me, people, doing)
 		slot.Sharing = sharing(e, mode, me, slot.Targets)
-		for _, a := range me.alternatives(plan[i], e, doing, level) {
+		list := me.alternatives(plan[i], e, doing, level)
+		up := level
+		if len(people) == 1 {
+			up++
+		}
+		if id := me.harder(e, doing, up); id != "" {
+			slot.Harder = &id
+			list = slices.DeleteFunc(list, func(a training.Alternative) bool { return a.ExerciseID == id })
+			list = slices.Insert(list, 0, training.Alternative{ExerciseID: id, Reason: "The next step up"})
+		}
+		for _, a := range list {
 			alt, _ := training.ExerciseByID(a.ExerciseID)
 			alt = mine.Shape(alt, plan[i].Sets, swaps)
 			swapped := slices.Clone(doing)
@@ -536,7 +557,7 @@ func (s *server) swapExercise(w http.ResponseWriter, r *http.Request, u store.Us
 	if err != nil {
 		return err
 	}
-	offered := in.Use == doing.ID || slices.ContainsFunc(me.alternatives(plan, doing, all, me.user.Experience), func(a training.Alternative) bool { return a.ExerciseID == in.Use })
+	offered := in.Use == doing.ID || in.Use == me.harder(doing, all, me.user.Experience+1) || slices.ContainsFunc(me.alternatives(plan, doing, all, me.user.Experience), func(a training.Alternative) bool { return a.ExerciseID == in.Use })
 	if !offered {
 		return invalid(fieldError{"use", "Choose one of the alternatives listed for this exercise."})
 	}

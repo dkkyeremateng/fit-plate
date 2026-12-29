@@ -379,3 +379,66 @@ func TestAlternativesUseWhatTheyHave(t *testing.T) {
 		}
 	}
 }
+
+func TestHarderExercisesAreAStepUp(t *testing.T) {
+	for id, list := range built.Harder {
+		from, ok := exercises[id]
+		if !ok || len(list) == 0 {
+			t.Fatalf("%s: unknown or empty", id)
+		}
+		for _, to := range list {
+			e, ok := exercises[to]
+			if !ok || e.Gentle || !slices.ContainsFunc(e.Muscles, func(m Worked) bool { return from.mainly(m.Muscle) }) {
+				t.Errorf("%s after %s: unknown, light, or for other muscles", to, id)
+			}
+			if e.Level < from.Level {
+				t.Errorf("%s after %s: no harder", to, id)
+			}
+			if slices.Contains(built.Harder[to], id) {
+				t.Errorf("%s and %s each come after the other", to, id)
+			}
+		}
+	}
+	g := Gear{Items: []string{"dumbbells", "chair"}}
+	squat, press := exercises["goblet_squat"], exercises["floor_press"]
+	for _, c := range []struct {
+		e     Exercise
+		level int
+		in    PlanInputs
+		with  []Exercise
+		want  string
+	}{
+		{squat, 1, PlanInputs{}, nil, "front_squat"},
+		{squat, 0, PlanInputs{}, nil, ""},
+		{squat, 2, PlanInputs{}, []Exercise{exercises["front_squat"]}, "chair_single_squat"},
+		{squat, 1, PlanInputs{Hidden: []string{"front_squat"}}, nil, ""},
+		{press, 1, PlanInputs{}, nil, "close_push_up"},
+		{press, 1, PlanInputs{LeaveOut: []string{"floor"}}, nil, ""},
+	} {
+		if got := g.Harder(c.e, c.level, c.in, c.with); got != c.want {
+			t.Errorf("after %s at level %d, %+v: %q, want %q", c.e.ID, c.level, c.in, got, c.want)
+		}
+	}
+}
+
+// At the heaviest weight, reps go up to the most we suggest. A lighter start or their own target ends the offer of a harder one.
+func TestTheHeaviestWeight(t *testing.T) {
+	e, g := exercises["goblet_squat"], Gear{Items: []string{"dumbbells"}, Dumbbells: []float64{10, 20}}
+	did := func(reps int, felt string) []Workout {
+		return []Workout{{ID: "w", Date: "2026-12-01", Label: "A", Lifts: map[string]Lift{e.ID: {Felt: felt, Sets: slices.Repeat([]Set{{Weight: 20, Reps: reps, Target: 10}}, 3)}}}}
+	}
+	for _, c := range []struct {
+		reps, next int
+		felt       string
+		atTop      bool
+	}{{11, 12, "", false}, {12, 13, "", true}, {12, 14, "easy", true}, {12, 12, "hard", false}, {16, 17, "", true}, {17, 17, "", true}, {19, 19, "", true}} {
+		if got := NextTarget(e, g, 0, did(c.reps, c.felt), nil); got.Sets[0] != (Load{20, c.next}) || got.AtTop != c.atTop {
+			t.Errorf("after %d reps (%s): %v, at the top %v", c.reps, c.felt, got.Sets[0], got.AtTop)
+		}
+	}
+	for _, a := range []Answer{{Kind: AnswerTarget, ExerciseID: e.ID, After: "w", Weight: 10, Reps: 10}, {Kind: AnswerBreak, After: "w", Accepted: true, DaysAway: 40}} {
+		if NextTarget(e, g, 0, did(12, ""), []Answer{a}).AtTop {
+			t.Errorf("still offered after %+v", a)
+		}
+	}
+}

@@ -14,7 +14,7 @@ function take(start) {
   return lines.slice(0, end + 1).join('\n');
 }
 const code = ['const WORKOUT_TEMPLATES =', 'const EXTRA_EXERCISES =', 'const EQUIPMENT =', 'const EXERCISE_FACTS =', 'const LIBRARY =', 'LIBRARY.forEach(', 'const ONE_DUMBBELL =', "LIBRARY.find(e => e.id === 'lateral_raise')",
-  'const ALTERNATIVES =', 'const WARM_UP =', 'const COOL_DOWN =', 'const COOL_DOWN_SEC =', 'function coolFor(', 'const WEIGHT_STEP =', 'const HOME_PLATES =', 'function plateLoads(', 'const hasGear =', 'const listWords =', 'const gearWords =', 'const exerciseById =',
+  'const ALTERNATIVES =', 'const HARDER =', 'const WARM_UP =', 'const COOL_DOWN =', 'const COOL_DOWN_SEC =', 'function coolFor(', 'const WEIGHT_STEP =', 'const HOME_PLATES =', 'function plateLoads(', 'const hasGear =', 'const listWords =', 'const gearWords =', 'const exerciseById =',
   'const EASY_JUMP =', 'const extraReps =', 'const goalOf =', 'const mostReps =', 'const amount =', 'function stepWeight(', 'const fitWeight =', 'const wasHeld =', 'function nextStep(', 'function setTarget(', 'function carryOn(', 'function setNext(',
   'const sessionsWith =', 'const feltIn =', 'function easierFor(', 'const strength =', 'const strongest =', 'const loggedSets =', 'const secondsFor =', 'const minutesFor =',
   'const GOALS =', 'const MOVE_ORDER =', 'const MOST_EXERCISES =', 'function tune(', 'const MUSCLES =', 'const MUSCLE_SETS =', 'function musclesOf(', 'const jitter =', 'const slotsOf =', 'const planBefore =', 'function makePlan(', 'function shorterWays(', 'function pairScore(', 'function pairPlaces(', 'function checkPlan('].map(take).join('\n')
@@ -42,6 +42,7 @@ const run = new Function(`
     })),
     workouts: ['A', 'B'].map(label => ({ label, exercises: WORKOUT_TEMPLATES[label].exercises.map(e => e.id) })),
     alternatives: Object.fromEntries(Object.entries(ALTERNATIVES).map(([id, list]) => [id, list.map(([to, reason]) => ({ exercise_id: to, reason }))])),
+    harder: HARDER,
     warm_up: WARM_UP.map(m => ({ move: m.move, name: m.name, seconds: m.sec, leave_out_tag: m.tag || '', tip: m.tip })),
     cool_down: COOL_DOWN.map(m => ({ move: m.move, name: m.name, seconds: m.sec, per_side: m.side || '', muscle: m.muscle, leave_out_tag: m.tag || '', tip: m.tip }))
   };

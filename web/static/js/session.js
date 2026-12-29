@@ -25,8 +25,8 @@ export function makeDraft(label, mode = wantedMode()) {
   return {
     id: null, revision: 0, label, mode, name: w.name, minutes: w.minutes, started_at: null, touched: null,
     warm_up: plan.warm_up, people: plan.people.map(({ user_id, name }) => ({ id: user_id, name })),
-    slots: w.exercises.map(({ planned_id, exercise_id, alternatives, missing_equipment, too_hard_for = [], ...rest }) => ({
-      planned_id, use: exercise_id, was: exercise_id, missing: missing_equipment, too_hard: too_hard_for, options: [{ exercise_id, reason: planned_id === exercise_id ? 'Your planned exercise' : 'What you do now', ...rest }, ...alternatives]
+    slots: w.exercises.map(({ planned_id, exercise_id, alternatives, missing_equipment, too_hard_for = [], harder, ...rest }) => ({
+      planned_id, use: exercise_id, was: exercise_id, missing: missing_equipment, too_hard: too_hard_for, harder, options: [{ exercise_id, reason: planned_id === exercise_id ? 'Your planned exercise' : 'What you do now', ...rest }, ...alternatives]
     })),
     pairs: w.pairs || [], ways: w.shorter || [], way: null, short: 0, // ways to do less of it, the one in use, and the minutes asked for
     rows: {}, felt: {}, turn: state.me.id, open: null
@@ -64,6 +64,7 @@ export const shortToday = () => state.draft ? state.draft.short || 0 : view.shor
 export const exercise = id => exercises().find(e => e.id === id);
 export const timed = ex => ex.unit === 'seconds';
 export const targetOf = (ex, p) => ex.targets.find(t => t.user_id === p);
+export const topOf = ex => targetOf(ex, state.me.id).target.sets[0].weight_kg || 0;
 
 /* ---- People ---- */
 export const lifters = () => workout().people.map(p => p.id);

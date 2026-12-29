@@ -49,6 +49,8 @@ type Worked struct {
 	Sets   float64 `json:"sets"`
 }
 
+func (e Exercise) mainly(muscle string) bool { return slices.Contains(e.Muscles, Worked{muscle, 1}) }
+
 // Muscle is a group of muscles, under a name people know.
 type Muscle struct {
 	ID   string `json:"id"`
@@ -87,6 +89,7 @@ type catalogue struct {
 		Exercises []string `json:"exercises"`
 	} `json:"workouts"`
 	Alternatives map[string][]Alternative `json:"alternatives"`
+	Harder       map[string][]string      `json:"harder"`
 	WarmUp       []WarmUpMove             `json:"warm_up"`
 	CoolDown     []Stretch                `json:"cool_down"`
 }

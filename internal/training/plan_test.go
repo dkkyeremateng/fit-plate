@@ -142,6 +142,9 @@ func TestLightMovesComeLast(t *testing.T) {
 			_, doing := p.Workout(label, nil)
 			for _, e := range doing {
 				fuller := func(o Exercise) bool {
+					if e.mainly("chest") && !o.mainly("chest") {
+						return false // a wall push-up is better than no chest work at all
+					}
 					return o.Movement == e.Movement && !o.IsBodyweight && suits(o, in) && !slices.ContainsFunc(doing, func(d Exercise) bool { return d.ID == o.ID })
 				}
 				if e.Gentle && slices.ContainsFunc(built.Exercises, fuller) {
@@ -404,6 +407,30 @@ func TestPlansWorkEveryLargeMuscle(t *testing.T) {
 				if n := setsFor(muscle, p.Workouts["A"], p.Workouts["B"]); n < 2 {
 					t.Fatalf("%+v, turn %d: %v sets for %s: %v", in, turn, n, muscle, p.Workouts)
 				}
+			}
+		}
+	})
+}
+
+// Shoulder lifts with weights used to fill every other place for a press, which left the chest behind.
+func TestPressesAreSharedBetweenChestAndShoulders(t *testing.T) {
+	everyInput(func(in PlanInputs) {
+		if in.Minutes < 30 || slices.Contains(in.LeaveOut, "floor") || slices.Contains(in.LeaveOut, "overhead") {
+			return
+		}
+		press := slices.ContainsFunc(built.Exercises, func(e Exercise) bool { return e.mainly("shoulders") && !e.Gentle && suits(e, in) })
+		for turn := range 3 {
+			p := MakePlan(in, nil, []string{"floor_press", "ohp", "lateral_raise"}, turn)
+			chest, shoulders := 0, 0
+			for _, s := range slices.Concat(p.Workouts["A"], p.Workouts["B"]) {
+				if e := exercises[s.ExerciseID]; e.Movement == "push" && e.mainly("chest") {
+					chest++
+				} else if e.mainly("shoulders") {
+					shoulders++
+				}
+			}
+			if sets := setsFor("chest", p.Workouts["A"], p.Workouts["B"]); chest < 2 || (press && shoulders < 1) || chest < shoulders || sets < 4 {
+				t.Fatalf("%+v, turn %d: %d for the chest (%v sets), %d for the shoulders: %v", in, turn, chest, sets, shoulders, p.Workouts)
 			}
 		}
 	})

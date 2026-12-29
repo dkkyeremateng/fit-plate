@@ -346,3 +346,14 @@ func phrase(items []string) string {
 	}
 	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
 }
+
+// Harder is the exercise to try once someone has nothing further to go up to in this one, or "" when none fits.
+func (g Gear) Harder(e Exercise, level int, in PlanInputs, inWorkout []Exercise) string {
+	for _, id := range built.Harder[e.ID] {
+		used := slices.ContainsFunc(inWorkout, func(x Exercise) bool { return x.ID == id })
+		if to := exercises[id]; !used && to.Level <= level && len(g.Missing(to)) == 0 && !in.refuses(to) {
+			return id
+		}
+	}
+	return ""
+}

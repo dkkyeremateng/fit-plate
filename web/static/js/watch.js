@@ -12,7 +12,7 @@ let before = null; // how its demo was, because the page behind shows the same o
 const html = () => {
   const ex = list[at];
   return `
-    <section class="stage"><div class="stage-head"><div class="split"><p class="sm b">Exercise ${at + 1} of ${list.length}</p>${stepArrows(list, at, to => act('watchStep', to), 'watch')}</div>
+    <section class="stage"><div class="stage-head">${list.length > 1 ? `<div class="split"><p class="sm b">Exercise ${at + 1} of ${list.length}</p>${stepArrows(list, at, to => act('watchStep', to), 'watch')}</div>` : ''}
       <p>${specLabel(ex)}, ${restOf(ex)} s rest</p></div>${demoHTML(ex.id)}</section>
     <section class="slab"><p>${esc(ex.tip)}</p>${choicesHTML(ex, redrawWatch)}</section>`;
 };

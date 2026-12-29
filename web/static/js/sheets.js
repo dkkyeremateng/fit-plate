@@ -7,7 +7,7 @@ import { BREAKS, breaks } from './pace.js';
 import { thumb } from './demos.js';
 import { hush } from './sound.js';
 import { guide } from './follow.js';
-import { changed, current, exercise, exercises, isShared, known, pairs, together, underWay, workout } from './session.js';
+import { changed, current, exercise, exercises, isShared, known, pairs, together, topOf, underWay, workout } from './session.js';
 import { app } from './hub.js';
 
 /* ---- Swap ---- */
@@ -41,6 +41,17 @@ actions.swapTo = async use => {
   app.render();
   toast(`Swapped to ${known(use).name}`);
   if (state.stale) sync();
+};
+// A harder exercise for good. Without a connection, only for this workout.
+actions.tryHarder = id => {
+  swapping = { id, always: sub.online };
+  return actions.swapTo(exercise(id).slot.harder);
+};
+// Asked again only once they have a heavier weight and reach that too.
+actions.keepExercise = id => {
+  state.choices.kept[id] = topOf(exercise(id));
+  save();
+  app.render();
 };
 
 /* ---- Countdown times ---- */
