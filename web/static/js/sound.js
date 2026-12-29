@@ -84,4 +84,7 @@ export function everySecond(fn) {
     fn(n);
   }, 200);
 }
+// For steps that lead you: a locked phone doesn't rush through the ones it missed.
+export const GAP = 2;
+export const eachAwake = step => n => { for (let i = n > GAP ? 1 : n; i > 0; i--) step(); };
 export const mmss = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;

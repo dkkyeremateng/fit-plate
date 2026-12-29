@@ -175,7 +175,7 @@ function panelHTML(ex, p) {
   return `
     <section class="stack" style="gap:8px">
       <div class="split" style="min-height:34px">${together() ? `<h3 class="person">${avatar(p)}${nameOf(p)}</h3>` : '<h3>Your sets</h3>'}
-        <p class="sm muted" style="text-align:right">${last ? `Last time: ${setsLabel(ex, fromAPI(last.sets))}` : 'First time'}</p></div>
+        <p class="sm muted" style="text-align:right">${last ? `Last time: ${setsLabel(ex, fromAPI(last.sets))}` : isMe(p) || state.partner?.shares?.workouts ? 'First time' : ''}</p></div>
       ${targetNote(ex, p)}${easy ? `<p class="note info"><b>Easy set first:</b> ${easy.reps} reps at ${easy.weight_kg} kg. It isn't counted.</p>` : ''}
       <div>${setListHTML(ex, p)}</div></section>`;
 }

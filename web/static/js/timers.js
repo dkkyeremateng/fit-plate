@@ -2,7 +2,7 @@
 import { state } from './store.js';
 import { $, actions, toast } from './ui.js';
 import { PLAY, PAUSE } from './art.js';
-import { chime, everySecond, mmss } from './sound.js';
+import { chime, eachAwake, everySecond, mmss } from './sound.js';
 import { breaks } from './pace.js';
 import { after, current, isDone, isShared, pairOf, rawName, together, upNext, workout } from './session.js';
 import { app } from './hub.js';
@@ -44,7 +44,7 @@ actions.longerRest = () => { rest.left += 15; rest.total = Math.max(rest.total, 
 
 export const clock = { on: false, phase: 'work', sec: 45, passed: false }; // passed: the lifter has logged their set during this turn
 let clocking = 0;
-const workSec = () => together() && isShared() ? state.choices.turnSec : 40;
+const workSec = () => (state.draft || state.training.solo) && together() && isShared() ? state.choices.turnSec : 40;
 export function stopClock() {
   clearInterval(clocking);
   Object.assign(clock, { on: false, phase: 'work', passed: false, sec: state.me ? workSec() : 45 });
@@ -53,7 +53,7 @@ actions.resetClock = () => { stopClock(); app.render(); };
 actions.toggleClock = () => {
   clock.on = !clock.on;
   clearInterval(clocking);
-  if (clock.on) clocking = everySecond(n => { while (n-- > 0) clockSecond(); });
+  if (clock.on) clocking = everySecond(eachAwake(clockSecond));
   app.render();
 };
 function clockSecond() {

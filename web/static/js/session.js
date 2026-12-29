@@ -169,6 +169,8 @@ function logOf(p) {
     }];
   });
 }
+// A phone whose clock was put back has a start that is still to come, which the API can't take.
+const rightClock = d => { if (Date.parse(d.started_at) > Date.now()) d.started_at = new Date().toISOString(); };
 function bodyOf(d, extra) {
   return {
     label: d.label, mode: d.mode, started_at: d.started_at, ...extra, exercises: logOf(state.me.id),
@@ -183,6 +185,7 @@ function queue(d, body) {
 export function changed() {
   const d = state.draft;
   if (!d) return;
+  rightClock(d);
   d.touched = Date.now();
   const body = bodyOf(d, { status: 'in_progress' }), text = JSON.stringify(body);
   if (text !== d.sent && (d.revision || allRows().some(r => r.done))) {
@@ -206,7 +209,8 @@ export function rebuild() {
 }
 export function finish() {
   const d = state.draft, idle = Date.now() - d.touched > 3600e3; // finished long after the last set, so go by that set
-  const at = new Date(idle ? d.touched : Date.now()).toISOString();
+  rightClock(d);
+  const at = new Date(Math.max(Date.parse(d.started_at), idle ? d.touched : Date.now())).toISOString();
   const body = bodyOf(d, { status: 'finished', finished_at: at });
   queue(d, body);
   if (body.exercises.length) {

@@ -151,14 +151,15 @@ actions.leaveWorkout = () => throwAway('Leave this workout?', 'Leave', () => { s
 // Then the cool-down starts, for people who want it. Not after a workout that was left open for hours.
 function saveWorkout(late) {
   if (!state.draft || !progress()[0]) return;
-  const led = !!guide, cool = !late && state.me.cool_down && stretches().length;
+  // With only a partner's sets there is nothing of yours to show or stretch for.
+  const mine = exercises().some(ex => setsOf(ex, state.me.id).some(r => r.done)), led = !!guide, cool = !late && mine && state.me.cool_down && stretches().length;
   stopTimers();
   if (!cool) {
     if (led) say('Workout saved');
     letSleep();
   }
   finish();
-  const bests = state.done?.new_bests.length;
+  const bests = mine && state.done.new_bests.length;
   if (cool) startCoolDown(state.done, 'Workout saved. ');
   else { render(); scrollTo({ top: 0 }); }
   toast(bests ? `Workout saved with ${plural(bests, 'new best')}` : 'Workout saved');
@@ -271,6 +272,7 @@ actions.tryAgain = () => refresh(true);
 /* ---------------------- Starting up ---------------------- */
 // While a workout is led, the page is redrawn by its own steps. Only the words at the top change when it syncs.
 onSync(() => {
+  if (!state.me && $('in-email')) return; // don't empty the form while someone types
   if (!state.me || (!guide && !warm && !sheetOpen())) return render();
   $('page-sub').textContent = topWords();
   if (state.draft?.gone) render();
@@ -310,10 +312,12 @@ function askToLeave() {
 }
 startBack(() => leaving ? 0 : sheetCount() + (app.tab === 'workout' ? 0 : 1) + (installed && tapped && state.me ? 1 : 0),
   () => sheetOpen() ? closeTopSheet() : app.tab === 'workout' ? askToLeave() : actions.openTab('workout'));
-openLast();
-stopClock();
-render();
-leftOpen();
-watchUntouched();
+try {
+  openLast();
+  stopClock();
+  render();
+  leftOpen();
+  watchUntouched();
+} catch (error) { console.error('What this phone kept could not be shown', error); } // fetching it again below can put it right
 refresh(true).then(() => { if (state.me && !canTrainTogether() && state.choices.together) setUp({ together: false }); if (window.Notification?.permission === 'granted') loadReminders(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline use is off', error));

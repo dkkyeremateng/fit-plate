@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"fitplate/internal/training"
+
+	"github.com/google/uuid"
 )
 
 func share(workouts, weight, log bool) obj {
@@ -224,4 +226,56 @@ func TestStreak(t *testing.T) {
 
 func testID(n int) string {
 	return "0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2" + string("0123456789abcdef"[n/16]) + string("0123456789abcdef"[n%16]) + "0"
+}
+
+// Recording someone's sets shows what they do next, and only what they share of what they did.
+func TestTrainingTogetherKeepsWhatIsPrivate(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, false)
+	kofi.save(uuid.NewString(), a.finished("A", felt(done("goblet_squat", 10, 12, 12, 12), "hard")))
+	for _, workouts := range []bool{false, true} {
+		kofi.shares(workouts, false, true)
+		for _, mode := range []string{"shared", "separate"} {
+			got := ama.want(200, "GET", "/v1/training?mode="+mode, nil).get("workouts", 0, "exercises", 0, "targets", 1, "target").(obj)
+			if (got["last_time"] != nil) != workouts || got["last_outcome"] != "same" || got["sets"] == nil {
+				t.Errorf("%s with workouts shared %v: last time %v, outcome %v", mode, workouts, got["last_time"], got["last_outcome"])
+			}
+		}
+	}
+	if got := kofi.target("goblet_squat"); got.str("last_outcome") != "held" || got.get("last_time") == nil {
+		t.Errorf("Kofi's own: %v", got.Body)
+	}
+}
+
+func TestLeavingAWorkoutTogether(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	a.later(45 * time.Minute)
+	kofi.want(200, "PUT", "/v1/me/reminders", obj{"days": []int{1}, "time": "19:00"})
+	kofi.reminded(phoneAddress + "k")
+	w := a.finished("A", done("goblet_squat", 6, 10))
+	w["mode"], w["partner"] = "shared", obj{"user_id": kofi.id, "exercises": []obj{done("goblet_squat", 8, 10)}}
+	finished := uuid.NewString()
+	ama.save(finished, w)
+	ama.want(204, "DELETE", "/v1/workouts/"+finished, nil)
+	kofi.want(200, "GET", "/v1/workouts/"+finished, nil) // done is done, for Kofi
+	kofi.want(204, "DELETE", "/v1/workouts/"+finished, nil)
+
+	w["status"] = "in_progress"
+	delete(w, "finished_at")
+	left := uuid.NewString()
+	ama.save(left, w)
+	kofi.want(200, "GET", "/v1/workouts/"+left, nil)
+	ama.want(204, "DELETE", "/v1/workouts/"+left, nil)
+	kofi.refused(404, "not_found", "GET", "/v1/workouts/"+left, nil)
+	a.at("2026-03-02T19:00:00Z")
+	a.sends(1, "Kofi hasn't trained")
+
+	// Kofi leaving their half says nothing about Ama's.
+	other := uuid.NewString()
+	ama.save(other, w)
+	kofi.want(204, "DELETE", "/v1/workouts/"+other, nil)
+	ama.want(200, "GET", "/v1/workouts/"+other, nil)
 }

@@ -866,7 +866,8 @@ paths:
       tags: [Workouts]
       operationId: deleteWorkout
       summary: Delete your half of a workout
-      description: Your partner's sets stay in their history. Deleting twice is harmless.
+      description: |
+        Your partner's sets stay in their history. If the workout wasn't finished, the sets you logged for them go too. Deleting twice is harmless.
       responses:
         '204': { description: Deleted }
         default: { $ref: '#/components/responses/Problem' }
@@ -1295,6 +1296,7 @@ components:
         last_time:
           type: object
           nullable: true
+          description: Always null for a partner who doesn't share their workouts.
           required: [workout_id, performed_on, sets]
           properties:
             workout_id: { $ref: '#/components/schemas/ID' }
@@ -1308,6 +1310,7 @@ components:
             `one_more_rep`: every set was `guided`, which can't add reps by itself, so aim for one more.
             `level_sets`: the heaviest weight for every set. `build_reps`: the next weight is a big jump, so add reps first.
             `held`: it was hard, so the increase waits once. `top_weight` and `top_reps`: nothing further to go up to.
+            Always `same` for a partner, because how a lift felt is private.
         next_weight_kg: { type: number, description: 'For `build_reps`, the weight they are working towards.' }
         increase:
           type: object

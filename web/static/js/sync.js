@@ -1,6 +1,6 @@
 // Sends what was made on the phone and fetches what is new.
 import { call, Failed, why } from './api.js';
-import { state, sub, save, saveCopies, signedInAs } from './store.js';
+import { state, sub, notMine, save, saveCopies, signedInAs } from './store.js';
 import { listWords, plural, toast } from './ui.js';
 
 let show = () => {};
@@ -11,7 +11,7 @@ export const waiting = () => Object.values(state.outbox).filter(x => !x.refused)
 // What is only on this phone, in words. Empty when everything is sent.
 export function unsentWords() {
   const days = kind => Object.keys(state.days).filter(k => k.startsWith(kind)).length;
-  return listWords([[waiting().length, 'workout'], [days('weights'), 'weight'], [days('walks'), 'walk']].filter(x => x[0]).map(x => plural(...x)));
+  return listWords([[Object.values(state.outbox).filter(x => !x.remove).length, 'workout'], [days('weights'), 'weight'], [days('walks'), 'walk']].filter(x => x[0]).map(x => plural(...x)));
 }
 
 export function syncSoon(ms = 1200) {
@@ -30,14 +30,15 @@ export function sync() {
 }
 
 async function run() {
+  if (notMine()) return location.reload();
   if (!state.me || sub.signedOut) return;
   const id = state.me.id, still = () => state.me?.id === id;
   try {
     if (state.mePatch) await sendMe(still);
+    for (const key of Object.keys(state.outbox)) if (still()) await send(key, still);
     const days = Object.keys(state.days);
     for (const key of days) if (still()) await sendDay(key, still);
     if (still() && !state.stale && state.partner && days.some(k => k.includes('walks'))) await fetchTheirs(); // the streak may have changed
-    for (const key of Object.keys(state.outbox)) if (still()) await send(key, still);
     if (still() && state.stale) await fetchTraining();
     sub.online = true;
     wait = 0;
@@ -191,6 +192,7 @@ export function usePartner({ partner, sharing, invite }) {
 let fetchedAt = 0;
 // Everything, when the app opens or comes back after a while.
 export async function refresh(force) {
+  if (notMine()) return location.reload();
   if (!force && Date.now() - fetchedAt < 5 * 60e3) return sync();
   try {
     const me = await call('GET', '/v1/me');

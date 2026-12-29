@@ -160,6 +160,7 @@ type lifter struct {
 	gear   training.Gear // what they lift with in this session
 	record store.Record
 	isYou  bool
+	shares bool // a partner who shares their workouts with you
 }
 
 func (l lifter) target(e training.Exercise) training.Target {
@@ -288,7 +289,7 @@ func (s *server) getTraining(w http.ResponseWriter, r *http.Request, u store.Use
 		if err != nil {
 			return err
 		}
-		if mode == "shared" {
+		if them.shares = p.Theirs.Workouts; mode == "shared" {
 			them.gear = me.gear
 		}
 		people = append(people, them)
@@ -449,6 +450,10 @@ func targetsFor(e training.Exercise, me lifter, people []lifter, workout []train
 		one := personTarget{UserID: p.user.ID, Target: replyTarget(e, p.gear, t)}
 		if !p.isYou {
 			one.Target.EasierOffer, one.Target.Increase = nil, nil
+			one.Target.LastOutcome = training.Same // it can tell how a lift felt
+			if !p.shares {
+				one.Target.LastTime = nil
+			}
 		}
 		if easy {
 			if kg := p.gear.EasySet(e, t.Sets[0].Weight); kg > 0 {

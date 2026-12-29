@@ -2,7 +2,7 @@
 // times each rest, ticks the sets and moves on. The warm-up before it and the cool-down after it are here too.
 import { state, save } from './store.js';
 import { $, actions, listWords, plural, reducedMotion, sheetOpen, toast } from './ui.js';
-import { beep, chime, everySecond, hush, letSleep, openAudio, say, stayAwake } from './sound.js';
+import { GAP, beep, chime, eachAwake, everySecond, hush, letSleep, openAudio, say, stayAwake } from './sound.js';
 import { demoClock, leadWith, variantName } from './demos.js';
 import { EASY_SEC, breaks, coolSteps, cycleSec, moves, phasesOf, repSec, restAfter, twoSided } from './pace.js';
 import { after, changed, current, easySet, exercise, exercises, hasLeft, isDone, isShared, lifterFor, lifters, nameOf, nextRow, oneAtATime, other, platesFor, rawName, setsOf, sharing, straightOn, timed, together, upNext, workout } from './session.js';
@@ -26,7 +26,7 @@ function begin(steps, cool, before) {
   warm = { cool, steps };
   stepTo(0, before);
   clearInterval(warmTimer);
-  warmTimer = everySecond(n => { while (n-- > 0 && warm) warmSecond(); });
+  warmTimer = everySecond(eachAwake(() => { if (warm) warmSecond(); }));
 }
 export const startWarmUp = () => begin(moves());
 // The workout is saved before this, so leaving it loses nothing.
@@ -38,7 +38,7 @@ export function startCoolDown(done, before) {
   scrollTo({ top: 0 });
 }
 function warmSecond() {
-  if (warm.paused || app.tab !== 'workout') return; // waits while you look at another tab
+  if (warm.paused || app.tab !== 'workout' || document.hidden) return; // waits while you look at something else
   const starting = warm.ready > 0;
   if (starting) warm.ready--; else warm.left--;
   if (starting && !warm.ready) { beep(990, 0.35); app.dock(); }
@@ -204,7 +204,8 @@ function tick() {
   const now = Date.now(), dt = Math.max(0, now - guide.at) / 1000;
   guide.at = now;
   if (guide.paused) return;
-  if (['lift', 'side'].includes(guide.stage) && away()) {
+  const unseen = away() || dt > GAP; // a phone that was locked runs nothing at all, then everything at once
+  if (['lift', 'side'].includes(guide.stage) && unseen) {
     if (guide.stage === 'lift') guide.wait = COUNT_IN;
     return paintGuide();
   }
@@ -215,7 +216,7 @@ function tick() {
   }
   const len = length(), before = guide.t;
   guide.t = Math.min(len, before + dt);
-  if (guide.stage === 'break' && away()) guide.t = Math.min(guide.t, Math.max(0, len - COUNT_IN - 1)); // the next set waits for you
+  if (guide.stage === 'break' && unseen) guide.t = Math.min(guide.t, Math.max(0, len - COUNT_IN - 1)); // the next set waits for you
   if (guide.stage === 'end' && sheetOpen()) guide.t = before;
   const passed = left => len - before > left && len - guide.t <= left;
   if (guide.stage === 'lift' && !timed(ex())) {

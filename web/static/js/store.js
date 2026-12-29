@@ -62,9 +62,12 @@ export function forget() {
   localStorage.removeItem(LAST);
   Object.assign(state, empty());
 }
+// Someone else signed in from another tab or the installed app. Going on would save this person's sets to their account.
+export const notMine = () => { const id = read(LAST); return !!id && !!state.me && id !== state.me.id; };
 // Another tab saved something. Take it over, so two tabs never write over each other's sets.
 export function onOtherTab(changed) {
   addEventListener('storage', event => {
+    if (event.key === LAST || event.key === null) return location.reload();
     if (!state.me || !event.key?.startsWith(`fitplate:${state.me.id}:`) || !event.newValue) return;
     Object.assign(state, JSON.parse(event.newValue));
     changed();

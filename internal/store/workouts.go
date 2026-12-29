@@ -215,25 +215,41 @@ func nextChange(ctx context.Context, tx *sql.Tx) (int64, error) {
 }
 
 // DeleteWorkout removes someone's half and its sets. A small record stays, so other phones learn it has gone.
+// Leaving a workout that isn't finished also takes back what was logged for a partner.
 func (s *Store) DeleteWorkout(ctx context.Context, userID, id string) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		var deleted sql.NullInt64
-		if err := tx.QueryRowContext(ctx, "SELECT deleted_at FROM workout_people WHERE workout_id = ? AND user_id = ?", id, userID).Scan(&deleted); err != nil || deleted.Valid {
+		var day sql.NullString
+		if err := tx.QueryRowContext(ctx, "SELECT deleted_at, performed_on FROM workout_people WHERE workout_id = ? AND user_id = ?", id, userID).Scan(&deleted, &day); err != nil || deleted.Valid {
 			return missing(err)
 		}
-		change, err := nextChange(ctx, tx)
-		if err != nil {
+		if err := s.deleteHalf(ctx, tx, userID, id); err != nil || day.Valid {
 			return err
 		}
-		if err := moveAnswers(ctx, tx, userID, id); err != nil {
+		var partner string
+		err := tx.QueryRowContext(ctx, "SELECT user_id FROM workout_people WHERE workout_id = ?1 AND user_id <> ?2 AND logged_by = ?2 AND performed_on IS NULL AND deleted_at IS NULL", id, userID).Scan(&partner)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		} else if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM exercise_logs WHERE workout_id = ? AND user_id = ?", id, userID); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, "UPDATE workout_people SET deleted_at = ?, change_no = ? WHERE workout_id = ? AND user_id = ?", s.now(), change, id, userID)
-		return err
+		return s.deleteHalf(ctx, tx, partner, id)
 	})
+}
+
+func (s *Store) deleteHalf(ctx context.Context, tx *sql.Tx, userID, id string) error {
+	change, err := nextChange(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if err := moveAnswers(ctx, tx, userID, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM exercise_logs WHERE workout_id = ? AND user_id = ?", id, userID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE workout_people SET deleted_at = ?, change_no = ? WHERE workout_id = ? AND user_id = ?", s.now(), change, id, userID)
+	return err
 }
 
 // moveAnswers keeps the choices someone made after a workout that is about to go. They move to the workout before it.
