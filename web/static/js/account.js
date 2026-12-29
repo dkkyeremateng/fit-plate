@@ -1,8 +1,8 @@
 // Signing in and out, and your account.
 import { call, why } from './api.js';
 import { state, sub, forget, signedInAs } from './store.js';
-import { changeMe, refresh, sync, waiting } from './sync.js';
-import { $, act, actions, ask, button, choice, closeSheet, esc, fillSheet, openSheet, plural, toast } from './ui.js';
+import { changeMe, refresh, sync, unsentWords } from './sync.js';
+import { $, act, actions, ask, button, choice, closeSheet, esc, fillSheet, openSheet, toast } from './ui.js';
 import { gearRowHTML, onGear } from './gear.js';
 import { loadReminders, remindersHTML, stopHere } from './reminders.js';
 import { view } from './session.js';
@@ -41,7 +41,7 @@ actions.signIn = async (form) => {
 export const LEVELS = [['new', 'New'], ['some', 'Some'], ['regular', 'Regular']];
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 function accountHTML() {
-  const { me, partner } = state, unsent = waiting().length;
+  const { me, partner } = state, unsent = unsentWords();
   return `
     <form data-do="saveMe" class="slab"><label class="field-l">Your name<input id="me-name" maxlength="40" required value="${esc(me.name)}" autocomplete="given-name" class="input" /></label>
       <div class="stack" style="gap:8px"><p class="b">Lifting experience</p>${choice('Lifting experience', LEVELS, me.experience, v => act('setLevel', v))}</div>
@@ -55,7 +55,7 @@ function accountHTML() {
       <label class="field-l">Password now<input id="pw-now" type="password" autocomplete="current-password" required class="input" /></label>
       <label class="field-l">New password, at least 10 characters<input id="pw-new" type="password" autocomplete="new-password" minlength="10" maxlength="200" required class="input" /></label>
       <p id="pw-error" role="alert" class="err"></p><button type="submit" class="btn">Change password</button></form></details>
-    <section class="slab"><p class="sm muted">Signed in as ${esc(me.email)}. ${unsent ? `${plural(unsent, 'workout')} on this phone still needs to sync.` : 'Everything is synced.'}</p>
+    <section class="slab"><p class="sm muted">Signed in as ${esc(me.email)}. ${unsent ? `${unsent} on this phone still to sync.` : 'Everything is synced.'}</p>
       ${window.isSecureContext ? '' : '<p class="note">This address isn\'t secure (https), so FitPlate can\'t open without a connection or keep your screen on. Your sets are still saved on this phone while the page is open.</p>'}
       ${button('Sign out', act('signOut', false), 'quiet')}${button('Sign out on every device', act('signOut', true), 'quiet')}</section>
     <p class="sm muted">Exercise pictures changed from the <a href="https://github.com/laurentwu/open-exercises-dataset" target="_blank" rel="noreferrer">Open Exercises Dataset</a> by Laurent Wu, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>`;
@@ -85,7 +85,7 @@ actions.savePassword = async form => {
 };
 actions.signOut = async everywhere => {
   await sync();
-  const unsent = waiting().length, under = !!state.draft;
+  const unsent = unsentWords(), under = !!state.draft;
   const leave = async () => {
     try {
       await call('POST', '/v1/auth/logout', { everywhere });
@@ -101,5 +101,5 @@ actions.signOut = async everywhere => {
     app.render();
   };
   if (!unsent && !under) return leave();
-  ask({ title: 'Sign out now?', body: unsent ? `${plural(unsent, 'workout')} on this phone hasn't synced and will be lost.` : "You're in the middle of a workout. The sets so far are saved to your account, but it won't be in your history.", yes: 'Sign out', no: 'Stay signed in', danger: true, onYes: leave });
+  ask({ title: 'Sign out now?', body: unsent ? `Not synced yet and will be lost: ${unsent}.` : "You're in the middle of a workout. The sets so far are saved to your account, but it won't be in your history.", yes: 'Sign out', no: 'Stay signed in', danger: true, onYes: leave });
 };

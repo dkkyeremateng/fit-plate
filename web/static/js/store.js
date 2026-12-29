@@ -1,17 +1,19 @@
 // Everything the app knows, kept on the phone so a workout never needs a connection.
 // `copies` came from the API and can be fetched again. `own` was made here, and is only safe once it has been sent.
-const copies = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history'];
-const own = ['draft', 'outbox', 'done', 'choices', 'mePatch', 'stale'];
+const copies = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress'];
+const own = ['draft', 'outbox', 'done', 'choices', 'mePatch', 'days', 'stale'];
 const empty = () => ({
   me: null, partner: null, gear: null, catalogue: null,
   plan: null,                          // what the workouts were made for, and any offer of new ones
   said: [],                            // exercises you hid or wrote a note on
   training: {},                        // the answer to /v1/training for each mode
   bests: [], history: { list: [], next: null },
+  progress: null,                      // the answer to /v1/progress
   draft: null,                         // the workout under way
   outbox: {},                          // workouts the API hasn't got yet, by ID
   done: null,                          // the workout just finished, until the API has it
   mePatch: null,                       // changes to your account the API hasn't got yet
+  days: {},                            // weights and walks the API hasn't got yet: 'weights/2026-03-02' -> kg, or null to remove it
   stale: false,                        // targets need fetching again
   // hiddenDemos: exercises shown without their figure. cooled: the last workout whose cool-down was done to the end
   choices: { together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null }
@@ -66,6 +68,7 @@ export function onOtherTab(changed) {
 
 export const today = () => dayOf(new Date());
 export const dayOf = when => new Date(when).toLocaleDateString('en-CA', { timeZone: state.me?.timezone }); // YYYY-MM-DD
+export const addDays = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
 export const niceDay = day => {
   const gap = Math.round((Date.parse(today()) - Date.parse(day)) / 864e5);
   if (gap === 0 || gap === 1) return gap ? 'Yesterday' : 'Today';

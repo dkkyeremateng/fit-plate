@@ -1,6 +1,6 @@
 // Past workouts: look back, fix, delete or add one. Changing them needs a connection.
 import { call, why } from './api.js';
-import { state, sub, saveCopies, today, niceDay } from './store.js';
+import { state, saveCopies, today, niceDay } from './store.js';
 import { fetchTraining } from './sync.js';
 import { $, act, actions, ask, button, choice, closeSheet, esc, fillSheet, openSheet, plural, toast } from './ui.js';
 import { known, newID, nextLabel, timed } from './session.js';
@@ -14,20 +14,22 @@ function itemHTML(w, unsent) {
       <ul class="stack" style="gap:10px;padding-bottom:16px">${w.exercises.map(e => { const ex = known(e.exercise_id); return `<li><span class="sm muted">${esc(ex.name)}</span>${w.new_bests.includes(e.exercise_id) ? ' <span class="tag">New best</span>' : ''}<br><span class="tab">${setsLabel(ex, fromAPI(e.sets))}</span>${e.felt ? `<span class="sm muted">, felt ${e.felt}</span>` : ''}</li>`; }).join('')}</ul>
       ${unsent ? '' : `<div class="pair" style="padding-bottom:16px">${button('Edit', act('openPast', w.id), 'quiet')}${button('Delete', act('deletePast', w.id), 'danger')}</div>`}</details>`;
 }
-export function historyHTML() {
+let shown = 6;
+export function pastHTML() {
   const list = state.history.list.filter(w => w.id !== state.done?.id);
   return `
-    ${sub.online ? '' : '<p class="note info">You are offline. You can look back, and change workouts when you are online again.</p>'}
     <section class="slab"><div class="split"><h2>Past workouts</h2><button type="button" ${act('openPast')} class="chip">Add one</button></div>
-      ${state.done || list.length ? `<div class="rule">${state.done ? itemHTML(state.done, true) : ''}${list.map(w => itemHTML(w)).join('')}</div>` : '<p class="muted">Your workouts show here once you finish one. You can also add one you did before.</p>'}
-      ${state.history.next ? button('Show older', act('showOlder'), 'quiet') : ''}</section>`;
+      ${state.done || list.length ? `<div class="rule">${state.done ? itemHTML(state.done, true) : ''}${list.slice(0, shown).map(w => itemHTML(w)).join('')}</div>` : '<p class="muted">Your workouts show here once you finish one. You can also add one you did before.</p>'}
+      ${state.history.next || list.length > shown ? button('Show older', act('showOlder'), 'quiet') : ''}</section>`;
 }
 actions.showOlder = async () => {
+  shown += 20;
+  if (state.history.list.length >= shown || !state.history.next) return app.render();
   try {
     const more = await call('GET', `/v1/workouts?limit=20&cursor=${encodeURIComponent(state.history.next)}`);
     state.history = { list: [...state.history.list, ...more.workouts], next: more.next_cursor };
     app.render();
-  } catch (error) { toast(why(error)); }
+  } catch (error) { shown = state.history.list.length; app.render(); toast(why(error)); }
 };
 
 /* ---- Edit or add ---- */
@@ -38,7 +40,7 @@ function fresh(id) {
   const ex = known(id), target = ['A', 'B'].flatMap(planned).flatMap(s => [s, ...s.alternatives]).find(s => s.exercise_id === id)?.targets[0].target;
   return { id, felt: null, sets: target ? target.sets.map(s => ({ weight: s.weight_kg ?? '', reps: s.reps, goal: target.target_reps })) : Array.from({ length: ex.default_sets }, () => ({ weight: '', reps: ex.rep_min, goal: ex.rep_min })) };
 }
-function pastHTML() {
+function formHTML() {
   const others = state.catalogue.exercises.filter(e => !past.lifts.some(l => l.id === e.id)).sort((a, b) => a.name.localeCompare(b.name));
   const box = (li, si, key, label, value) => `<input id="past-${li}-${si}-${key}" data-oninput="typePast" value="${esc(value)}" type="number" inputmode="decimal" step="any" min="0" autocomplete="off" aria-label="${esc(label)}" class="input" />`;
   return `
@@ -56,14 +58,14 @@ function pastHTML() {
     ${button(past.saved ? 'Save changes' : 'Add workout', act('savePast'))}
     <p class="sm muted">Your bests and next targets are worked out again after you save.${past.saved?.with_partner ? " Your partner's sets don't change." : ''}</p>`;
 }
-const redraw = () => fillSheet('past', pastHTML());
+const redraw = () => fillSheet('past', formHTML());
 actions.openPast = id => {
   const saved = typeof id === 'string' ? state.history.list.find(w => w.id === id) : null, label = saved?.label || nextLabel();
   past = {
     saved, id: saved?.id || newID(), label, day: saved?.performed_on || new Date(Date.parse(today()) - 864e5).toISOString().slice(0, 10),
     lifts: saved ? saved.exercises.map(e => ({ id: e.exercise_id, felt: e.felt, sets: e.sets.map(s => ({ weight: s.weight_kg ?? '', reps: s.reps, goal: s.target_reps, was: s })) })) : planned(label).map(s => fresh(s.exercise_id))
   };
-  openSheet('past', { title: saved ? 'Edit workout' : 'Add a past workout', close: 'Cancel', body: pastHTML() });
+  openSheet('past', { title: saved ? 'Edit workout' : 'Add a past workout', close: 'Cancel', body: formHTML() });
 };
 // Typing only updates the draft. The boxes are redrawn when a set or exercise is added or removed.
 actions.typePast = el => {

@@ -85,6 +85,12 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("DELETE /v1/workouts/{id}", s.deleteWorkout)
 	mine("GET /v1/bests", s.listBests)
 
+	mine("GET /v1/progress", s.getProgress)
+	mine("PUT /v1/weights/{date}", s.setWeight)
+	mine("DELETE /v1/weights/{date}", s.change(removeWeight))
+	mine("PUT /v1/walks/{date}", s.change(setWalk))
+	mine("DELETE /v1/walks/{date}", s.change(removeWalk))
+
 	// Stops other websites from using someone's cookie. Phone apps are not affected.
 	guard := http.NewCrossOriginProtection()
 	guard.SetDenyHandler(s.wrap(func(http.ResponseWriter, *http.Request) error {

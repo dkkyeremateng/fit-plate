@@ -1,7 +1,7 @@
 // Puts it together: drawing the page, logging sets, and starting up.
 import { call, why } from './api.js';
 import { state, sub, openLast, save, onOtherTab, today } from './store.js';
-import { onSync, refresh, sync, waiting } from './sync.js';
+import { onSync, refresh, sync, unsentWords } from './sync.js';
 import { $, actions, ask, closeTopSheet, plural, redraw, reducedMotion, sheetCount, sheetOpen, toast } from './ui.js';
 import { backChanged, startBack } from './back.js';
 import { demoClock, mountDemos, wantDemos } from './demos.js';
@@ -11,7 +11,8 @@ import { felt, guide, guideLost, guideTo, startCoolDown, startGuide, startWarmUp
 import { allRows, canTrainTogether, changed, current, doneToday, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, pairOf, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.js';
 import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from './timers.js';
 import { dockHTML, workoutHTML } from './views.js';
-import { historyHTML } from './history.js';
+import { progressHTML } from './progress.js';
+import { watchCharts } from './chart.js';
 import { signInHTML } from './account.js';
 import { loadReminders } from './reminders.js';
 import { app } from './hub.js';
@@ -21,8 +22,8 @@ import { redrawWatch, watch } from './watch.js';
 
 /* ---------------------- Drawing ---------------------- */
 function topWords() {
-  const left = waiting().length;
-  return underWay() ? savedWords() : left ? `${plural(left, 'workout')} saved on this phone, not synced yet` : new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const left = unsentWords();
+  return underWay() ? savedWords() : left ? `${left} saved on this phone, not synced yet` : new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 function render() {
   if (state.draft?.gone) { // finished or deleted on another device
@@ -45,13 +46,14 @@ function render() {
   if (signedIn) {
     const hour = new Date().getHours();
     $('page-sub').textContent = topWords();
-    $('page-title').textContent = app.tab === 'history' ? 'History' : on ? 'Workout' : warm ? 'Cool-down' : `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${state.me.name}`;
+    $('page-title').textContent = app.tab === 'progress' ? 'Progress' : on ? 'Workout' : warm ? 'Cool-down' : `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${state.me.name}`;
   } else {
     $('page-sub').textContent = 'Sign in to start';
     $('page-title').textContent = 'FitPlate';
   }
-  redraw($('main-content'), !signedIn ? signInHTML() : app.tab === 'history' ? historyHTML() : workoutHTML());
+  redraw($('main-content'), !signedIn ? signInHTML() : app.tab === 'progress' ? progressHTML() : workoutHTML());
   mountDemos();
+  watchCharts();
   if (signedIn && state.training.solo) wantDemos([...exercises().map(e => e.id), ...[...moves(), ...(state.me.cool_down ? stretches() : [])].map(m => m.move)]);
   dock();
 }

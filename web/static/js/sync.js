@@ -1,13 +1,18 @@
 // Sends what was made on the phone and fetches what is new.
-import { call, Failed } from './api.js';
+import { call, Failed, why } from './api.js';
 import { state, sub, save, saveCopies, signedInAs } from './store.js';
-import { toast } from './ui.js';
+import { listWords, plural, toast } from './ui.js';
 
 let show = () => {};
 export const onSync = fn => { show = fn; };
 
 let busy = null, again = false, timer = 0, wait = 0;
 export const waiting = () => Object.values(state.outbox).filter(x => !x.refused);
+// What is only on this phone, in words. Empty when everything is sent.
+export function unsentWords() {
+  const days = kind => Object.keys(state.days).filter(k => k.startsWith(kind)).length;
+  return listWords([[waiting().length, 'workout'], [days('weights'), 'weight'], [days('walks'), 'walk']].filter(x => x[0]).map(x => plural(...x)));
+}
 
 export function syncSoon(ms = 1200) {
   clearTimeout(timer);
@@ -29,6 +34,7 @@ async function run() {
   const id = state.me.id, still = () => state.me?.id === id;
   try {
     if (state.mePatch) await sendMe(still);
+    for (const key of Object.keys(state.days)) if (still()) await sendDay(key, still);
     for (const key of Object.keys(state.outbox)) if (still()) await send(key, still);
     if (still() && state.stale) await fetchTraining();
     sub.online = true;
@@ -101,15 +107,48 @@ async function send(key, still) {
   if (lost && !item.told && item.body.status === 'finished') toast(lost);
 }
 
+/* ---- Weights and walks ---- One value a day, so only the newest needs sending. */
+export function changeDay(kind, day, value) {
+  state.days[`${kind}/${day}`] = value;
+  save();
+  syncSoon(400);
+}
+function applyDay({ weight, activity }, key, value) {
+  const [kind, day] = key.split('/');
+  if (kind === 'weights') weight.days = [...weight.days.filter(w => w.logged_on !== day), ...(value === null ? [] : [{ logged_on: day, weight_kg: value }])].sort((a, b) => a.logged_on.localeCompare(b.logged_on));
+  else activity.walk_days = [...activity.walk_days.filter(d => d !== day), ...(value === null ? [] : [day])];
+}
+// What the API sent, with what it hasn't got yet on top.
+export function withDays() {
+  const { weight, activity } = structuredClone(state.progress), last = state.done;
+  for (const [key, value] of Object.entries(state.days)) applyDay({ weight, activity }, key, value);
+  return { weight: weight.days, goals: activity.weekly_goals, walks: activity.walk_days, workoutDays: [...activity.workout_days, ...(last ? [last.performed_on] : [])], workouts: activity.workouts_done + (last ? 1 : 0), lifts: activity.lifts };
+}
+async function sendDay(key, still) {
+  const value = state.days[key];
+  try {
+    await call(value === null ? 'DELETE' : 'PUT', `/v1/${key}`, value !== null && key.startsWith('weights') ? { weight_kg: value } : undefined);
+    if (still() && state.progress) applyDay(state.progress, key, value);
+  } catch (error) {
+    if (error.later || error.status === 401 || !still()) throw error;
+    toast(why(error));
+  }
+  if (!still()) return;
+  if (state.days[key] === value) delete state.days[key]; // changed again meanwhile: that goes next
+  save();
+  saveCopies();
+}
+
 /* ---- Fetching ---- */
 export async function fetchTraining() {
   const id = state.me.id, modes = ['solo', ...(state.partner?.can_log_for_them ? ['shared', 'separate'] : [])];
   const unsent = () => waiting().some(x => x.remove || x.body.status === 'finished');
-  const [bests, history, plan, ...answers] = await Promise.all([call('GET', '/v1/bests'), call('GET', '/v1/workouts?limit=20'), call('GET', '/v1/training/plan'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
+  const [bests, progress, history, plan, ...answers] = await Promise.all([call('GET', '/v1/bests'), call('GET', '/v1/progress'), call('GET', '/v1/workouts?limit=20'), call('GET', '/v1/training/plan'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
   if (state.me?.id !== id) return;
   state.training = Object.fromEntries(modes.map((mode, i) => [mode, answers[i]]));
   state.plan = plan;
   state.bests = bests.bests;
+  state.progress = progress;
   state.history = { list: history.workouts, next: history.next_cursor };
   if (!unsent()) Object.assign(state, { stale: false, done: null }); // otherwise these are from before that workout
   save();

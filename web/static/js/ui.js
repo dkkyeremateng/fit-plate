@@ -102,7 +102,9 @@ const same = (box, el) => el.id ? $(el.id) : el.dataset.do && [...box.querySelec
 // Replaces what is in a box without losing the focus or anything half typed.
 export function redraw(box, html) {
   const was = box.contains(document.activeElement) ? document.activeElement : null, typed = was?.id && 'value' in was ? was.value : null;
+  const open = [...box.querySelectorAll('details[open] > summary')].map(s => s.textContent);
   box.innerHTML = html;
+  if (open.length) for (const s of box.querySelectorAll('details > summary')) if (open.includes(s.textContent)) s.parentElement.open = true;
   const again = was && same(box, was);
   if (again && !again.disabled) again.focus({ preventScroll: true });
   if (again && typed !== null) again.value = typed;

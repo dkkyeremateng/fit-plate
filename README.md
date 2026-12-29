@@ -1,7 +1,7 @@
 # FitPlate
 
 One program that serves the JSON API under `/v1` and the web app at `/`. A later Android app uses the same API.
-It covers accounts, partners, equipment, workouts and workout plans. Meals and the market list come later (see `../plan.md`).
+It covers accounts, partners, equipment, workouts, workout plans and progress. Meals and the market list come later (see `../plan.md`).
 
 The contract is [`api/openapi.yaml`](api/openapi.yaml), also served at `/openapi.yaml`.
 
@@ -78,6 +78,12 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 
 **Muscles worked:** each exercise in the catalogue says what one set counts for. Add these up over the finished sets of a week.
 
+**Progress:** `GET /v1/progress` has the weights of the last year, this week's goals, walks, workout days and a chart for each lift.
+
+1. Save a weight with `PUT /v1/weights/{date}` and a walk with `PUT /v1/walks/{date}`. `DELETE` takes them back. Each day holds one of each, so sending twice is harmless.
+2. Offline, keep only the newest value for each day and send it later. Days follow the time zone on the account.
+3. The average is for the last seven days. Show a change from the week before only when both weeks have three weights, as `WeightTrend` in `internal/training/progress.go` does.
+
 **Workout plans** need a connection to make, and work offline once accepted:
 
 1. `GET /v1/training/plan` has the answers behind someone's workouts, and `offer` when new workouts make sense: equipment was added or removed, or six steady weeks have passed.
@@ -98,7 +104,7 @@ Ignore fields you don't know, because new ones can appear.
 | `api` | The contract |
 | `cmd/fitplate` | The program: server, accounts, backups |
 | `internal/httpapi` | Requests, sign-in, checks |
-| `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests |
+| `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests, weight averages |
 | `internal/push` | Reminders: who is due, and sending them |
 | `internal/store` | SQLite and its migrations |
 | `web` | The web app: plain files with no build step, included in the program |

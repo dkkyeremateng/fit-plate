@@ -3,7 +3,7 @@ info:
   title: FitPlate API
   version: 1.0.0
   description: |
-    The API behind the FitPlate web app and any later Android app. This version covers accounts and workouts.
+    The API behind the FitPlate web app and any later Android app. This version covers accounts, workouts and progress.
 
     **Signing in.** `POST /v1/auth/login` returns a token. Send it as `Authorization: Bearer <token>`.
     A website on the same address can ask for a cookie instead, so its scripts never hold the token.
@@ -27,6 +27,7 @@ tags:
   - name: Account
   - name: Training
   - name: Workouts
+  - name: Progress
   - name: Service
 paths:
   /healthz:
@@ -752,11 +753,74 @@ paths:
                         workout_id: { $ref: '#/components/schemas/ID' }
                         performed_on: { type: string, format: date }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/progress:
+    get:
+      tags: [Progress]
+      operationId: getProgress
+      summary: Your weight, your week and your bests
+      responses:
+        '200':
+          description: Your progress. Charts go back a year
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [weight, activity]
+                properties:
+                  weight: { $ref: '#/components/schemas/WeightProgress' }
+                  activity: { $ref: '#/components/schemas/ActivityProgress' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/weights/{date}:
+    parameters:
+      - $ref: '#/components/parameters/Date'
+    put:
+      tags: [Progress]
+      operationId: setWeight
+      summary: Save your weight for a day
+      description: One weight a day, rounded to 0.1 kg. A new one takes the place of the one before.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [weight_kg]
+              additionalProperties: false
+              properties:
+                weight_kg: { type: number, minimum: 35, maximum: 250 }
+      responses:
+        '204': { description: Saved }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Progress]
+      operationId: removeWeight
+      summary: Remove your weight for a day
+      responses:
+        '204': { description: 'Removed, or there was none' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/walks/{date}:
+    parameters:
+      - $ref: '#/components/parameters/Date'
+    put:
+      tags: [Progress]
+      operationId: setWalk
+      summary: Say you went for a walk that day
+      responses:
+        '204': { description: Saved. Doing it twice is the same as once }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Progress]
+      operationId: removeWalk
+      summary: Take back a walk
+      responses:
+        '204': { description: 'Removed, or there was none' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
     cookie: { type: apiKey, in: cookie, name: fitplate_session }
   parameters:
+    Date: { name: date, in: path, required: true, description: 'Today or a day in the last two years, in your own time zone.', schema: { type: string, format: date } }
     Label: { name: label, in: path, required: true, schema: { $ref: '#/components/schemas/Label' } }
     ExerciseID: { name: exercise_id, in: path, required: true, schema: { type: string, maxLength: 60 }, example: goblet_squat }
   responses:
@@ -784,6 +848,55 @@ components:
         time: { $ref: '#/components/schemas/TimeOfDay' }
         this_device: { type: boolean, description: Whether this phone gets them. }
         public_key: { type: string, description: What a browser needs to subscribe. }
+    WeightProgress:
+      type: object
+      required: [average_kg, change_kg, days]
+      properties:
+        average_kg: { type: number, nullable: true, description: The average of the last seven days. Null without a weight in them. }
+        change_kg: { type: number, nullable: true, description: The change from the seven days before. Null unless both have at least three weights. }
+        days:
+          type: array
+          description: Oldest first.
+          items:
+            type: object
+            required: [logged_on, weight_kg, average_kg]
+            properties:
+              logged_on: { type: string, format: date }
+              weight_kg: { type: number }
+              average_kg: { type: number, description: The average of the seven days up to this one. }
+    ActivityProgress:
+      type: object
+      required: [weekly_goals, workouts_done, workout_days, walk_days, lifts]
+      properties:
+        weekly_goals:
+          type: object
+          description: Days to aim for this week, Monday to Sunday.
+          required: [workouts, walks]
+          properties:
+            workouts: { type: integer, description: 'From the plan. A new plan counts from the week it was made in.' }
+            walks: { type: integer }
+        workouts_done: { type: integer, description: All of them. }
+        workout_days: { type: array, items: { type: string, format: date }, description: Days with a finished workout in the last five weeks. }
+        walk_days: { type: array, items: { type: string, format: date }, description: Days with a walk in the last five weeks. }
+        lifts:
+          type: array
+          description: Every exercise done so far.
+          items:
+            type: object
+            required: [exercise_id, best, best_on, strength]
+            properties:
+              exercise_id: { type: string }
+              best: { $ref: '#/components/schemas/Load' }
+              best_on: { type: string, format: date }
+              strength:
+                type: array
+                description: 'One value for each day it was done, oldest first: estimated strength in kg, or the most reps or seconds for bodyweight.'
+                items:
+                  type: object
+                  required: [performed_on, value]
+                  properties:
+                    performed_on: { type: string, format: date }
+                    value: { type: number }
     Answer:
       type: object
       required: [accept]
