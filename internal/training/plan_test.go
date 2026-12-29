@@ -27,6 +27,7 @@ func TestPlansMatchThePrototype(t *testing.T) {
 		Level     int               `json:"level"`
 		Minutes   int               `json:"minutes"`
 		LeaveOut  []string          `json:"leave_out"`
+		Hidden    []string          `json:"hidden"`
 		Equipment []string          `json:"equipment"`
 		MadeFor   []string          `json:"made_for"`
 		Turn      int               `json:"turn"`
@@ -43,7 +44,7 @@ func TestPlansMatchThePrototype(t *testing.T) {
 		t.Fatalf("only %d plans", len(list))
 	}
 	for n, c := range list {
-		in := PlanInputs{Goal: c.Goal, Level: c.Level, Minutes: c.Minutes, Days: 3, LeaveOut: c.LeaveOut, Equipment: c.Equipment}
+		in := PlanInputs{Goal: c.Goal, Level: c.Level, Minutes: c.Minutes, Days: 3, LeaveOut: c.LeaveOut, Equipment: c.Equipment, Hidden: c.Hidden}
 		added := Plan{PlanInputs: PlanInputs{Equipment: c.MadeFor}}.AddedEquipment(c.Equipment, c.Level, false)
 		p := MakePlan(in, added, c.Now, c.Turn)
 		for i, label := range Labels {

@@ -123,9 +123,9 @@ export async function refresh(force) {
   try {
     const me = await call('GET', '/v1/me');
     signedInAs(me);
-    const [partner, gear, catalogue] = await Promise.all([call('GET', '/v1/partner'), call('GET', '/v1/me/equipment'), call('GET', '/v1/catalogue')]);
+    const [partner, gear, catalogue, said] = await Promise.all([call('GET', '/v1/partner'), call('GET', '/v1/me/equipment'), call('GET', '/v1/catalogue'), call('GET', '/v1/me/exercises')]);
     if (state.me.id !== me.id) return;
-    Object.assign(state, { partner: partner.partner, gear, catalogue, stale: true });
+    Object.assign(state, { partner: partner.partner, gear, catalogue, said: said.exercises, stale: true });
     saveCopies();
     fetchedAt = Date.now();
     sub.online = true;

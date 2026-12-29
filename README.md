@@ -59,6 +59,10 @@ An app that works out targets by itself must match `internal/training/testdata/p
 
 **Little time today:** each workout in `GET /v1/training` has `shorter`, the ways to do less of it, best first. Use the first that fits, and log only what was done.
 
+**Never show me this, and notes:** `PATCH /v1/me/exercises/{exercise_id}` hides an exercise or saves a note about it. `GET /v1/me/exercises` lists them. They are private, so keep them away from a partner. Fetch `/v1/training` again after hiding one, because another exercise may have taken its place.
+
+**Changing workouts by hand:** send both workouts to `POST /v1/training/plan/check` after each change. It answers with how they look, what is wrong and what can be added. Save them with `PUT /v1/training/plan`.
+
 **Muscles worked:** each exercise in the catalogue says what one set counts for. Add these up over the finished sets of a week.
 
 **Workout plans** need a connection to make, and work offline once accepted:

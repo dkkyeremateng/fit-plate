@@ -51,6 +51,8 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("PUT /v1/me/password", s.changePassword)
 	mine("GET /v1/me/equipment", s.getEquipment)
 	mine("PUT /v1/me/equipment", s.setEquipment)
+	mine("GET /v1/me/exercises", s.getChoices)
+	mine("PATCH /v1/me/exercises/{exercise_id}", s.setChoice)
 	mine("GET /v1/partner", s.getPartner)
 
 	mine("GET /v1/catalogue", s.getCatalogue)
@@ -58,6 +60,7 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("GET /v1/training/plan", s.getPlan)
 	mine("PUT /v1/training/plan", s.usePlan)
 	mine("DELETE /v1/training/plan", s.dropPlan)
+	mine("POST /v1/training/plan/check", s.checkPlan)
 	mine("POST /v1/training/plan/drafts", s.draftPlan)
 	mine("POST /v1/training/plan/keep", s.keepPlan)
 	mine("POST /v1/training/plan/usual", s.usualPlan)

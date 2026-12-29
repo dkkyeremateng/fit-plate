@@ -186,6 +186,65 @@ paths:
           description: Your equipment
           content: { application/json: { schema: { $ref: '#/components/schemas/Equipment' } } }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/me/exercises:
+    get:
+      tags: [Account]
+      operationId: getExerciseChoices
+      summary: Exercises you hid or wrote a note on
+      description: Private. A partner never gets these, because a reason to avoid an exercise can be about your health.
+      responses:
+        '200':
+          description: Only the exercises you said something about
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exercises]
+                properties:
+                  exercises: { type: array, items: { $ref: '#/components/schemas/ExerciseChoice' } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/me/exercises/{exercise_id}:
+    parameters: [{ $ref: '#/components/parameters/ExerciseID' }]
+    patch:
+      tags: [Account]
+      operationId: setExerciseChoice
+      summary: Never show an exercise, or write yourself a note about it
+      description: |
+        A hidden exercise is never in new workouts or swaps. If you do it now, the best alternative takes its place as a lasting swap.
+        Past workouts keep it. Showing it again lets it back into swaps and new workouts, but doesn't change the ones you do now.
+        When nothing can take its place, it returns 409 with the code `nothing_instead`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                hidden: { type: boolean }
+                note: { type: string, maxLength: 200, description: Empty removes it. }
+      responses:
+        '200':
+          description: What is saved now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exercise, replaced]
+                properties:
+                  exercise: { $ref: '#/components/schemas/ExerciseChoice' }
+                  replaced:
+                    type: array
+                    description: What changed in your workouts.
+                    items:
+                      type: object
+                      required: [label, exercise_id, use]
+                      properties:
+                        label: { $ref: '#/components/schemas/Label' }
+                        exercise_id: { type: string }
+                        use: { type: string, description: The exercise that took its place. }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/partner:
     get:
       tags: [Account]
@@ -258,8 +317,9 @@ paths:
       operationId: usePlan
       summary: Use new workouts
       description: |
-        Send a draft back with the answers it was made from. The API checks it again: every exercise has to suit your
-        equipment, experience and what you leave out, and each workout has to fit the time.
+        Send a draft back with the answers it was made from, or workouts you changed by hand. The API checks them again: every
+        exercise has to suit your equipment, experience and what you leave out, none may be one you hid, and each workout has to
+        fit the time.
 
         Your history, bests and weights stay. Lasting swaps are cleared, and `experience` is saved to your account.
         A workout under way on a phone isn't affected.
@@ -267,37 +327,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [goal, minutes, workouts_a_week, experience, leave_out, workouts]
-              additionalProperties: false
-              properties:
-                goal: { $ref: '#/components/schemas/Goal' }
-                minutes: { $ref: '#/components/schemas/PlanMinutes' }
-                workouts_a_week: { $ref: '#/components/schemas/WorkoutsAWeek' }
-                experience: { $ref: '#/components/schemas/Experience' }
-                leave_out: { $ref: '#/components/schemas/LeaveOut' }
-                bodyweight_only: { $ref: '#/components/schemas/BodyweightOnly' }
-                workouts:
-                  type: array
-                  minItems: 2
-                  maxItems: 2
-                  items:
-                    type: object
-                    required: [label, exercises]
-                    additionalProperties: false
-                    properties:
-                      label: { $ref: '#/components/schemas/Label' }
-                      exercises:
-                        type: array
-                        maxItems: 12
-                        items:
-                          type: object
-                          required: [exercise_id, sets]
-                          additionalProperties: false
-                          properties:
-                            exercise_id: { type: string, maxLength: 60 }
-                            sets: { type: integer, minimum: 2, maximum: 4 }
+            schema: { $ref: '#/components/schemas/PlanInput' }
       responses:
         '200':
           description: Your new plan. Fetch `/v1/training` again for the workouts
@@ -310,6 +340,49 @@ paths:
       description: Your history, bests and weights stay.
       responses:
         '204': { description: The standard workouts are back }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/plan/check:
+    post:
+      tags: [Training]
+      operationId: checkPlan
+      summary: Look over workouts you are changing by hand. Nothing is saved
+      description: |
+        For adding, removing and reordering exercises, or changing their sets. Send all of both workouts after each change.
+        Save them with `PUT /v1/training/plan` once there are no problems.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PlanInput' } } }
+      responses:
+        '200':
+          description: How the workouts look, and what is wrong with them
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [new_exercises, most_sets, workouts, can_add, problems, longer_minutes]
+                properties:
+                  new_exercises: { type: integer, description: How many exercises you don't do now. }
+                  most_sets: { type: integer, description: 'The most sets of one exercise at this experience. The fewest is 2.' }
+                  workouts:
+                    type: array
+                    items: { $ref: '#/components/schemas/WorkoutLook' }
+                  can_add:
+                    type: object
+                    description: Every exercise that suits you and isn't in that workout yet.
+                    required: [A, B]
+                    properties:
+                      A: { type: array, items: { type: string } }
+                      B: { type: array, items: { type: string } }
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      required: [label, place, title]
+                      properties:
+                        label: { $ref: '#/components/schemas/Label' }
+                        place: { type: integer, nullable: true, description: 'Place of the exercise in the workout, from 0. Null when it is about the whole workout.' }
+                        title: { type: string }
+                  longer_minutes: { type: integer, nullable: true, description: 'When the workouts are only too long: the shortest choice of `minutes` they fit in.' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/training/plan/drafts:
     post:
@@ -355,25 +428,7 @@ paths:
                   new_exercises: { type: integer, description: How many exercises you don't do now. }
                   workouts:
                     type: array
-                    items:
-                      type: object
-                      required: [label, name, minutes, exercises]
-                      properties:
-                        label: { $ref: '#/components/schemas/Label' }
-                        name: { type: string }
-                        minutes: { type: integer, description: Rough length without the warm-up. }
-                        exercises:
-                          type: array
-                          items:
-                            type: object
-                            required: [exercise_id, sets, rep_min, rep_max, rest_sec, is_new]
-                            properties:
-                              exercise_id: { type: string }
-                              sets: { type: integer }
-                              rep_min: { type: integer }
-                              rep_max: { type: integer }
-                              rest_sec: { type: integer }
-                              is_new: { type: boolean }
+                    items: { $ref: '#/components/schemas/WorkoutLook' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/training/plan/keep:
     post:
@@ -431,6 +486,7 @@ paths:
       tags: [Training]
       operationId: undoSwap
       summary: Go back to the planned exercise
+      description: Returns 409 with the code `exercise_hidden` when you asked never to see that one.
       responses:
         '204': { description: The planned exercise is back }
         default: { $ref: '#/components/responses/Problem' }
@@ -658,7 +714,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, nothing_to_answer, nothing_to_undo, no_plan, too_many_tries, too_large, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, server_error]
         title: { type: string }
         fields:
           type: array
@@ -867,6 +923,63 @@ components:
           nullable: true
           allOf: [{ $ref: '#/components/schemas/PlannedSet' }]
           description: A light set to do first. Don't log it.
+    ExerciseChoice:
+      type: object
+      required: [exercise_id, hidden, note]
+      properties:
+        exercise_id: { type: string }
+        hidden: { type: boolean, description: You never want to see it. }
+        note: { type: string, description: Your note to yourself. Empty when there is none. }
+    WorkoutLook:
+      type: object
+      required: [label, name, minutes, exercises]
+      properties:
+        label: { $ref: '#/components/schemas/Label' }
+        name: { type: string }
+        minutes: { type: integer, description: Rough length without the warm-up. }
+        exercises:
+          type: array
+          items:
+            type: object
+            required: [exercise_id, sets, rep_min, rep_max, rest_sec, is_new]
+            properties:
+              exercise_id: { type: string }
+              sets: { type: integer }
+              rep_min: { type: integer }
+              rep_max: { type: integer }
+              rest_sec: { type: integer }
+              is_new: { type: boolean }
+    PlanInput:
+      type: object
+      required: [goal, minutes, workouts_a_week, experience, leave_out, workouts]
+      additionalProperties: false
+      properties:
+        goal: { $ref: '#/components/schemas/Goal' }
+        minutes: { $ref: '#/components/schemas/PlanMinutes' }
+        workouts_a_week: { $ref: '#/components/schemas/WorkoutsAWeek' }
+        experience: { $ref: '#/components/schemas/Experience' }
+        leave_out: { $ref: '#/components/schemas/LeaveOut' }
+        bodyweight_only: { $ref: '#/components/schemas/BodyweightOnly' }
+        workouts:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: object
+            required: [label, exercises]
+            additionalProperties: false
+            properties:
+              label: { $ref: '#/components/schemas/Label' }
+              exercises:
+                type: array
+                maxItems: 12
+                items:
+                  type: object
+                  required: [exercise_id, sets]
+                  additionalProperties: false
+                  properties:
+                    exercise_id: { type: string, maxLength: 60 }
+                    sets: { type: integer, minimum: 2, maximum: 4 }
     Plan:
       type: object
       required: [source, goal, minutes, workouts_a_week, leave_out, bodyweight_only, started_on, offer]

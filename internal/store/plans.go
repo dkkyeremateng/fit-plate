@@ -109,10 +109,10 @@ func addPlan(ctx context.Context, tx *sql.Tx, userID string, p training.Plan, at
 }
 
 // UsePlan starts new workouts. keep holds the weights and reps to carry over. Lasting swaps belonged to the old
-// workouts, so they go. A plan made by rules also sets the person's experience to the one they chose for it.
-func (s *Store) UsePlan(ctx context.Context, userID string, p training.Plan, keep []training.Answer) error {
+// workouts, so only the ones given here are left. A plan made by rules also sets the person's experience to the one they chose for it.
+func (s *Store) UsePlan(ctx context.Context, userID string, p training.Plan, swaps training.Swaps, keep []training.Answer) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.replacePlan(ctx, tx, userID, p, nil, keep); err != nil || p.Source == training.Standard {
+		if err := s.replacePlan(ctx, tx, userID, p, swaps, keep); err != nil || p.Source == training.Standard {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "UPDATE users SET experience = ? WHERE id = ?", p.Level, userID)
@@ -145,15 +145,8 @@ func (s *Store) replacePlan(ctx context.Context, tx *sql.Tx, userID string, p tr
 	if err := addPlan(ctx, tx, userID, p, s.now()); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM exercise_swaps WHERE user_id = ?", userID); err != nil {
+	if err := setSwaps(ctx, tx, userID, swaps); err != nil {
 		return err
-	}
-	for label, list := range swaps {
-		for planned, use := range list {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO exercise_swaps (user_id, label, planned_id, exercise_id) VALUES (?, ?, ?, ?)", userID, label, planned, use); err != nil {
-				return err
-			}
-		}
 	}
 	for _, a := range keep {
 		if err := s.addAnswer(ctx, tx, userID, a); err != nil {

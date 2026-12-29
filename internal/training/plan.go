@@ -59,6 +59,13 @@ type PlanInputs struct {
 	Equipment []string
 	// BodyweightOnly is for someone who has equipment but won't use it now. Equipment is then empty.
 	BodyweightOnly bool
+	// Hidden are the exercises they never want to see. This is theirs now, not something a plan was made with, so it isn't saved with it.
+	Hidden []string
+}
+
+// refuses reports whether they asked not to do an exercise.
+func (in PlanInputs) refuses(e Exercise) bool {
+	return leftOut(e, in.LeaveOut) || slices.Contains(in.Hidden, e.ID)
 }
 
 // Slot is one exercise in a plan.
@@ -203,7 +210,7 @@ func totalSeconds(workout []Exercise) int {
 }
 
 func suits(e Exercise, in PlanInputs) bool {
-	return e.Level <= in.Level && len(Gear{Items: in.Equipment}.Missing(e)) == 0 && !leftOut(e, in.LeaveOut)
+	return e.Level <= in.Level && len(Gear{Items: in.Equipment}.Missing(e)) == 0 && !in.refuses(e)
 }
 
 func leftOut(e Exercise, tags []string) bool {
@@ -336,7 +343,7 @@ func makePlan(in PlanInputs, added, now []string, turn int, quick bool) Plan {
 		for {
 			next, least := -1, 0.0
 			for i, s := range slots {
-				if full[i] || s.Sets >= mostSets(in.Level) {
+				if full[i] || s.Sets >= MostSets(in.Level) {
 					continue
 				}
 				if work := workFor(s.ExerciseID); next < 0 || work < least {
@@ -406,7 +413,8 @@ func ShorterWays(workout []Exercise) [][]int {
 	return ways
 }
 
-func mostSets(level int) int {
+// MostSets is the most sets of one exercise at a level.
+func MostSets(level int) int {
 	if level == 0 {
 		return 3
 	}
@@ -440,7 +448,8 @@ func (p Plan) Check() []Fault {
 				{known && len(Gear{Items: p.Equipment}.Missing(e)) > 0, "This needs equipment you haven't got."},
 				{known && e.Level > p.Level, "This is above the chosen experience."},
 				{known && leftOut(e, p.LeaveOut), "This is something you asked to leave out."},
-				{s.Sets < fewestSets || s.Sets > mostSets(p.Level), fmt.Sprintf("Use 2 to %d sets.", mostSets(p.Level))},
+				{slices.Contains(p.Hidden, s.ExerciseID), "You asked never to see this exercise."},
+				{s.Sets < fewestSets || s.Sets > MostSets(p.Level), fmt.Sprintf("Use 2 to %d sets.", MostSets(p.Level))},
 			} {
 				if rule.broken {
 					wrong = append(wrong, Fault{label, i, rule.why})
@@ -454,6 +463,66 @@ func (p Plan) Check() []Fault {
 		}
 	}
 	return wrong
+}
+
+// CanAdd lists the exercises that suit someone and aren't in the workout yet.
+func (p Plan) CanAdd(label string) []string {
+	ids := []string{}
+	for _, e := range built.Exercises {
+		if suits(e, p.PlanInputs) && !slices.ContainsFunc(p.Workouts[label], func(s Slot) bool { return s.ExerciseID == e.ID }) {
+			ids = append(ids, e.ID)
+		}
+	}
+	return ids
+}
+
+// LongerMinutes is the shortest choice of time that makes a plan good, for one that is only too long. 0 means there is none.
+func (p Plan) LongerMinutes() int {
+	now := p.Minutes
+	for _, p.Minutes = range PlanMinutes {
+		if p.Minutes > now && len(p.Check()) == 0 {
+			return p.Minutes
+		}
+	}
+	return 0
+}
+
+// Replaced is an exercise that made way for another.
+type Replaced struct{ Label, ExerciseID, Use string }
+
+// WithoutHidden swaps out the exercises someone never wants to see. It gives new lasting swaps, what changed, and
+// the exercises that stay because nothing else can take their place.
+func (p Plan) WithoutHidden(swaps Swaps, g Gear, level int) (Swaps, []Replaced, []string) {
+	out, changed, stuck := Swaps{}, []Replaced{}, []string{}
+	for _, label := range Labels {
+		out[label] = map[string]string{}
+		for planned, use := range swaps[label] {
+			out[label][planned] = use
+		}
+		for _, s := range p.Workouts[label] {
+			id := out.doing(label, s.ExerciseID)
+			if !slices.Contains(p.Hidden, id) {
+				continue
+			}
+			planned := exercises[s.ExerciseID]
+			_, doing := p.Workout(label, out)
+			use := ""
+			if id != planned.ID && !p.refuses(planned) && len(g.Missing(planned)) == 0 && !slices.ContainsFunc(doing, func(e Exercise) bool { return e.ID == planned.ID }) {
+				use = planned.ID
+			} else if list := g.Alternatives(planned, level, p.PlanInputs, doing); len(list) > 0 {
+				use = list[0].ExerciseID
+			}
+			if use == "" {
+				stuck = append(stuck, id)
+				continue
+			}
+			if out[label][planned.ID] = use; use == planned.ID {
+				delete(out[label], planned.ID)
+			}
+			changed = append(changed, Replaced{label, id, use})
+		}
+	}
+	return out, changed, stuck
 }
 
 // sameExercises reports whether two plans have the same exercises in each workout.

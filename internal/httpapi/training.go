@@ -183,12 +183,15 @@ func (s *server) lifter(ctx context.Context, u store.User) (lifter, error) {
 func (l lifter) alternatives(plan, doing training.Exercise, all []training.Exercise, level int) []training.Alternative {
 	gear := l.gear
 	gear.Items = l.planItems(l.record.Plan.BodyweightOnly)
-	list := gear.Alternatives(plan, level, l.record.Plan.LeaveOut, all)
-	if plan.ID != doing.ID {
+	list := gear.Alternatives(plan, level, l.record.Plan.PlanInputs, all)
+	if plan.ID != doing.ID && !l.hides(plan.ID) {
 		list = append([]training.Alternative{{ExerciseID: plan.ID, Reason: "Your planned exercise"}}, list...)
 	}
 	return list
 }
+
+// hides reports whether they never want to see an exercise.
+func (l lifter) hides(id string) bool { return slices.Contains(l.record.Plan.Hidden, id) }
 
 type personTarget struct {
 	UserID  string      `json:"user_id"`
@@ -488,6 +491,9 @@ func (s *server) undoSwap(w http.ResponseWriter, r *http.Request, u store.User) 
 	label, plan, _, _, err := me.slot(r)
 	if err != nil {
 		return err
+	}
+	if me.hides(plan.ID) {
+		return problem{Status: http.StatusConflict, Code: "exercise_hidden", Title: "You asked never to see the planned exercise. Show it again first."}
 	}
 	if err := s.store.SetSwap(r.Context(), u.ID, label, plan.ID, ""); err != nil {
 		return err

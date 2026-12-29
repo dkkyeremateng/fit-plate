@@ -87,7 +87,7 @@ const run = new Function(`
   const some = list => list.filter(() => rand(2)), plans = [];
   for (let n = 0; n < 1500; n++) {
     const answers = () => ({ goal: pick(Object.keys(GOALS)), level: rand(3), minutes: pick([15, 30, 45, 60]), days: pick([2, 3, 4]), avoid: rand(3) ? [] : some(['lunge', 'overhead', 'floor']) });
-    state = { me: 'A', plans: { A: null }, equipment: { A: some(Object.keys(EQUIPMENT)) }, planGear: { A: ['dumbbells', 'chair'] }, planInputs: { A: answers() }, sessions: [] };
+    state = { me: 'A', plans: { A: null }, equipment: { A: some(Object.keys(EQUIPMENT)) }, planGear: { A: ['dumbbells', 'chair'] }, planInputs: { A: answers() }, neverShow: { A: [] }, sessions: [] };
     if (rand(2)) { // someone who already has a plan, and may since have changed their equipment
       const own = makePlan('A', rand(3));
       if (!checkPlan(own).length) {
@@ -95,9 +95,10 @@ const run = new Function(`
         state.equipment.A = rand(3) ? own.equipment.filter(() => rand(4)) : some(Object.keys(EQUIPMENT));
       }
     } else state.sessions = [{ sets: some(['A', 'B'].flatMap(l => WORKOUT_TEMPLATES[l].exercises)).map(e => ({ person: 'A', exercise: e.id })) }];
+    if (!rand(3)) state.neverShow.A = LIBRARY.filter(() => !rand(5)).map(e => e.id);
     const turn = rand(4) ? rand(4) : rand(200), made = makePlan('A', turn), input = state.planInputs.A;
     plans.push({
-      goal: GOAL_IDS[input.goal], level: input.level, minutes: input.minutes, leave_out: input.avoid, equipment: state.equipment.A, made_for: state.planGear.A, turn,
+      goal: GOAL_IDS[input.goal], level: input.level, minutes: input.minutes, leave_out: input.avoid, hidden: state.neverShow.A, equipment: state.equipment.A, made_for: state.planGear.A, turn,
       now: ['A', 'B'].flatMap(l => slotsOf(l)).filter(e => state.plans.A || loggedSets(e, 'A').length).map(e => e.id),
       workouts: Object.fromEntries(['A', 'B'].map(l => [l, slotsOf(l, made).map(e => ({ exercise_id: e.id, sets: e.sets, rep_min: e.repMin, rep_max: e.repMax, rest_sec: e.restSec }))])),
       minutes_each: ['A', 'B'].map(l => minutesFor(slotsOf(l, made))), ok: !checkPlan(made).length,

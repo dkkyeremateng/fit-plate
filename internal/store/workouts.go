@@ -402,6 +402,15 @@ func (s *Store) Record(ctx context.Context, userID string) (Record, error) {
 		}
 		return err
 	}, "SELECT label, planned_id, exercise_id FROM exercise_swaps WHERE user_id = ?", userID)
+	if err != nil {
+		return rec, err
+	}
+	err = each(ctx, s.db, func(r *sql.Rows) error {
+		var id string
+		err := r.Scan(&id)
+		rec.Plan.Hidden = append(rec.Plan.Hidden, id)
+		return err
+	}, "SELECT exercise_id FROM exercise_choices WHERE user_id = ? AND hidden = 1 ORDER BY exercise_id", userID)
 	return rec, err
 }
 

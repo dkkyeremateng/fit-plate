@@ -336,7 +336,7 @@ func TestAlternativesUseWhatTheyHave(t *testing.T) {
 			for _, e := range planned {
 				for level := range 3 {
 					g := Gear{Items: items}
-					for _, a := range g.Alternatives(e, level, nil, planned) {
+					for _, a := range g.Alternatives(e, level, PlanInputs{}, planned) {
 						alt, ok := ExerciseByID(a.ExerciseID)
 						hand := slices.Contains(built.Alternatives[e.ID], a)
 						if !ok || len(g.Missing(alt)) > 0 || (!hand && (alt.Level > level || alt.Movement != e.Movement)) || slices.ContainsFunc(planned, func(p Exercise) bool { return p.ID == alt.ID }) {

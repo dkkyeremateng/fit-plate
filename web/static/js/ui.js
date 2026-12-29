@@ -132,7 +132,7 @@ document.addEventListener('keydown', event => {
   if (!sheet) return;
   if (event.key === 'Escape') return closeTopSheet();
   if (event.key !== 'Tab') return;
-  const items = [...sheet.querySelectorAll('button, input, select, summary')].filter(el => el.offsetParent && !el.disabled);
+  const items = [...sheet.querySelectorAll('button, input, textarea, select, summary')].filter(el => el.offsetParent && !el.disabled);
   const edge = event.shiftKey ? items[0] : items.at(-1);
   if (document.activeElement !== edge && sheet.contains(document.activeElement)) return;
   event.preventDefault();

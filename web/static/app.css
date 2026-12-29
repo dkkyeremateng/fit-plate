@@ -16,7 +16,7 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 body, h1, h2, h3, h4, p, ul, dl, dd, figure { margin: 0; }
-ul { padding: 0; list-style: none; }
+ul, ol { padding: 0; list-style: none; }
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; }
 svg { display: block; }
@@ -199,7 +199,7 @@ button.note { width: 100%; min-height: 50px; font-weight: 650; }
 .dock-btns .avatar { background: var(--ink); color: #fff; }
 .step-ex { display: flex; gap: 6px; margin: -8px 0 -4px; }
 .step-ex button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .5); }
-.step-ex button:disabled { opacity: .4; }
+.step-ex button:disabled, .step-ex button[aria-disabled="true"] { opacity: .4; }
 .step-ex svg { width: 20px; height: 20px; }
 .rest-track { height: 4px; border-radius: 2px; background: rgb(255 255 255 / .18); overflow: hidden; margin-top: 10px; }
 .past-set button { width: 44px; height: 44px; flex: none; border-radius: 13px; background: var(--field); font-size: 22px; line-height: 1; text-align: center; }
@@ -365,6 +365,18 @@ details.slab > form { padding-bottom: 14px; }
 .btn.quiet-page { background: #DDE1EE; color: var(--ink); }
 .past-set.two { grid-template-columns: 1fr 1fr 44px; }
 .pick { width: 100%; }
+textarea.input { height: auto; padding-block: 12px; line-height: 1.45; resize: vertical; font-family: inherit; }
+.own-note { overflow-wrap: anywhere; white-space: pre-line; }
+.hidden-ex { min-height: 48px; }
+.edit-row .err { padding: 0 18px 6px; }
+.edit-ctl { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 12px 10px; }
+.edit-ctl .step-ex { margin: 0; align-items: center; gap: 4px; }
+.edit-ctl .step-ex button { background: var(--wash); color: var(--indigo); font-size: 22px; line-height: 1; }
+.edit-ctl .cross { display: none; font-size: 22px; }
+@media (max-width: 359px) { .edit-ctl .step-ex { gap: 0; } .edit-ctl .word { display: none; } .edit-ctl .cross { display: inline; } .edit-ctl .link { text-decoration: none; min-width: 44px; } }
+.edit-ctl .step-ex .b { min-width: 46px; text-align: center; font-size: 14px; }
+.chip.kind { background: var(--enamel); }
+.chip.kind[aria-pressed="true"] { background: var(--indigo); color: #fff; }
 #toast { max-width: calc(100vw - 28px); width: max-content; white-space: normal; text-align: center; }
 #confirm { padding: 20px; }
 #confirm .sheet-panel { margin: auto 0; border-radius: 26px; padding: 24px; max-width: 420px; display: grid; gap: 10px; background: #fff; }

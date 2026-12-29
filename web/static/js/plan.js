@@ -12,6 +12,8 @@ import { watch } from './watch.js';
 import { gearRowHTML, onGear } from './gear.js';
 import { LEVELS } from './account.js';
 import { known, newPlan, underWay } from './session.js';
+import { hiddenHTML, onChoice } from './choices.js';
+import { openEdit } from './edit.js';
 import { app } from './hub.js';
 
 const GOALS = [['get_stronger', 'Get stronger'], ['lose_weight', 'Lose weight'], ['stay_fit', 'Stay fit']];
@@ -72,8 +74,9 @@ const formHTML = () => `
   <section class="slab"><h3>About you</h3>
     ${question('Goal', GOALS, 'goal')}
     ${question('Lifting experience', LEVELS, 'experience')}
-    <div><p class="b">Leave out</p><div class="rule">${LEAVE_OUT.map(([id, name]) => tick(id, name)).join('')}</div></div></section>
+    <div><p class="b">Leave out</p><div class="rule">${LEAVE_OUT.map(([id, name]) => tick(id, name)).join('')}</div></div>${hiddenHTML()}</section>
   ${button('Make my workouts', act('makePlan', 'usual'), 'big')}
+  ${button('Change exercises by hand', act('changeWorkouts'), 'light')}
   ${state.plan.bodyweight_only ? backButton() : state.plan.source === 'standard' ? '' : button('Go back to the standard workouts', act('dropPlan'), 'light')}
   <p class="sm muted">You see the workouts before anything changes. Stop if anything hurts, and check with a clinician first if you're pregnant or have a health condition.</p>`;
 
@@ -87,7 +90,8 @@ const draftHTML = () => `
     <section class="slab list"><div class="list-h split base"><h3>${esc(w.name)}</h3><p class="sm muted" style="flex:none">About ${w.minutes} min</p></div>
       <ul class="rule">${inDraft(w.label).map(ex => `<li><button type="button" ${act('watchNew', w.label, ex.id)} class="ex-row">${thumb(ex.id)}<span class="grow"><span class="b">${esc(ex.name)}</span>${ex.is_new ? ' <span class="tag soft">New</span>' : ''}<br><span class="sm muted">${specLabel(ex)}, ${restOf(ex)} s rest</span></span>${watchMark}</button></li>`).join('')}</ul></section>`).join('')}
   ${button('Use these workouts', act('usePlan'), 'big')}
-  <div class="pair">${button('Change answers', act('editPlan'), 'light')}${button('Try another', act('makePlan', 'another'), 'light')}</div>`;
+  <div class="pair">${button('Change answers', act('editPlan'), 'light')}${button('Try another', act('makePlan', 'another'), 'light')}</div>
+  ${button('Change exercises by hand', act('changeDraft'), 'light')}`;
 
 const html = () => draft ? draftHTML() : formHTML();
 function show(top) {
@@ -97,10 +101,16 @@ function show(top) {
   $('plan').scrollTop = 0;
 }
 onGear(() => { if (form) { draft = null; show(true); } });
+onChoice(({ hidden }) => { if (draft && hidden) actions.makePlan('usual'); else if (form) show(); });
+actions.changeDraft = () => openEdit(form, draft.workouts, 'A', true);
 
+// The answers behind the workouts they do now.
+export function planAnswers() {
+  const { goal, minutes, workouts_a_week, leave_out, bodyweight_only } = state.plan;
+  return { goal, minutes, workouts_a_week, leave_out: [...leave_out], experience: state.me.experience, bodyweight_only: !!bodyweight_only };
+}
 function open() {
-  const { goal, minutes, workouts_a_week, leave_out } = state.plan;
-  form = { goal, minutes, workouts_a_week, leave_out: [...leave_out], experience: state.me.experience, bodyweight_only: !!state.plan.bodyweight_only };
+  form = planAnswers();
   draft = null;
   openSheet('plan', { title: 'Your plan', body: html(), onClose() { form = draft = null; } });
 }
@@ -144,13 +154,16 @@ async function changed(words) {
   scrollTo({ top: 0 });
   toast(underWay() ? `${words}. They start after this one` : words);
 }
-actions.usePlan = () => request(async () => {
-  const { experience } = form;
-  state.plan = await call('PUT', '/v1/training/plan', { ...form, workouts: draft.workouts.map(w => ({ label: w.label, exercises: w.exercises.map(x => ({ exercise_id: x.exercise_id, sets: x.sets })) })) });
+// `body` has the answers and both workouts. `done` runs once they are saved.
+export const saveWorkouts = (body, words, done) => request(async () => {
+  const { experience } = body;
+  state.plan = await call('PUT', '/v1/training/plan', body);
   state.me.experience = experience;
   if (state.mePatch?.experience) state.mePatch.experience = experience; // chosen earlier and not sent yet
-  await changed('Your new workouts are ready');
+  done?.();
+  await changed(words);
 });
+actions.usePlan = () => saveWorkouts({ ...form, workouts: draft.workouts.map(w => ({ label: w.label, exercises: w.exercises.map(x => ({ exercise_id: x.exercise_id, sets: x.sets })) })) }, 'Your new workouts are ready');
 actions.dropPlan = () => ask({
   title: 'Go back to the standard workouts?', body: 'Your history and weights stay. You can make a plan again at any time.', yes: 'Go back', no: 'Keep my plan',
   onYes: () => request(async () => {

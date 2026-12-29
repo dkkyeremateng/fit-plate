@@ -9,6 +9,7 @@ import { guide, guideNow, plates, setWords, settling, share, spec, warm, warmClo
 import { allRows, after, canSwap, canTrainTogether, current, doneToday, easySet, exercises, feltOf, hasLeft, isDone, isMe, isShared, known, lifterFor, lifters, nameOf, names, newBest, nextRow, nextUp, oneAtATime, other, platesFor, setsOf, sharing, shortToday, targetOf, timed, together, underWay, view, workout } from './session.js';
 import { clock, rest } from './timers.js';
 import { offerHTML, planRowHTML } from './plan.js';
+import { noteHTML } from './choices.js';
 import { musclesRowHTML, weekDays } from './muscles.js';
 
 /* ---- Words ---- */
@@ -202,7 +203,7 @@ function openHTML(ex) {
         ${canSwap(ex) ? `<button type="button" ${act('openSwap', ex.id)} class="chip stage-chip">Swap exercise</button>` : ''}
         <button type="button" ${act('hideDemo', ex.id)} class="chip stage-chip">${hidden ? 'Show demo' : 'Hide demo'}</button></div></div>
       ${hidden ? '' : demoHTML(ex.id)}</section>
-    <section class="slab" style="gap:18px"><p class="muted">${esc(ex.tip)}</p>${shareHint(ex)}${clockHTML(ex)}
+    <section class="slab" style="gap:18px">${noteHTML(ex.id)}<p class="muted">${esc(ex.tip)}</p>${shareHint(ex)}${clockHTML(ex)}
       <div class="stack people-sets" style="--gap:18px">${lifters().filter(p => p !== waiting).map(p => panelHTML(ex, p)).join('')}</div>
       ${waiting ? waitingHTML(ex, waiting) : ''}</section>`;
 }
@@ -238,7 +239,7 @@ function guideHTML() {
           const row = setsOf(lastEx, p)[i];
           return row?.done ? `<div class="split fix"><p class="grow"><b>${together() ? `${nameOf(p)}'s last set` : 'Last set'}:</b> ${setsLabel(lastEx, [row])}${lastEx.is_bodyweight && !timed(lastEx) ? ' reps' : ''}<br><span class="sm muted">Change it if you did fewer or more.</span></p><button type="button" ${act('fixLast', p, -1)} aria-label="Fewer">−</button><button type="button" ${act('fixLast', p, 1)} aria-label="More">+</button></div>` : '';
         }).join('') : ''}
-        ${resting && lastEx && !last.easy && isDone(lastEx) ? feelHTML(lastEx) : ''}${resting ? shareHint(ex) : ''}<p class="muted">${esc(ex.tip)}</p></section></div>
+        ${resting && lastEx && !last.easy && isDone(lastEx) ? feelHTML(lastEx) : ''}${resting ? shareHint(ex) : ''}${noteHTML(ex.id)}<p class="muted">${esc(ex.tip)}</p></section></div>
       <div class="stack side-sticky">${listHTML()}${finishHTML()}</div></div>`;
 }
 
@@ -254,7 +255,7 @@ function doneHTML(done) {
       ${state.done ? `<p class="sm mist">${sub.online && !sub.signedOut ? 'Working out your next weights.' : 'Saved on this phone. Your next weights are worked out when it syncs.'}</p>` : ''}</section>
     <section class="slab"><div><p class="sm b muted">Next workout</p><h2 style="margin-top:2px">${esc(workout().name)}</h2>
         <p class="muted" style="margin-top:4px">About ${minutes()} min. A rest day first helps you recover, and it will be here when you're ready.</p></div>
-      <div class="thumbs">${next.map(ex => thumb(ex.id)).join('')}</div>${needHTML(next)}${button('Train again today', act('startAnother'), 'quiet')}</section>`;
+      <div class="thumbs">${next.map(ex => thumb(ex.id)).join('')}</div>${needHTML(next)}${button('Change exercises', act('changeWorkouts'), 'quiet')}${button('Train again today', act('startAnother'), 'quiet')}</section>`;
 }
 // For a day with little time: do less of this workout, just this once.
 function timeHTML(lengths) {
@@ -276,7 +277,7 @@ function readyHTML() {
         ${switchRow('Follow along, hands-free', 'Counts your reps, times your rests and moves on by itself', state.me.follow_along, act('toggleMe', 'follow_along'))}
         <button type="button" ${act('openBreaks')} class="opt"><span class="grow"><span class="b">Countdown times</span><br><span class="sm">${breaks().rest === null ? 'Each exercise has its own rest' : `${breaks().rest} s rest after each set`}</span></span><span class="link">Change</span></button></div></section>
       <div class="stack">${weekHTML()}${setupHTML(list)}${tooHardHTML(list)}<section class="slab">${needHTML(list)}</section>${planRowHTML()}</div></div>
-    <section class="stack" style="gap:10px"><h2>What you'll do</h2><div class="cards">${list.map(ex => `<div class="slab list small">${rowHTML(ex)}</div>`).join('')}</div></section>`;
+    <section class="stack" style="gap:10px"><div class="split"><h2>What you'll do</h2><button type="button" ${act('changeWorkouts')} class="link">Change exercises</button></div><div class="cards">${list.map(ex => `<div class="slab list small">${rowHTML(ex)}</div>`).join('')}</div></section>`;
 }
 function liftHTML() {
   const now = current(), started = allRows().some(r => r.done);

@@ -117,7 +117,7 @@ func (in planAnswers) check(c *checker, me lifter) training.PlanInputs {
 	for i, tag := range in.LeaveOut {
 		c.must(slices.Contains(training.LeaveOuts, tag) && !slices.Contains(in.LeaveOut[:i], tag), fmt.Sprintf("leave_out[%d]", i), "Use lunge, overhead or floor, once each.")
 	}
-	return training.PlanInputs{Goal: in.Goal, Level: level, Minutes: in.Minutes, Days: in.Days, LeaveOut: in.LeaveOut, Equipment: me.planItems(in.BodyOnly), BodyweightOnly: in.BodyOnly}
+	return training.PlanInputs{Goal: in.Goal, Level: level, Minutes: in.Minutes, Days: in.Days, LeaveOut: in.LeaveOut, Equipment: me.planItems(in.BodyOnly), BodyweightOnly: in.BodyOnly, Hidden: me.record.Plan.Hidden}
 }
 
 func (s *server) draftPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -167,43 +167,52 @@ func (s *server) draftPlan(w http.ResponseWriter, r *http.Request, u store.User)
 		return problem{Status: http.StatusUnprocessableEntity, Code: "no_plan", Title: "There aren't enough exercises for that. Leave out less, or add equipment."}
 	}
 
-	type exercise struct {
-		ExerciseID string `json:"exercise_id"`
-		Sets       int    `json:"sets"`
-		RepMin     int    `json:"rep_min"`
-		RepMax     int    `json:"rep_max"`
-		RestSec    int    `json:"rest_sec"`
-		IsNew      bool   `json:"is_new"`
-	}
-	type workout struct {
-		Label     string     `json:"label"`
-		Name      string     `json:"name"`
-		Minutes   int        `json:"minutes"`
-		Exercises []exercise `json:"exercises"`
-	}
 	out := struct {
-		Turn     int       `json:"turn"`
-		New      int       `json:"new_exercises"`
-		Workouts []workout `json:"workouts"`
+		Turn     int           `json:"turn"`
+		New      int           `json:"new_exercises"`
+		Workouts []lookWorkout `json:"workouts"`
 	}{Turn: turn}
+	out.Workouts, out.New = look(plan, doing)
+	return reply(w, out)
+}
+
+type lookExercise struct {
+	ExerciseID string `json:"exercise_id"`
+	Sets       int    `json:"sets"`
+	RepMin     int    `json:"rep_min"`
+	RepMax     int    `json:"rep_max"`
+	RestSec    int    `json:"rest_sec"`
+	IsNew      bool   `json:"is_new"`
+}
+
+type lookWorkout struct {
+	Label     string         `json:"label"`
+	Name      string         `json:"name"`
+	Minutes   int            `json:"minutes"`
+	Exercises []lookExercise `json:"exercises"`
+}
+
+// look shows workouts nobody has started yet, and counts the exercises that aren't in the ones they do now.
+func look(plan training.Plan, doing []string) ([]lookWorkout, int) {
+	var out []lookWorkout
 	fresh := map[string]bool{}
 	for _, label := range training.Labels {
 		_, list := plan.Workout(label, nil)
-		one := workout{Label: label, Name: plan.Name(label, nil), Minutes: training.Minutes(list)}
+		one := lookWorkout{Label: label, Name: plan.Name(label, nil), Minutes: training.Minutes(list), Exercises: []lookExercise{}}
 		for _, e := range list {
 			isNew := !slices.Contains(doing, e.ID)
 			if isNew {
 				fresh[e.ID] = true
 			}
-			one.Exercises = append(one.Exercises, exercise{e.ID, e.Sets, e.RepMin, e.RepMax, e.RestSec, isNew})
+			one.Exercises = append(one.Exercises, lookExercise{e.ID, e.Sets, e.RepMin, e.RepMax, e.RestSec, isNew})
 		}
-		out.Workouts = append(out.Workouts, one)
+		out = append(out, one)
 	}
-	out.New = len(fresh)
-	return reply(w, out)
+	return out, len(fresh)
 }
 
-func (s *server) usePlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+// ownPlan reads workouts someone sends, and their place in the request.
+func (s *server) ownPlan(r *http.Request, u store.User) (training.Plan, map[string]int, lifter, error) {
 	var in struct {
 		planAnswers
 		Workouts []struct {
@@ -214,16 +223,16 @@ func (s *server) usePlan(w http.ResponseWriter, r *http.Request, u store.User) e
 			} `json:"exercises"`
 		} `json:"workouts"`
 	}
+	at := map[string]int{}
 	if err := read(r, &in); err != nil {
-		return err
+		return training.Plan{}, at, lifter{}, err
 	}
 	me, err := s.lifter(r.Context(), u)
 	if err != nil {
-		return err
+		return training.Plan{}, at, me, err
 	}
 	var c checker
 	plan := training.Plan{PlanInputs: in.planAnswers.check(&c, me), Source: training.Rules, Workouts: map[string][]training.Slot{}}
-	at := map[string]int{}
 	for i, x := range in.Workouts {
 		_, twice := at[x.Label]
 		c.must(slices.Contains(training.Labels, x.Label) && !twice, fmt.Sprintf("workouts[%d].label", i), "Send workout A and workout B, once each.")
@@ -235,8 +244,17 @@ func (s *server) usePlan(w http.ResponseWriter, r *http.Request, u store.User) e
 	}
 	c.must(len(in.Workouts) == len(training.Labels), "workouts", "Send workout A and workout B.")
 	if len(c.wrong) > 0 {
-		return invalid(c.wrong...)
+		return plan, at, me, invalid(c.wrong...)
 	}
+	return plan, at, me, nil
+}
+
+func (s *server) usePlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	plan, at, me, err := s.ownPlan(r, u)
+	if err != nil {
+		return err
+	}
+	var c checker
 	for _, fault := range plan.Check() {
 		field := fmt.Sprintf("workouts[%d].exercises", at[fault.Label])
 		if fault.At >= 0 {
@@ -247,11 +265,62 @@ func (s *server) usePlan(w http.ResponseWriter, r *http.Request, u store.User) e
 	if len(c.wrong) > 0 {
 		return invalid(c.wrong...)
 	}
-	if err := s.startPlan(r, me, plan); err != nil {
+	if err := s.startPlan(r, me, plan, nil); err != nil {
 		return err
 	}
 	u.Experience = plan.Level
 	return s.replyPlan(w, r, u)
+}
+
+// checkPlan looks over workouts someone is changing by hand. Nothing is saved, and problems aren't an error.
+func (s *server) checkPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	plan, at, me, err := s.ownPlan(r, u)
+	if err != nil {
+		return err
+	}
+	var c checker
+	for label, slots := range plan.Workouts {
+		for i, slot := range slots {
+			_, known := training.ExerciseByID(slot.ExerciseID)
+			c.must(known, fmt.Sprintf("workouts[%d].exercises[%d]", at[label], i), "There is no exercise with that ID.")
+			c.must(slot.Sets >= 2 && slot.Sets <= 4, fmt.Sprintf("workouts[%d].exercises[%d]", at[label], i), "Use 2 to 4 sets.")
+		}
+	}
+	if len(c.wrong) > 0 {
+		return invalid(c.wrong...)
+	}
+	before, swaps, err := s.planBefore(r, me, plan.PlanInputs)
+	if err != nil {
+		return err
+	}
+	type fault struct {
+		Label string `json:"label"`
+		Place *int   `json:"place"`
+		Title string `json:"title"`
+	}
+	out := struct {
+		New      int                 `json:"new_exercises"`
+		MostSets int                 `json:"most_sets"`
+		Workouts []lookWorkout       `json:"workouts"`
+		CanAdd   map[string][]string `json:"can_add"`
+		Problems []fault             `json:"problems"`
+		Longer   *int                `json:"longer_minutes"`
+	}{MostSets: training.MostSets(plan.Level), CanAdd: map[string][]string{}, Problems: []fault{}}
+	out.Workouts, out.New = look(plan, before.Doing(swaps))
+	for _, label := range training.Labels {
+		out.CanAdd[label] = plan.CanAdd(label)
+	}
+	for _, x := range plan.Check() {
+		one := fault{Label: x.Label, Title: x.Why}
+		if x.At >= 0 {
+			one.Place = &x.At
+		}
+		out.Problems = append(out.Problems, one)
+	}
+	if longer := plan.LongerMinutes(); longer > 0 && len(out.Problems) > 0 {
+		out.Longer = &longer
+	}
+	return reply(w, out)
 }
 
 // planBefore is the plan that a new one follows. Someone back with their equipment carries on from what they did with it.
@@ -262,13 +331,14 @@ func (s *server) planBefore(r *http.Request, me lifter, next training.PlanInputs
 	return me.record.Plan, me.record.Swaps, nil
 }
 
-func (s *server) startPlan(r *http.Request, me lifter, plan training.Plan) error {
+// startPlan begins new workouts. next are lasting swaps in them, if any.
+func (s *server) startPlan(r *http.Request, me lifter, plan training.Plan, next training.Swaps) error {
 	before, swaps, err := s.planBefore(r, me, plan.PlanInputs)
 	if err != nil {
 		return err
 	}
 	keep := training.Carry(before, plan, swaps, me.gear, me.user.Experience, me.record.History, me.record.Answers)
-	return s.store.UsePlan(r.Context(), me.user.ID, plan, keep)
+	return s.store.UsePlan(r.Context(), me.user.ID, plan, next, keep)
 }
 
 func (s *server) dropPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -280,7 +350,8 @@ func (s *server) dropPlan(w http.ResponseWriter, r *http.Request, u store.User) 
 		plan := training.StandardPlan()
 		plan.PlanInputs = me.record.Plan.PlanInputs                // their answers, for the next time they make a plan
 		plan.Equipment, plan.BodyweightOnly = me.gear.Items, false // they know what they have, so don't offer straight away
-		if err := s.startPlan(r, me, plan); err != nil {
+		swaps, _, _ := plan.WithoutHidden(nil, me.gear, me.user.Experience)
+		if err := s.startPlan(r, me, plan, swaps); err != nil {
 			return err
 		}
 	}
@@ -300,6 +371,8 @@ func (s *server) usualPlan(w http.ResponseWriter, r *http.Request, u store.User)
 	if err != nil {
 		return err
 	}
+	plan.Hidden = me.record.Plan.Hidden // some may be from the time away
+	swaps, _, _ = plan.WithoutHidden(swaps, me.gear, plan.Level)
 	if err := s.store.RestorePlan(r.Context(), u.ID, plan, swaps); err != nil {
 		return err
 	}
