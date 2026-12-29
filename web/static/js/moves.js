@@ -8,7 +8,8 @@ export const FLOOR_Y = 138, ANKLE_Y = 133, MAT_Y = 134;
 export const INK = {
   skin: '#7B4B2F', skinFar: '#5B3621', hair: '#1C1410', top: '#FFFFFF',
   shorts: '#2C3A9E', shortsFar: '#1E2761', shoe: '#FFFFFF', shoeFar: '#E9ECF8',
-  iron: '#12163A', plate: '#4A5073', guide: '#C8401A', floor: '#E0A21A'
+  iron: '#12163A', plate: '#4A5073', guide: '#C8401A', floor: '#E0A21A',
+  main: '#E2453B', mainFar: '#A9362E', helps: '#F79A4B', helpsFar: '#C2763C'
 };
 
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -52,6 +53,33 @@ const hairCap = (c, up, a1, a2) => {
   return `M${n1(p[0])} ${n1(p[1])}A8.8 8.8 0 0 0 ${n1(q[0])} ${n1(q[1])}Q${n1(m[0])} ${n1(m[1])} ${n1(p[0])} ${n1(p[1])}Z`;
 };
 
+/* --- Muscles: red for the ones a move is for (main), orange for the ones that help (helps), as in the pictures --- */
+// A strip along a limb, from share t0 to t1 of it. `off` moves it sideways: above 0 is to the right when looking from a to b.
+function strip(a, b, t0, t1, off, r0, r1) {
+  const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.001, x = -(b[1] - a[1]) / d * off, y = (b[0] - a[0]) / d * off;
+  return taper([mix(a[0], b[0], t0) + x, mix(a[1], b[1], t0) + y], [mix(a[0], b[0], t1) + x, mix(a[1], b[1], t1) + y], r0, r1);
+}
+// Always the same strips in the same order, because a playing demo only moves them.
+const paint = (move, spots, far = false) => ['helps', 'main'].flatMap(job =>
+  (move[job] || []).filter(muscle => spots[muscle]).map(muscle => [INK[far ? job + 'Far' : job], spots[muscle]]));
+const angle = (a, b) => Math.atan2(b[0] - a[0], a[1] - b[1]) * 180 / Math.PI;
+const legSpots = (hip, [knee, ankle], shoulder) => {
+  // The seat points away from both the back and the thigh, however far the hip is bent.
+  const back = angle(hip, shoulder), bent = (angle(hip, knee) - back + 720) % 360;
+  return {
+    quads: strip(hip, knee, 0.22, 0.92, -3, 3.9, 2.4), hams: strip(hip, knee, 0.34, 0.92, 3, 3.6, 2.3),
+    calves: strip(knee, ankle, 0.12, 0.6, 1.8, 2.9, 1.7), glutes: disc(from(hip, back + 180 + bent / 2, 3.2), 5)
+  };
+};
+const torsoSpots = (hip, shoulder) => ({
+  belly: strip(hip, shoulder, 0.2, 0.62, 4, 3.4, 3.4), waist: strip(hip, shoulder, 0.22, 0.6, 0, 3.8, 3.8), chest: strip(hip, shoulder, 0.74, 0.92, 4, 3.9, 3.9),
+  back: strip(hip, shoulder, 0.24, 0.86, -4.2, 3.3, 4), lower_back: strip(hip, shoulder, 0.12, 0.38, -4, 3.2, 3.2)
+});
+const armSpots = (shoulder, [elbow, hand]) => ({
+  shoulders: strip(shoulder, elbow, 0, 0.3, 0, 4.8, 4.2), triceps: strip(shoulder, elbow, 0.38, 0.92, 1.4, 2.6, 2.1),
+  biceps: strip(shoulder, elbow, 0.38, 0.92, -1.4, 2.6, 2.1), forearms: strip(elbow, hand, 0.1, 0.8, 0, 3, 2.3)
+});
+
 const drawArm = (shoulder, [elbow, hand], far) => {
   const c = far ? INK.skinFar : INK.skin;
   return [[c, taper(shoulder, elbow, 4.6, 3.7)], [c, taper(elbow, hand, 3.7, 2.7)], [c, disc(hand, 3.3)]];
@@ -74,16 +102,16 @@ const bellSide = (c, deg) => [
 ];
 const bellEnd = c => [[INK.iron, disc(c, 7)], [INK.plate, disc(c, 4.6)], [INK.iron, disc(c, 1.6)]];
 
-// Side-view figure, drawn back to front.
-export const figure = p => [
+// Side-view figure, drawn back to front. `move` says which muscles to paint.
+export const figure = (p, move) => [
   ...(p.farBell || []),
-  ...drawArm(p.farShoulder || p.shoulder, p.farArm, true),
-  ...drawLeg(p.farHip || p.hip, p.farLeg, p.farToe ?? 90, true),
+  ...drawArm(p.farShoulder || p.shoulder, p.farArm, true), ...(move.oneSide ? [] : paint(move, armSpots(p.farShoulder || p.shoulder, p.farArm), true)),
+  ...drawLeg(p.farHip || p.hip, p.farLeg, p.farToe ?? 90, true), ...(move.oneSide ? [] : paint(move, legSpots(p.farHip || p.hip, p.farLeg, p.shoulder), true)),
   ...drawHead(p.shoulder, p.head),
-  [INK.top, taper(p.hip, p.shoulder, 7.4, 8.2 + (p.breath || 0))],
-  ...drawLeg(p.hip, p.nearLeg, p.nearToe ?? 90, false),
+  [INK.top, taper(p.hip, p.shoulder, 7.4, 8.2 + (p.breath || 0))], ...paint(move, torsoSpots(p.hip, p.shoulder)),
+  ...drawLeg(p.hip, p.nearLeg, p.nearToe ?? 90, false), ...paint(move, legSpots(p.hip, p.nearLeg, p.shoulder)),
   ...(p.bellInFront ? [] : p.bell || []),
-  ...drawArm(p.shoulder, p.nearArm, false),
+  ...drawArm(p.shoulder, p.nearArm, false), ...paint(move, armSpots(p.shoulder, p.nearArm)),
   ...(p.bellInFront ? p.bell : [])
 ];
 
@@ -123,7 +151,7 @@ function gobletPose(hip, lean, footX) {
 
 // Figure seen from the front. `arm(shoulder, side)` returns [elbow, hand]; side is -1 or 1.
 // x and y are the middle of the hips. With feet, the knees bend outwards to reach them; without, it stands straight.
-function frontFigure(arm, bell, bellInFront, { x = 120, y = 78, feet } = {}) {
+function frontFigure(move, arm, bell, bellInFront, { x = 120, y = 78, feet } = {}) {
   const top = y - 78;
   const sides = [-1, 1].map((s, i) => {
     const shoulder = [x + s * 13, 45 + top], hip = [x + s * 6, y];
@@ -134,13 +162,18 @@ function frontFigure(arm, bell, bellInFront, { x = 120, y = 78, feet } = {}) {
     ...sides.flatMap(p => [
       [INK.skin, taper(p.hip, p.knee, 6.6, 4.9)], [INK.skin, taper(p.knee, p.ankle, 4.9, 3)],
       [INK.shoe, taper([p.ankle[0], p.ankle[1] + 1], [p.ankle[0] + p.s * 3, p.ankle[1] + 2], 3.4, 3)],
-      [INK.shorts, taper(p.hip, mixPt(p.hip, p.knee, 0.7), 7.4, 6.6)]
+      [INK.shorts, taper(p.hip, mixPt(p.hip, p.knee, 0.7), 7.4, 6.6)],
+      ...paint(move, {
+        quads: strip(p.hip, p.knee, 0.25, 0.92, p.s * -1.8, 4.4, 3), inner_thighs: strip(p.hip, p.knee, 0.25, 0.85, p.s * 4, 2.7, 2),
+        hips: strip(p.hip, p.knee, 0.05, 0.6, p.s * -3.2, 4, 3.2)
+      })
     ]),
     [INK.skin, taper([x, 44 + top], [x, 30 + top], 4.4, 4)],
     [INK.top, `M${n1(x - 14)} ${n1(40 + top)}q14 -4 28 0q4 3 1 12l-3 28q-12 4 -24 0l-3 -28q-3 -9 1 -12Z`],
+    ...sides.flatMap(p => paint(move, { upper_back: taper([x + p.s * 4.5, 40.5 + top], [x + p.s * 10, 43 + top], 2, 2.6) })),
     [INK.skin, disc([x, 27 + top], 8)], [INK.hair, hairCap([x, 27 + top], 0, 82, -82)],
     ...sides.flatMap(p => {
-      const limb = drawArm(p.shoulder, p.arm, false), weight = bell(p.arm[1]);
+      const limb = [...drawArm(p.shoulder, p.arm, false), ...(move.oneSide && p.s < 0 ? [] : paint(move, armSpots(p.shoulder, p.arm)))], weight = bell(p.arm[1]);
       return bellInFront ? [...limb, ...weight] : [...weight, ...limb];
     })
   ];
@@ -162,11 +195,13 @@ function sideHold(hip, shoulder, leg, toe) {
 export const MOVES = {
   goblet_squat: {
     ...TALL, name: 'Goblet squat', track: p => p.weightAt,
+    main: ['quads', 'glutes'], helps: ['hams'],
     phases: [['Lower', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose: t => gobletPose(mixPt([112, 77], [95, 106], t), mix(3, 28, t), 112)
   },
   floor_press: {
     ...LOW, name: 'Floor press', props: MAT, track: p => p.weightAt,
+    main: ['chest'], helps: ['triceps', 'shoulders'],
     phases: [['Lower', 2, 0, 1], ['Pause', 1, 1, 1], ['Press', 1, 1, 0]],
     pose(t) {
       const hip = [130, 126], shoulder = [94, 125.5];
@@ -183,6 +218,7 @@ export const MOVES = {
   },
   single_arm_row: {
     ...TALL, box: '20 34 200 110', height: 140, name: 'Single-arm row', props: CHAIR, track: p => p.weightAt,
+    main: ['back'], helps: ['biceps'], oneSide: true,
     phases: [['Pull to hip', 1, 0, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const hip = [98, 83], shoulder = from(hip, 72, LIMB.torso);
@@ -198,6 +234,7 @@ export const MOVES = {
   plank: {
     ...LOW, name: 'Forearm plank', props: MAT,
     guide: 'M53 122.5L186 97.5',
+    main: ['belly'], helps: ['lower_back'],
     phases: [['Breathe in', 3, 0, 1], ['Breathe out', 3, 1, 0]],
     pose(t) {
       const shoulder = [160, 111], down = 259.4;
@@ -208,6 +245,7 @@ export const MOVES = {
   },
   dead_bug: {
     ...LOW, name: 'Dead bug', props: MAT,
+    main: ['belly'], helps: ['quads'],
     phases: [['Extend', 2, 0, 1, 0], ['Return', 2, 1, 0, 0], ['Other side', 2, 0, 1, 1], ['Return', 2, 1, 0, 1]],
     pose(t, side) {
       const hip = [124, 126], shoulder = [88, 125.5];
@@ -222,6 +260,7 @@ export const MOVES = {
   },
   rdl: {
     ...TALL, name: 'Romanian deadlift', track: p => p.weightAt,
+    main: ['glutes', 'lower_back'], helps: ['hams'],
     phases: [['Hinge back', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose(t) {
       const hip = mixPt([112, 77], [93, 82], t), lean = mix(2, 76, t);
@@ -235,14 +274,16 @@ export const MOVES = {
   },
   ohp: {
     ...TALL, box: '20 -10 200 154', name: 'Overhead press',
+    main: ['shoulders'], helps: ['triceps'],
     phases: [['Press', 1, 0, 1], ['Lower', 2, 1, 0]],
-    // Front view, so it draws its own figure.
-    draw: t => frontFigure(
+    // Front view, so it gives the arms, weights and stance.
+    front: t => [
       (shoulder, s) => armTo(shoulder, [120 + s * (mix(24, 15, t) + Math.sin(Math.PI * t) * 6), mix(42, 8.5, t)], s),
-      hand => bellSide(hand, 90))
+      hand => bellSide(hand, 90)]
   },
   reverse_lunge: {
     ...TALL, name: 'Reverse lunge', track: p => p.weightAt,
+    main: ['glutes'], helps: ['quads'],
     phases: [['Step back', 2, 0, 1], ['Drive up', 1, 1, 0]],
     pose(t) {
       const hip = mixPt([122, 77], [98, 104], t), lean = mix(2, 8, t);
@@ -259,11 +300,13 @@ export const MOVES = {
   box_squat: {
     ...TALL, name: 'Box squat', track: p => p.weightAt,
     props: chairBehind(0),
+    main: ['glutes'], helps: ['quads'],
     phases: [['Sit back', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose: t => gobletPose(mixPt([115, 77], [89, 100], t), mix(3, 30, t), 116)
   },
   glute_bridge: {
     ...LOW, name: 'Glute bridge', props: MAT, track: p => p.weightAt,
+    main: ['glutes'], helps: ['hams'],
     phases: [['Lift hips', 1, 0, 1], ['Squeeze', 1, 1, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const shoulder = [90, 125.5], up = mix(90, 62, t);
@@ -278,6 +321,7 @@ export const MOVES = {
   },
   raised_push_up: {
     ...TALL, box: '20 34 200 110', height: 140, name: 'Raised push-up', props: CHAIR,
+    main: ['chest'], helps: ['triceps', 'shoulders'],
     phases: [['Lower', 2, 0, 1], ['Push', 1, 1, 0]],
     pose(t) {
       const ankle = [50, 129], up = mix(54, 69, t);
@@ -291,6 +335,7 @@ export const MOVES = {
   },
   two_arm_row: {
     ...TALL, box: '20 34 200 110', height: 140, name: 'Two-arm row', track: p => p.weightAt,
+    main: ['back'], helps: ['biceps'],
     phases: [['Pull to waist', 1, 0, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const hip = [94, 82], shoulder = from(hip, 62, LIMB.torso);
@@ -303,11 +348,13 @@ export const MOVES = {
   },
   lateral_raise: {
     ...TALL, name: 'Lateral raise',
+    main: ['shoulders'], helps: ['upper_back'],
     phases: [['Raise', 1, 0, 1], ['Lower', 3, 1, 0]],
-    draw: t => frontFigure((shoulder, s) => straightArm(shoulder, s * mix(170, 93, t)), bellEnd, true)
+    front: t => [(shoulder, s) => straightArm(shoulder, s * mix(170, 93, t)), bellEnd, true]
   },
   split_squat: {
     ...TALL, name: 'Split squat', track: p => p.weightAt,
+    main: ['quads', 'glutes'], helps: ['hams'],
     phases: [['Lower', 2, 0, 1], ['Drive up', 1, 1, 0]],
     pose(t) {
       const hip = mixPt([102, 84], [98, 104], t), lean = mix(2, 6, t);
@@ -320,6 +367,7 @@ export const MOVES = {
   },
   air_squat: {
     ...TALL, name: 'Bodyweight squat', track: p => p.hip,
+    main: ['quads', 'glutes'], helps: ['calves'],
     phases: [['Lower', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose(t) {
       const p = gobletPose(mixPt([112, 77], [93, 106], t), mix(3, 32, t), 112), arm = straightArm(p.shoulder, mix(174, 88, t));
@@ -328,6 +376,7 @@ export const MOVES = {
   },
   push_up: {
     ...LOW, name: 'Push-up', props: MAT,
+    main: ['chest'], helps: ['triceps', 'shoulders'],
     phases: [['Lower', 2, 0, 1], ['Push', 1, 1, 0]],
     pose(t) {
       const ankle = [52, 128], up = mix(68.5, 84, t), at = len => from(ankle, up, len);
@@ -339,6 +388,7 @@ export const MOVES = {
   },
   hip_bridge: {
     ...LOW, name: 'Hip bridge', props: MAT, track: p => p.hip,
+    main: ['glutes'], helps: ['hams'],
     phases: [['Lift hips', 1, 0, 1], ['Squeeze', 1, 1, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const shoulder = [90, 125.5], hip = from(shoulder, mix(90, 62, t), LIMB.torso), arm = straightArm(shoulder, 96);
@@ -347,6 +397,7 @@ export const MOVES = {
   },
   march: {
     ...TALL, name: 'March on the spot',
+    main: ['quads'], helps: ['belly'],
     phases: [['Knee up', 0.5, 0, 1, 0], ['Down', 0.5, 1, 0, 0], ['Other knee', 0.5, 0, 1, 1], ['Down', 0.5, 1, 0, 1]],
     pose(t, side) {
       const hip = [114, 77], shoulder = from(hip, 2, LIMB.torso), up = side ? 0 : t, farUp = side ? t : 0;
@@ -356,14 +407,16 @@ export const MOVES = {
   },
   arm_circles: {
     ...TALL, box: '20 -10 200 154', name: 'Arm circles',
+    main: ['shoulders'], helps: ['triceps'],
     phases: [['Circle', 2, 0, 1]],
-    draw(t) {
+    front(t) {
       const turn = 2 * Math.PI * t;
-      return frontFigure((shoulder, s) => { const hand = [shoulder[0] + s * (33 + 3 * Math.cos(turn)), shoulder[1] - 13 * Math.sin(turn)]; return [mixPt(shoulder, hand, 0.52), hand]; }, () => []);
+      return [(shoulder, s) => { const hand = [shoulder[0] + s * (33 + 3 * Math.cos(turn)), shoulder[1] - 13 * Math.sin(turn)]; return [mixPt(shoulder, hand, 0.52), hand]; }, () => []];
     }
   },
   hip_hinge: {
     ...TALL, name: 'Hip hinge',
+    main: ['glutes'], helps: ['hams'],
     phases: [['Hinge back', 2, 0, 1], ['Stand up', 1, 1, 0]],
     pose(t) {
       const p = MOVES.rdl.pose(t), arm = armTo(p.shoulder, from(p.hip, mix(2, 76, t), 5), 1);
@@ -372,6 +425,7 @@ export const MOVES = {
   },
   step_back_lunge: {
     ...TALL, name: 'Bodyweight reverse lunge', track: p => p.hip,
+    main: ['quads', 'glutes'], helps: ['hams'],
     phases: [['Step back', 2, 0, 1], ['Drive up', 1, 1, 0]],
     pose(t) {
       const p = MOVES.reverse_lunge.pose(t), arm = armTo(p.shoulder, [p.hip[0] + 5, p.hip[1] - 6], 1);
@@ -380,6 +434,7 @@ export const MOVES = {
   },
   back_raise: {
     ...LOW, name: 'Superman raise', props: MAT,
+    main: ['glutes', 'lower_back'], helps: ['hams', 'back'],
     phases: [['Lift', 1, 0, 1], ['Hold', 2, 1, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const hip = [108, 126.5], shoulder = from(hip, mix(90, 78, t), LIMB.torso), arm = straightArm(shoulder, mix(94, 76, t));
@@ -389,47 +444,55 @@ export const MOVES = {
   },
   band_row: {
     ...TALL, box: '20 34 200 110', height: 140, name: 'Band row', track: p => p.nearArm[1],
+    main: ['back'], helps: ['biceps'],
     phases: [['Pull to waist', 1, 0, 1], ['Lower', 2, 1, 0]],
     pose(t) { const p = MOVES.two_arm_row.pose(t); return { ...p, bell: bandLine([115, 135], p.nearArm[1]) }; }
   },
   band_press: {
     ...TALL, box: '20 -10 200 154', name: 'Band overhead press',
+    main: ['shoulders'], helps: ['triceps'],
     phases: [['Press', 1, 0, 1], ['Lower', 2, 1, 0]],
-    draw: t => frontFigure(
+    front: t => [
       (shoulder, s) => armTo(shoulder, [120 + s * (mix(24, 15, t) + Math.sin(Math.PI * t) * 6), mix(42, 8.5, t)], s),
-      hand => bandLine([120 + Math.sign(hand[0] - 120) * 14, 135], hand))
+      hand => bandLine([120 + Math.sign(hand[0] - 120) * 14, 135], hand)]
   },
   band_rdl: {
     ...TALL, name: 'Band Romanian deadlift', track: p => p.nearArm[1],
+    main: ['glutes'], helps: ['hams'],
     phases: [['Hinge back', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose(t) { const p = MOVES.rdl.pose(t); return { ...p, bell: bandLine([115, 135], p.nearArm[1]) }; }
   },
   band_pull_apart: {
     ...TALL, name: 'Band pull-apart',
+    main: ['upper_back'], helps: ['shoulders'],
     phases: [['Pull apart', 1, 0, 1], ['Return', 2, 1, 0]],
     // The arms start out pointing at the viewer, so they look short.
-    draw: t => frontFigure((shoulder, s) => {
+    front: t => [(shoulder, s) => {
       const hand = [120 + s * mix(11, 49, t), mix(53, 48, t)];
       return [mixPt(shoulder, hand, 0.53), hand];
-    }, hand => bandLine([120, hand[1]], hand), true)
+    }, hand => bandLine([120, hand[1]], hand), true]
   },
   kb_squat: {
     ...TALL, name: 'Kettlebell goblet squat', track: p => p.weightAt,
+    main: ['quads', 'glutes'], helps: ['hams'],
     phases: [['Lower', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose(t) { const p = MOVES.goblet_squat.pose(t); return { ...p, bell: kettle([p.weightAt[0], p.weightAt[1] - 6], 180) }; }
   },
   kb_deadlift: {
     ...TALL, name: 'Kettlebell deadlift', track: p => p.weightAt,
+    main: ['glutes'], helps: ['hams', 'back'],
     phases: [['Hinge back', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose(t) { const p = MOVES.rdl.pose(t); return { ...p, bell: kettle(p.nearArm[1], 180) }; }
   },
   kb_row: {
     ...TALL, box: '20 34 200 110', height: 140, name: 'Kettlebell row', track: p => p.weightAt,
+    main: ['back'], helps: ['biceps'],
     phases: [['Pull to waist', 1, 0, 1], ['Lower', 2, 1, 0]],
     pose(t) { const p = MOVES.two_arm_row.pose(t); return { ...p, bell: kettle(p.nearArm[1], 180) }; }
   },
   kb_swing: {
     ...TALL, name: 'Kettlebell swing', track: p => p.weightAt,
+    main: ['glutes', 'shoulders'], helps: ['hams'],
     phases: [['Swing up', 1, 0, 1], ['Swing back', 1, 1, 0]],
     pose(t) {
       const hip = mixPt([94, 84], [112, 77], t), lean = mix(58, 1, t), shoulder = from(hip, lean, LIMB.torso);
@@ -442,21 +505,25 @@ export const MOVES = {
   },
   dead_hang: {
     ...TALL, name: 'Dead hang', props: PULL_BAR,
+    main: ['forearms'],
     phases: [['Breathe in', 3, 0, 1], ['Breathe out', 3, 1, 0]],
     pose: t => hangPose(0, 168, 240, t * 1.3)
   },
   pull_up: {
     ...TALL, box: '20 -12 200 156', name: 'Pull-up', props: PULL_BAR, track: p => p.shoulder,
+    main: ['back'], helps: ['biceps'],
     phases: [['Pull up', 1, 0, 1], ['Lower', 3, 1, 0]],
     pose: t => hangPose(t, 168, 240)
   },
   knee_raise: {
     ...TALL, name: 'Hanging knee raise', props: PULL_BAR,
+    main: ['belly'], helps: ['waist'],
     phases: [['Lift knees', 1, 0, 1], ['Lower', 2, 1, 0]],
     pose: t => hangPose(0, mix(168, 78, t), mix(238, 186, t))
   },
   front_squat: {
     ...TALL, name: 'Front squat', track: p => p.weightAt,
+    main: ['quads', 'glutes'], helps: ['belly'],
     phases: [['Lower', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose(t) {
       const lean = mix(2, 20, t), p = gobletPose(mixPt([112, 77], [97, 107], t), lean, 112);
@@ -466,11 +533,13 @@ export const MOVES = {
   },
   pause_squat: {
     ...TALL, name: 'Pause squat', track: p => p.hip,
+    main: ['quads', 'glutes'], helps: ['calves'],
     phases: [['Lower', 3, 0, 1], ['Hold', 3, 1, 1], ['Stand up', 1, 1, 0]],
     pose: t => MOVES.air_squat.pose(t)
   },
   chair_single_squat: {
     ...TALL, name: 'Single-leg squat to chair', props: chairBehind(0), track: p => p.hip,
+    main: ['glutes'], helps: ['quads'], oneSide: true,
     phases: [['Sit back', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose(t) {
       const p = gobletPose(mixPt([113, 77], [89, 100], t), mix(4, 34, t), 114), arm = straightArm(p.shoulder, mix(120, 88, t));
@@ -479,6 +548,7 @@ export const MOVES = {
   },
   single_leg_rdl: {
     ...TALL, name: 'Single-leg Romanian deadlift', track: p => p.weightAt,
+    main: ['glutes'], helps: ['hams', 'lower_back'], oneSide: true,
     phases: [['Hinge', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose(t) {
       const hip = mixPt([112, 77], [106, 79], t), lean = mix(2, 78, t), shoulder = from(hip, lean, LIMB.torso);
@@ -491,6 +561,7 @@ export const MOVES = {
   },
   single_leg_bridge: {
     ...LOW, name: 'Single-leg bridge', props: MAT, track: p => p.hip,
+    main: ['glutes'], helps: ['hams'], oneSide: true,
     phases: [['Lift hips', 1, 0, 1], ['Squeeze', 1, 1, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const shoulder = [84, 125.5], hip = from(shoulder, mix(90, 62, t), LIMB.torso), arm = straightArm(shoulder, 96), up = mix(56, 60, t);
@@ -499,6 +570,7 @@ export const MOVES = {
   },
   bulgarian_split_squat: {
     ...TALL, name: 'Bulgarian split squat', props: chairBehind(-36), track: p => p.weightAt,
+    main: ['quads', 'glutes'], helps: ['hams'],
     phases: [['Lower', 3, 0, 1], ['Drive up', 1, 1, 0]],
     pose(t) {
       const hip = mixPt([108, 80], [101, 104], t), lean = mix(5, 16, t), shoulder = from(hip, lean, LIMB.torso), arm = straightArm(shoulder, 180);
@@ -510,6 +582,7 @@ export const MOVES = {
   },
   lunge_knee_drive: {
     ...TALL, name: 'Lunge to knee drive', track: p => p.hip,
+    main: ['quads', 'glutes'], helps: ['hams'],
     phases: [['Knee up', 1, 0, 1], ['Hold', 1, 1, 1], ['Step back', 2, 1, 0]],
     pose(t) {
       const hip = mixPt([98, 104], [122, 77], t), lean = mix(8, 1, t), shoulder = from(hip, lean, LIMB.torso);
@@ -523,6 +596,7 @@ export const MOVES = {
   },
   close_push_up: {
     ...LOW, name: 'Close-hand push-up', props: MAT,
+    main: ['chest', 'triceps'], helps: ['shoulders'],
     phases: [['Lower', 3, 0, 1], ['Push', 1, 1, 0]],
     pose(t) {
       const p = MOVES.push_up.pose(t), arm = armTo(p.shoulder, [136, 130.5], 1);
@@ -531,13 +605,15 @@ export const MOVES = {
   },
   single_arm_press: {
     ...TALL, box: '20 -10 200 154', name: 'Single-arm overhead press',
+    main: ['shoulders'], helps: ['triceps'], oneSide: true,
     phases: [['Press', 1, 0, 1], ['Lower', 2, 1, 0]],
-    draw: t => frontFigure(
+    front: t => [
       (shoulder, s) => s > 0 ? armTo(shoulder, [120 + mix(24, 15, t) + Math.sin(Math.PI * t) * 6, mix(42, 8.5, t)], 1) : armTo(shoulder, [109, 73], 1),
-      hand => hand[0] > 120 ? bellSide(hand, 90) : [])
+      hand => hand[0] > 120 ? bellSide(hand, 90) : []]
   },
   feet_raised_push_up: {
     ...LOW, name: 'Feet-raised push-up', props: MAT + chairBehind(-36),
+    main: ['chest'], helps: ['triceps', 'shoulders'],
     phases: [['Lower', 2, 0, 1], ['Push', 1, 1, 0]],
     pose(t) {
       const ankle = [52, 101], up = mix(86, 100, t), at = len => from(ankle, up, len);
@@ -548,6 +624,7 @@ export const MOVES = {
   },
   pike_push_up: {
     ...TALL, box: '20 34 200 110', height: 140, name: 'Pike push-up', props: MAT,
+    main: ['shoulders'], helps: ['triceps'],
     phases: [['Lower', 3, 0, 1], ['Push', 1, 1, 0]],
     pose(t) {
       const hip = mixPt([94, 76], [101, 81], t), shoulder = from(hip, mix(126, 140, t), LIMB.torso);
@@ -557,6 +634,7 @@ export const MOVES = {
   },
   gorilla_row: {
     ...TALL, box: '20 34 200 110', height: 140, name: 'Gorilla row',
+    main: ['back'], helps: ['biceps'],
     phases: [['Pull', 1, 0, 1, 0], ['Lower', 2, 1, 0, 0], ['Switch', 1, 0, 1, 1], ['Lower', 2, 1, 0, 1]],
     pose(t, side) {
       const hip = [92, 95], shoulder = from(hip, 84, LIMB.torso);
@@ -569,6 +647,7 @@ export const MOVES = {
   },
   superman_pull: {
     ...LOW, name: 'Superman pull', props: MAT,
+    main: ['back'], helps: ['shoulders', 'lower_back'],
     phases: [['Pull in', 1, 0, 1], ['Hold', 1, 1, 1], ['Reach', 2, 1, 0]],
     pose(t) {
       // The elbows come out to the sides, towards the viewer, so the bent arm looks short.
@@ -579,6 +658,7 @@ export const MOVES = {
   },
   renegade_row: {
     ...LOW, name: 'Plank row', props: MAT,
+    main: ['back'], helps: ['biceps', 'belly'],
     phases: [['Pull', 1, 0, 1, 0], ['Lower', 2, 1, 0, 0], ['Switch', 1, 0, 1, 1], ['Lower', 2, 1, 0, 1]],
     pose(t, side) {
       const p = MOVES.push_up.pose(0);
@@ -588,6 +668,7 @@ export const MOVES = {
   },
   plank_tap: {
     ...LOW, name: 'Plank shoulder tap', props: MAT,
+    main: ['belly'], helps: ['shoulders'],
     phases: [['Tap', 1, 0, 1, 0], ['Down', 1, 1, 0, 0], ['Switch', 1, 0, 1, 1], ['Down', 1, 1, 0, 1]],
     pose(t, side) {
       const p = MOVES.push_up.pose(0), [x, y] = p.shoulder;
@@ -597,6 +678,7 @@ export const MOVES = {
   },
   leg_lower: {
     ...LOW, name: 'Lying leg lower', props: MAT,
+    main: ['belly'], helps: ['quads'],
     phases: [['Lower', 3, 0, 1], ['Raise', 2, 1, 0]],
     pose(t) {
       const hip = [118, 126], shoulder = [82, 125.5], up = mix(6, 78, t), leg = legAt(hip, up, up + 3), arm = straightArm(shoulder, 96);
@@ -605,6 +687,7 @@ export const MOVES = {
   },
   hollow_hold: {
     ...LOW, name: 'Hollow hold', props: MAT,
+    main: ['belly'], helps: ['quads'],
     phases: [['Breathe in', 2, 0, 1], ['Breathe out', 2, 1, 0]],
     pose(t) {
       const hip = [122, 126.5], shoulder = from(hip, 283, LIMB.torso), arm = straightArm(shoulder, 292), leg = legAt(hip, 73, 75);
@@ -613,6 +696,7 @@ export const MOVES = {
   },
   bird_dog: {
     ...LOW, name: 'Bird dog', props: MAT,
+    main: ['belly'], helps: ['glutes'],
     phases: [['Reach', 2, 0, 1, 0], ['Return', 2, 1, 0, 0], ['Other side', 2, 0, 1, 1], ['Return', 2, 1, 0, 1]],
     pose(t, side) {
       const hip = [113, 100], shoulder = from(hip, 85, LIMB.torso);
@@ -628,6 +712,7 @@ export const MOVES = {
   // No equipment.
   wall_sit: {
     ...TALL, name: 'Wall sit', props: wallAt(82),
+    main: ['quads'], helps: ['glutes'],
     phases: [['Breathe in', 3, 0, 1], ['Breathe out', 3, 1, 0]],
     pose(t) {
       const hip = [95, 105], shoulder = from(hip, 0, LIMB.torso), leg = x => legTo(hip, [x, ANKLE_Y]), arm = armTo(shoulder, [114, 98], 1);
@@ -636,21 +721,25 @@ export const MOVES = {
   },
   wide_squat: {
     ...TALL, name: 'Wide squat',
+    main: ['quads'], helps: ['inner_thighs'],
     phases: [['Lower', 3, 0, 1], ['Stand up', 1, 1, 0]],
-    draw: t => frontFigure(handsTogether, noBell, true, { y: mix(80, 104, t), feet: [[92, ANKLE_Y], [148, ANKLE_Y]] })
+    front: t => [handsTogether, noBell, true, { y: mix(80, 104, t), feet: [[92, ANKLE_Y], [148, ANKLE_Y]] }]
   },
   standing_hinge: {
     ...TALL, name: 'Standing hip hinge',
+    main: ['glutes'], helps: ['hams'],
     phases: [['Hinge back', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose: t => MOVES.hip_hinge.pose(t)
   },
   single_leg_reach: {
     ...TALL, name: 'Single-leg reach', track: p => p.nearArm[1],
+    main: ['glutes'], helps: ['hams', 'lower_back'], oneSide: true,
     phases: [['Reach down', 3, 0, 1], ['Stand up', 1, 1, 0]],
     pose: t => ({ ...MOVES.single_leg_rdl.pose(t), bell: [] })
   },
   bridge_march: {
     ...LOW, name: 'Bridge march', props: MAT,
+    main: ['glutes'], helps: ['hams'],
     phases: [['Lift a foot', 1, 0, 1, 0], ['Down', 1, 1, 0, 0], ['Other foot', 1, 0, 1, 1], ['Down', 1, 1, 0, 1]],
     pose(t, side) {
       const p = MOVES.hip_bridge.pose(1), leg = (x, v) => legTo(p.hip, mixPt([x, ANKLE_Y], [x - 7, 103], v));
@@ -659,6 +748,7 @@ export const MOVES = {
   },
   still_lunge: {
     ...TALL, name: 'Bodyweight split squat', track: p => p.hip,
+    main: ['quads', 'glutes'], helps: ['hams'],
     phases: [['Lower', 2, 0, 1], ['Drive up', 1, 1, 0]],
     pose(t) {
       const p = MOVES.split_squat.pose(t), arm = armTo(p.shoulder, [p.hip[0] + 5, p.hip[1] - 6], 1);
@@ -667,21 +757,25 @@ export const MOVES = {
   },
   side_lunge: {
     ...TALL, name: 'Side lunge',
+    main: ['quads'], helps: ['inner_thighs'],
     phases: [['Step out', 2, 0, 1, 0], ['Back', 1, 1, 0, 0], ['Other side', 2, 0, 1, 1], ['Back', 1, 1, 0, 1]],
-    draw: (t, side) => frontFigure(handsTogether, noBell, true, turned(side, { x: mix(120, 86, t), y: mix(76.4, 101, t), feet: [[mix(109, 68, t), ANKLE_Y - Math.sin(Math.PI * t) * 5], [131, ANKLE_Y]] }))
+    front: (t, side) => [handsTogether, noBell, true, turned(side, { x: mix(120, 86, t), y: mix(76.4, 101, t), feet: [[mix(109, 68, t), ANKLE_Y - Math.sin(Math.PI * t) * 5], [131, ANKLE_Y]] })]
   },
   cossack_squat: {
     ...TALL, name: 'Cossack squat',
+    main: ['quads'], helps: ['inner_thighs'],
     phases: [['Lower', 3, 0, 1, 0], ['Rise', 1, 1, 0, 0], ['Other side', 3, 0, 1, 1], ['Rise', 1, 1, 0, 1]],
-    draw: (t, side) => frontFigure(handsTogether, noBell, true, turned(side, { x: mix(120, 95, t), y: mix(84, 108, t), feet: [[86, ANKLE_Y], [154, ANKLE_Y]] }))
+    front: (t, side) => [handsTogether, noBell, true, turned(side, { x: mix(120, 95, t), y: mix(84, 108, t), feet: [[86, ANKLE_Y], [154, ANKLE_Y]] })]
   },
   side_leg_raise: {
     ...TALL, name: 'Side leg raise', props: wallAt(160),
+    main: ['hips'],
     phases: [['Lift', 1, 0, 1], ['Lower', 2, 1, 0]],
-    draw: t => frontFigure((shoulder, s) => armTo(shoulder, s > 0 ? [159, 66] : [106, 76], 1), noBell, true, { y: 76.4, feet: [from([114, 76.4], mix(185, 228, t), 56.8), [131, ANKLE_Y]] })
+    front: t => [(shoulder, s) => armTo(shoulder, s > 0 ? [159, 66] : [106, 76], 1), noBell, true, { y: 76.4, feet: [from([114, 76.4], mix(185, 228, t), 56.8), [131, ANKLE_Y]] }]
   },
   calf_raise: {
     ...TALL, name: 'Calf raise', props: wallAt(149), track: p => p.hip,
+    main: ['calves'],
     phases: [['Rise up', 1, 0, 1], ['Hold', 1, 1, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const y = mix(ANKLE_Y, 125, t), hip = [113, y - 56], shoulder = from(hip, 2, LIMB.torso), leg = x => legTo(hip, [x, y]), arm = armTo(shoulder, [147, 54], 1);
@@ -690,6 +784,7 @@ export const MOVES = {
   },
   wall_push_up: {
     ...TALL, name: 'Wall push-up', props: wallAt(149),
+    main: ['chest'], helps: ['triceps', 'shoulders'],
     phases: [['Lower', 2, 0, 1], ['Push', 1, 1, 0]],
     pose(t) {
       const ankle = [80, 131], up = mix(19, 33, t), at = len => from(ankle, up, len);
@@ -699,6 +794,7 @@ export const MOVES = {
   },
   knee_push_up: {
     ...LOW, name: 'Knee push-up', props: MAT,
+    main: ['chest'], helps: ['triceps', 'shoulders'],
     phases: [['Lower', 2, 0, 1], ['Push', 1, 1, 0]],
     pose(t) {
       const knee = [70, 129], up = mix(63, 83, t), hip = from(knee, up, LIMB.thigh), shoulder = from(knee, up, LIMB.thigh + LIMB.torso);
@@ -708,6 +804,7 @@ export const MOVES = {
   },
   floor_dip: {
     ...TALL, box: '20 34 200 110', height: 140, name: 'Floor dip', props: MAT,
+    main: ['triceps'], helps: ['shoulders'],
     phases: [['Lower', 2, 0, 1], ['Push', 1, 1, 0]],
     pose(t) {
       const hip = mixPt([112, 119], [112, 124], t), shoulder = from(hip, mix(-37, -56, t), LIMB.torso), arm = armTo(shoulder, [88, 130.5], 1);
@@ -716,6 +813,7 @@ export const MOVES = {
   },
   archer_push_up: {
     ...LOW, name: 'Archer push-up', props: MAT,
+    main: ['chest'], helps: ['triceps', 'shoulders'],
     phases: [['Lower', 3, 0, 1], ['Push', 1, 1, 0]],
     pose(t) {
       const p = MOVES.push_up.pose(t), hand = [172, 130.5];
@@ -724,6 +822,7 @@ export const MOVES = {
   },
   doorway_row: {
     ...TALL, name: 'Doorway row', props: wallAt(154),
+    main: ['back'], helps: ['biceps'],
     phases: [['Pull in', 1, 0, 1], ['Lean back', 3, 1, 0]],
     pose(t) {
       const ankle = [148, ANKLE_Y], up = mix(-19, -5, t), at = len => from(ankle, up, len);
@@ -733,11 +832,13 @@ export const MOVES = {
   },
   wall_slide: {
     ...TALL, box: '20 -10 200 154', name: 'Wall slide', props: '<rect x="66" y="-4" width="108" height="142" fill="#8A5E08" opacity=".14"/>',
+    main: ['shoulders'], helps: ['triceps'],
     phases: [['Slide up', 2, 0, 1], ['Slide down', 2, 1, 0]],
-    draw: t => frontFigure((shoulder, s) => { const elbow = from(shoulder, s * mix(104, 38, t), LIMB.upperArm); return [elbow, from(elbow, s * mix(6, 16, t), LIMB.forearm)]; }, noBell)
+    front: t => [(shoulder, s) => { const elbow = from(shoulder, s * mix(104, 38, t), LIMB.upperArm); return [elbow, from(elbow, s * mix(6, 16, t), LIMB.forearm)]; }, noBell]
   },
   elbow_press: {
     ...LOW, name: 'Lying elbow press', props: MAT,
+    main: ['back'], helps: ['shoulders'],
     phases: [['Press up', 1, 0, 1], ['Hold', 2, 1, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const hip = [130, 126], shoulder = from(hip, mix(270.8, 289, t), LIMB.torso), arm = [[104, 129.5], [104, 111.5]];
@@ -746,6 +847,7 @@ export const MOVES = {
   },
   y_raise: {
     ...LOW, name: 'Lying Y raise', props: MAT, track: p => p.nearArm[1],
+    main: ['back'], helps: ['shoulders'],
     phases: [['Lift', 1, 0, 1], ['Hold', 1, 1, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const hip = [104, 126.5], shoulder = from(hip, 85, LIMB.torso), arm = straightArm(shoulder, mix(97, 66, t)), leg = [from(hip, 269, LIMB.thigh), from(hip, 269, LIMB.thigh + LIMB.shin)];
@@ -754,6 +856,7 @@ export const MOVES = {
   },
   knee_side_plank: {
     ...LOW, name: 'Knee side plank lift', props: MAT, track: p => p.hip,
+    main: ['waist'], helps: ['shoulders', 'glutes'],
     phases: [['Lift hips', 1, 0, 1], ['Hold', 1, 1, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const hip = mixPt([99, 125], [97, 111], t), knee = [73, 129], leg = [knee, from(knee, 264, LIMB.shin)];
@@ -762,6 +865,7 @@ export const MOVES = {
   },
   side_plank: {
     ...LOW, name: 'Side plank lift', props: MAT, track: p => p.hip,
+    main: ['waist'], helps: ['shoulders', 'glutes'],
     phases: [['Lift hips', 1, 0, 1], ['Hold', 1, 1, 1], ['Lower', 2, 1, 0]],
     pose(t) {
       const hip = mixPt([106, 125], [105, 112], t), ankle = [50, 129];
@@ -770,6 +874,7 @@ export const MOVES = {
   },
   mountain_climber: {
     ...LOW, name: 'Slow mountain climber', props: MAT,
+    main: ['belly'], helps: ['quads'],
     phases: [['Knee in', 1, 0, 1, 0], ['Back', 1, 1, 0, 0], ['Other knee', 1, 0, 1, 1], ['Back', 1, 1, 0, 1]],
     pose(t, side) {
       const p = MOVES.push_up.pose(0), hip = [106, 99], back = legTo(hip, [54, 127]);
@@ -780,6 +885,7 @@ export const MOVES = {
   },
   bicycle_crunch: {
     ...LOW, name: 'Bicycle crunch', props: MAT,
+    main: ['belly'], helps: ['waist'],
     phases: [['Knee in', 1, 0, 1, 0], ['Back', 1, 1, 0, 0], ['Other knee', 1, 0, 1, 1], ['Back', 1, 1, 0, 1]],
     pose(t, side) {
       const hip = [122, 126.5], shoulder = from(hip, mix(284, 294, t), LIMB.torso), head = mix(296, 308, t);
@@ -793,10 +899,14 @@ export const MOVES = {
   },
   standing_march: {
     ...TALL, name: 'Standing march',
+    main: ['quads'], helps: ['belly'],
     phases: [['Knee up', 1, 0, 1, 0], ['Down', 1, 1, 0, 0], ['Other knee', 1, 0, 1, 1], ['Down', 1, 1, 0, 1]],
     pose: (t, side) => MOVES.march.pose(t, side)
   }
 };
+
+// Everything to draw at one moment of a move.
+export const partsAt = (move, t, side = 0) => move.front ? frontFigure(move, ...move.front(t, side)) : figure(move.pose(t, side), move);
 
 // Exercises that name two movements let you switch between them.
 export const DEMO_VARIANTS = { plank_deadbug: ['plank', 'dead_bug'], deadbug_birddog: ['dead_bug', 'bird_dog'] };

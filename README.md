@@ -95,6 +95,7 @@ made by `tools/pictures/make.py` and `compose.py` from the Open Exercises Datase
 Nothing is downloaded when the phone is offline, saves data or is on 2G or 3G, or for 5 minutes after a picture took more than 6 seconds.
 Phones keep pictures apart from the app, so an update doesn't download them again.
 A new exercise needs a drawing, and a picture only if a good one exists.
+In `moves.js`, `main` lists the muscles a move is for (painted red) and `helps` the ones that help (orange). Keep them the same as in the picture.
 The source has no band row, one-kettlebell row, single-leg squat to a chair or lunge to knee drive, so `compose.py` puts those together from other moves.
 
 ## Check it

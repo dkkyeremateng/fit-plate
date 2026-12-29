@@ -1,5 +1,5 @@
 // Plays the moving figures: pictures once they are on the phone, drawings until then. Clocks live outside the page, so logging a set never restarts one.
-import { MOVES, DEMO_VARIANTS, INK, LOW, FLOOR_Y, figure, mix, n1 } from './moves.js';
+import { MOVES, DEMO_VARIANTS, INK, LOW, FLOOR_Y, partsAt, mix, n1 } from './moves.js';
 import { PLAY, PAUSE } from './art.js';
 import { drawPicture, hasPicture, isFlat, onPicture, pictureCanvas, sceneOf, sheetOf, stillOf, wantSheet, wantStill } from './pictures.js';
 import { act, actions, esc, reducedMotion } from './ui.js';
@@ -21,7 +21,7 @@ function frameAt(id, sec) {
   while (left >= move.phases[i][1]) left -= move.phases[i++][1];
   const [, len, t0, t1, side = 0] = move.phases[i], progress = left / len;
   const t = mix(t0, t1, (1 - Math.cos(Math.PI * progress)) / 2);
-  return { phase: i, progress, from: t0, to: t1, side, parts: move.draw ? move.draw(t, side) : figure(move.pose(t, side)) };
+  return { phase: i, progress, from: t0, to: t1, side, parts: partsAt(move, t, side) };
 }
 const shapes = parts => parts.map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('');
 
@@ -74,7 +74,7 @@ export function thumb(id) {
   return `<span class="thumb" data-thumb="${name}">${stillOf(name) ? stillHTML(name) : drawnThumb(move)}</span>`;
 }
 const stillHTML = name => `<img src="${stillOf(name).src}" alt="">`;
-const drawnThumb = move => `<svg viewBox="${move.box === LOW.box ? '24 22 192 192' : '46 -6 150 150'}" aria-hidden="true"><path d="M-200 ${FLOOR_Y}H440V260H-200Z" fill="${INK.floor}"/>${move.props || ''}${shapes(move.draw ? move.draw(1) : figure(move.pose(1, 0)))}</svg>`;
+const drawnThumb = move => `<svg viewBox="${move.box === LOW.box ? '24 22 192 192' : '46 -6 150 150'}" aria-hidden="true"><path d="M-200 ${FLOOR_Y}H440V260H-200Z" fill="${INK.floor}"/>${move.props || ''}${shapes(partsAt(move, 1))}</svg>`;
 
 let mounted = [], raf = 0, last = 0;
 const seen = new IntersectionObserver(entries => {
