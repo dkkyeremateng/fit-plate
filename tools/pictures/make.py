@@ -23,7 +23,7 @@ def run(a, b):
 
 
 # move: (source, frames from the start to the hardest point, frames back to the start, options)
-# no_colour: the source colours the wrong muscles. hole: smallest gap between limbs to clear, in dots (NONE: the figure
+# hole: smallest gap between limbs to clear, in dots (NONE: the figure
 # has white parts that look like gaps). shadow: the source draws a soft shadow on the floor, which goes too (how much of
 # the figure's height to look in, from the floor).
 # line: the source draws a line along the floor. band: the source has a band round the feet (see without_band).
@@ -49,9 +49,9 @@ MOVES = {
     'two_arm_row': ('dumbbell-bent-over-row', [1, 2, 3, 4, 6, 7, 8], run(9, 16), {}),
     'lateral_raise': ('dumbbell-lateral-raise', run(1, 8), run(9, 16), {'hole': 90}),
     'split_squat': ('dumbbell-split-squat', run(1, 7), run(9, 13), {}),
-    'air_squat': ('bodyweight-squat', run(1, 7), run(9, 14), {'no_colour': True}),
+    'air_squat': ('bosu-ball-squat', run(1, 8), run(9, 14), {'made': 'ball_squat'}),
     'push_up': ('push-up', run(1, 7), run(9, 15), {'hole': 150, 'shadow': .3}),
-    'hip_bridge': ('glute-bridge', run(1, 8), run(9, 13), {'no_colour': True}),
+    'hip_bridge': ('band-glute-bridge', [1, 11, 3, 10, 4, 6], [6, 4, 10, 3, 11, 1], {'made': 'bridge'}),
     'step_back_lunge': ('reverse-lunge', run(1, 5), run(5, 8), {}),
     'back_raise': ('superman', run(1, 8), [9, 10, 11, 12, 13, 16], {'hole': NONE, 'shadow': .3}),
     'band_press': ('band-shoulder-press', [1, 3, 4, 5, 6, 7], [8, 9, 10, 11, 12, 16], {}),
@@ -154,7 +154,8 @@ SHOES = {
 
 
 def without_band(rgb, frame):
-    """Takes the band and the colours out of the march, and repairs the shoes under the band."""
+    """Takes the band and the wrong colours out of the march, and repairs the shoes under the band."""
+    from compose import red_thighs
     r, g, b = (rgb[..., i].astype(int) for i in range(3))
     n, labels, size = parts(b - r > 10)
     band = cv2.dilate(np.isin(labels, [i for i in range(1, n) if size[i] > 25]).astype(np.uint8), np.ones((5, 5), np.uint8))
@@ -166,19 +167,22 @@ def without_band(rgb, frame):
         cv2.polylines(under, [at(p) for p in dark], False, 45, 7, cv2.LINE_AA)
     under = cv2.resize(under, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_AREA)
     out = np.where(band[..., None] > 0, under[..., None], rgb).astype(np.float32)
-    # The colours are on the wrong leg. On the shorts they turn dark, and on skin light.
+    # The red is on the leg that stands, so all colours but the belly's go. On the shorts they turn dark, and on skin light.
     rows = np.arange(rgb.shape[0])[:, None]
     warm = np.clip((r - b - 12) / 40, 0, 1)
+    belly = np.zeros(rgb.shape[:2], np.uint8)
+    cv2.fillPoly(belly, [np.int32([(256, 104), (290, 104), (288, 150), (282, 166), (270, 171), (262, 166)])], 1)
+    warm[(belly > 0) & (g > 90) & (r > 190)] = 0
     plain = np.where(g > 100, np.minimum(r * .8, 204), np.where(rows > 168, 102, 190))
     out = out * (1 - warm[..., None]) + (plain * warm)[..., None]
     if frame == 6:  # the leg shows through the shorts
         shorts = np.zeros(rgb.shape[:2], np.uint8)
         cv2.fillPoly(shorts, [np.int32([(236, 209), (238, 182), (248, 170), (257, 170), (262, 209)])], 1)
         out[(shorts > 0) & (out.mean(axis=2) > 108)] = 102
-    return np.clip(out, 0, 255).astype(np.uint8)
+    return red_thighs(np.clip(out, 0, 255).astype(np.uint8), frame)
 
 
-def cut_out(rgb, hole=250, no_colour=False, shadow=0, line=False, narrow=False, gaps=()):
+def cut_out(rgb, hole=250, shadow=0, line=False, narrow=False, gaps=()):
     """Clears the paper around the figure and in the gaps between limbs, and keeps white parts of the figure."""
     light, spread = rgb.astype(np.float32).mean(axis=2), rgb.max(axis=2).astype(int) - rgb.min(axis=2)
     border = np.concatenate([light[0], light[:, 0], light[:, -1]])
@@ -213,10 +217,6 @@ def cut_out(rgb, hole=250, no_colour=False, shadow=0, line=False, narrow=False, 
     alpha = np.where(clear, 0, 1.0)
     alpha = np.where(edge, np.clip((paper - 2 - light) / 130, 0, 1), alpha)
     colour = rgb.astype(np.float32)
-    if no_colour:
-        # The colours are darker than the skin around them, so this lifts them to about the same grey.
-        warm = np.clip((spread - 12) / 40, 0, 1)[..., None]
-        colour = np.repeat((light[..., None] * (1 - warm) + np.clip(rgb.max(axis=2) * .93, 0, 230)[..., None] * warm), 3, axis=2)
     if line:
         alpha[floor_line(alpha)] = 0
     share = np.maximum(alpha, .05)[..., None]

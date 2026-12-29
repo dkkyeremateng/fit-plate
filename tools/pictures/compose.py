@@ -303,3 +303,148 @@ def wide_squat(frames):
         rgb[around > 0] = PAPER
         out[k] = cut_out(rgb, hole=NONE)
     return out
+
+
+def shifted(points, dx, dy):
+    return [(x + dx, y + dy) for x, y in points]
+
+
+def ball_squat(frames):
+    """The squat on a balance ball, without the ball. The feet hardly move, so their soles are given once."""
+    from make import cut_out
+    source, out = frames('bosu-ball-squat'), {}
+    first = light(source[0])
+
+    def drift(k, left, top, right, bottom):
+        near = light(source[k - 1])[top - 8:bottom + 8, left - 8:right + 8]
+        _, _, (x, y), _ = cv2.minMaxLoc(cv2.matchTemplate(near, first[top:bottom, left:right], cv2.TM_SQDIFF))
+        return x - 8, y - 8
+    front = [(212, 329.5), (215, 331.4), (218, 332.4), (221, 333), (225, 332), (229, 333.2), (233, 336.5), (238, 338.2), (243, 338.6), (248, 337.8), (254, 336), (260, 334.4), (261.6, 331.5),
+             (260.8, 328), (258, 326.4), (253, 324.6), (249, 322), (246, 319.4), (243.4, 316.2)]
+    for k in used('air_squat'):
+        near, (far, down) = shifted(front, *drift(k, 210, 305, 265, 338)), drift(k, 255, 300, 305, 322)
+        heel, lift = 253.2 + far, down / 3
+        sole = shifted([(262, 318.6), (275, 319.6), (288, 321.4), (300, 323.4)], 0, lift)
+        ball = [*near, (heel - 1, 316.2 + lift), (heel - .6, 319 + lift), *shifted(sole, 0, .8), (302, 324.4 + lift), (303.6, 322 + lift), (512, 322), (512, 384), (0, 384), (0, near[0][1])]
+        rgb = cleared(source[k - 1], ball)
+        rgb = over(rgb, *layer(rgb.shape, line([(max(heel, near[-1][0]), 318.2 + lift), *sole], 1.6, 45)))
+        rgb = over(rgb, *layer(rgb.shape, line([near[-1], *near[-5:-1][::-1]], 1.6, 50)))
+        rgb = over(rgb, *layer(rgb.shape, line(shifted(near[:-6], 0, -.9), 1.4, 50)))
+        out[k] = cut_out(rgb, narrow=True, gaps=[(225, 230, 268, 319, 5, 10)])
+    return out
+
+
+# The band above the knees in the bridge, by frame: its edge towards the knee and towards the hip (top and bottom of the
+# near leg), and the lines it hides: between the legs, along the top of the far leg and under the near leg.
+KNEE_BAND = {
+    1: ([(143.5, 170.5), (125, 198.5)], [(158.5, 185), (132.5, 212)], [(141, 168), (159.5, 185.5), (168, 195)], [(147, 164.4), (171.5, 187)], [(124.7, 199), (128.5, 208), (134, 216)]),
+    11: ([(145, 162.5), (128, 194.5)], [(160.5, 174.5), (139, 206)], [(142.5, 161), (161, 174.7), (171, 182.3)], [(149, 157.2), (174, 175.2)], [(127.5, 196.5), (133, 203.5), (141, 211)]),
+    3: ([(143, 161), (129, 194)], [(157.5, 168.5), (140.5, 203.5)], [(140.5, 160.4), (158.5, 169.4), (171, 176.4)], [(146, 157), (173, 169.6)], [(127.5, 195), (134, 201), (142.5, 208.5)]),
+    10: ([(134, 151), (126.5, 188.5)], [(151, 156), (141.5, 195)], [(130.5, 150.4), (152, 156.3), (165, 161.8)], [(137.5, 146.5), (167, 156)], [(125.5, 189.3), (134, 194.3), (144, 199.6)]),
+    4: ([(132.5, 151.5), (126, 189)], [(149.5, 154), (141, 194.5)], [(129.5, 150.8), (151.5, 154.6), (165, 158.5)], [(137, 147.6), (166, 153.5)], [(125, 190), (133, 193.8), (143.5, 198)]),
+    6: ([(132.5, 146), (127.5, 183)], [(150, 148), (143, 188)], [(129.5, 145.2), (151.5, 148.5), (166, 151.2)], [(136, 141.4), (167, 146.6)], [(126, 184), (135, 187.8), (147, 191.8)]),
+}
+
+
+def onto_line(rgb, points):
+    """Moves both ends of a line to the middle of the dark outline they are close to."""
+    grey, points = light(rgb), np.array(points, np.float32)
+    for end, near in ((0, 1), (-1, -2)):
+        way = points[near] - points[end]
+        side = np.array([-way[1], way[0]]) / np.linalg.norm(way)
+        steps = np.arange(-2.5, 2.51, .25)
+        at = (points[end] + steps[:, None] * side).astype(np.float32)
+        dark = np.clip(120 - cv2.remap(grey, at[:, None, 0], at[:, None, 1], cv2.INTER_LINEAR)[:, 0], 0, None)
+        if dark.sum() > 0:
+            points[end] += side * (steps * dark).sum() / dark.sum()
+    return points
+
+
+def without_knee_band(rgb, frame):
+    """The leg under the band goes on from one side of it to the other."""
+    knee, hip, *lines = KNEE_BAND[frame]
+    knee, hip = np.array(knee, np.float32), np.array(hip, np.float32)
+    between, top, under = (onto_line(rgb, points) for points in lines)
+    many, wide = 60, 24
+    share = np.linspace(0, 1, many)[:, None]
+    a, b = knee[0] * (1 - share) + knee[1] * share, hip[0] * (1 - share) + hip[1] * share
+    along = (b - a) / np.linalg.norm(b - a, axis=1, keepdims=True)
+
+    def colours(at):
+        found = cv2.remap(rgb.astype(np.float32), at[:, None, 0].astype(np.float32), at[:, None, 1].astype(np.float32), cv2.INTER_LINEAR)[:, 0]
+        return cv2.GaussianBlur(found[:, None], (1, 5), 0)[:, 0]
+    near, far = colours(a - along * 5.5), colours(b + along * 3)
+    near[:5], near[-8:], far[:5], far[-5:] = near[5], near[-9], far[5], far[-6]  # not the outlines
+    step = np.linspace(0, 1, wide)[None, :, None]
+    leg = near[:, None] * (1 - step) + far[:, None] * step
+    a, b = a - along * 4.2, b + along * 2.2
+    size = (rgb.shape[1], rgb.shape[0])
+    turn = cv2.getPerspectiveTransform(np.float32([(0, 0), (wide - 1, 0), (wide - 1, many - 1), (0, many - 1)]), np.float32([a[0], b[0], b[-1], a[-1]]))
+    leg = cv2.warpPerspective(leg.astype(np.float32), turn, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    out = cleared(rgb, [*top, *(top[::-1] + np.float32([7, -9]))])
+    out = over(out, *layer(rgb.shape, area([*top, *between[::-1]], 172)))
+    _, inside = layer(rgb.shape, area([a[0], between[1], b[0], b[-1], *under[::-1], a[-1]], 255))
+    out = np.clip(out * (1 - inside[..., None]) + leg * inside[..., None], 0, 255).astype(np.uint8)
+    for edge in (a, b):  # the two joins
+        _, near = layer(rgb.shape, line(edge[8:-8], 5, 255))
+        near = cv2.GaussianBlur(near, (0, 0), 1)[..., None]
+        out = (out * (1 - near) + cv2.GaussianBlur(out, (0, 0), 1.8) * near).astype(np.uint8)
+    for points in (top, between, under):
+        out = over(out, *layer(rgb.shape, line(points, 2, 32)))
+    return out
+
+
+# The far hand, which is as white as the paper.
+FAR_HAND = {
+    10: [(248, 292), (262, 283), (282.5, 282.5), (295, 294), (296, 297.5), (248, 298)],
+    4: [(250, 293), (262, 285), (275, 283.5), (291.8, 284), (300, 296), (300.5, 298.5), (250, 299)],
+    6: [(247, 290), (262, 281), (285, 276.5), (296.8, 277), (304.3, 289), (311, 293.8), (285, 295), (247, 293)],
+}
+
+
+def bridge(frames):
+    """The hip bridge with a band above the knees, without the band."""
+    from make import NONE, cut_out
+    source, out = frames('band-glute-bridge'), {}
+    for k in used('hip_bridge'):
+        rgb = without_knee_band(source[k - 1], k)
+        out[k] = cut_out(cleared(rgb, FAR_HAND[k]) if k in FAR_HAND else rgb, shadow=.3, hole=NONE, narrow=True)
+    return out
+
+
+# The front of each thigh in the march, by frame: the leg that stands and the one that lifts.
+THIGHS = {
+    1: ([(246, 176), (256, 180), (261, 196), (261, 212), (259, 226), (255, 237), (251, 240), (247, 234), (244, 238), (240, 232), (238, 218), (238, 200), (241, 184)],
+        [(281, 178), (287, 186), (291, 200), (294, 214), (294.5, 228), (292, 238), (288, 234), (284, 238), (279, 230), (275, 216), (272, 202), (274, 188)]),
+    6: ([(246, 176), (256, 180), (261, 196), (261, 212), (259, 226), (255, 237), (251, 240), (247, 234), (244, 238), (240, 232), (238, 218), (238, 200), (241, 184)],
+        [(283, 178), (290, 186), (299, 200), (305, 214), (307, 227), (304, 236), (300, 231), (296, 235), (289, 226), (281, 212), (275, 198), (276, 186)]),
+    3: ([(241, 206), (252, 209), (262, 214), (262, 226), (258, 238), (253, 241), (249, 235), (245, 239), (240, 230), (238, 216)],
+        [(254, 180), (266, 176.5), (280, 179.5), (294, 187.5), (306, 197.5), (309, 203), (303, 204), (300, 209), (288, 206), (274, 199), (262, 191)]),
+    4: ([(244, 192), (255, 192), (262, 199), (262, 214), (260, 228), (256, 238), (251, 241), (247, 235), (244, 239), (240, 230), (238, 214), (239, 200)],
+        [(277, 172), (281, 163), (290, 155.5), (302, 149.5), (314, 147), (320, 150), (314, 154), (313, 159), (302, 164), (290, 171), (281, 177)]),
+}
+
+
+def smooth(points, many=12):
+    """A soft shape through the points (Catmull-Rom)."""
+    p, t = np.array(points, np.float32), np.linspace(0, 1, many, endpoint=False)[:, None]
+    a, b, c, d = np.roll(p, 1, 0), p, np.roll(p, -1, 0), np.roll(p, -2, 0)
+    return np.concatenate([.5 * (2 * b[i] + (c[i] - a[i]) * t + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * t ** 2 + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * t ** 3) for i in range(len(p))])
+
+
+def red_thighs(rgb, frame):
+    """Marks the front of both thighs in red, like the dataset does in its other pictures."""
+    out = rgb.astype(np.float32)
+    for shape in THIGHS[frame]:
+        shape = smooth(shape)
+        _, inside = layer(rgb.shape, area(shape, 255))
+        deep = cv2.GaussianBlur(np.clip(cv2.distanceTransform((inside > .5).astype(np.uint8), cv2.DIST_L2, 5) / 7, 0, 1), (0, 0), 1.2)
+        # Lines along the muscle, from its top to its end.
+        middle, ways = shape.mean(axis=0), np.linalg.eigh(np.cov(shape.T))[1]  # the last way is the longest
+        ys, xs = np.mgrid[:rgb.shape[0], :rgb.shape[1]].astype(np.float32)
+        across = (xs - middle[0]) * ways[0, 0] + (ys - middle[1]) * ways[1, 0]
+        fibres = 1 - .05 * np.exp(-((np.mod(across + 4, 8) - 4) / 1) ** 2)
+        red = np.stack([np.full(rgb.shape[:2], c, np.float32) for c in (217, 74, 64)], axis=2) * ((.88 + .12 * deep) * fibres)[..., None]
+        lines = np.clip((light(rgb) - 40) / 45, 0, 1)  # the outlines stay
+        out = out * (1 - inside[..., None]) + (red * lines[..., None] + out * (1 - lines[..., None])) * inside[..., None]
+    return np.clip(out, 0, 255).astype(np.uint8)
