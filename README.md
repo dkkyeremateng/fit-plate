@@ -52,7 +52,7 @@ including targets for swaps.
 4. On `409`, it was changed on another device. Show `current`, or send your version again with a revision higher than that one.
 5. On `410`, it was deleted. Drop it.
 
-Send `"guided": true` on a set the app led to the end without a tap. When every set of a lift is guided, the API asks for one more rep next time.
+Send `"guided": true` on a set the app led to the end without a tap. It is kept for the record. Sets done by hand and guided sets lead to the same target next time.
 
 `next_targets` in the last answer has the new weights. Offline, show the logged sets and fetch `/v1/training` when back online.
 An app that works out targets by itself must match `internal/training/testdata/progression.json`, which came from the prototype's own code.

@@ -191,7 +191,7 @@ func TestLighterStartAfterABreak(t *testing.T) {
 		{28, Gear{}, true, Load{8, 10}},
 		{28, Gear{Dumbbells: []float64{5, 7.5, 10}}, true, Load{7.5, 10}},
 		{28, Gear{Dumbbells: []float64{10, 20}}, true, Load{10, 10}}, // nothing lighter to use
-		{28, Gear{}, false, Load{10, 11}},
+		{28, Gear{}, false, Load{10, 12}},
 	} {
 		answers := []Answer{{Kind: AnswerBreak, After: "1", Accepted: test.accepted, DaysAway: test.days}}
 		if got := NextTarget(squat, test.gear, 0, history, answers); got.Sets[0] != test.want {
@@ -211,7 +211,7 @@ func TestFewerSetsThanPlannedNeverIncrease(t *testing.T) {
 	}
 }
 
-func TestGuidedSetsAddARepNextTime(t *testing.T) {
+func TestFinishedSetsAddARepNextTime(t *testing.T) {
 	squat, _ := ExerciseByID("goblet_squat") // 3 sets of 10 to 12
 	for name, test := range map[string]struct {
 		reps     []int
@@ -224,7 +224,7 @@ func TestGuidedSetsAddARepNextTime(t *testing.T) {
 		"part of the way":         {[]int{11, 11, 11}, "good", false, OneMoreRep, 12},
 		"easy goes up faster":     {[]int{10, 10, 10}, "easy", false, EasyMoreReps, 12},
 		"hard waits":              {[]int{10, 10, 10}, "hard", false, Held, 10},
-		"one set done by hand":    {[]int{10, 10, 10}, "", true, Same, 10},
+		"by hand counts the same": {[]int{10, 10, 10}, "", true, OneMoreRep, 11},
 		"short of the range":      {[]int{10, 10, 9}, "", false, Same, 10},
 		"top of the range":        {[]int{12, 12, 12}, "", false, Increased, 10},
 		"fewer sets than planned": {[]int{10, 10}, "", false, Same, 10},
@@ -247,6 +247,37 @@ func TestGuidedSetsAddARepNextTime(t *testing.T) {
 		again.ID = "2"
 		if got := NextTarget(squat, Gear{}, 0, []Workout{day, again}, nil); got.Outcome != OneMoreRep {
 			t.Errorf("held twice running: %s", got.Outcome)
+		}
+	}
+}
+
+func TestBetterSetsKeepTheirReps(t *testing.T) {
+	squat, _ := ExerciseByID("goblet_squat")
+	got := NextTarget(squat, Gear{}, 0, []Workout{squatDay("1", "2026-01-01", 10, 12, 11, 10)}, nil)
+	if want := []Load{{10, 12}, {10, 11}, {10, 11}}; got.Outcome != OneMoreRep || !slices.Equal(got.Sets, want) {
+		t.Fatalf("%s %v, want %v", got.Outcome, got.Sets, want)
+	}
+}
+
+func TestBiggerJumpsNeedMoreRepsFirst(t *testing.T) {
+	squat, _ := ExerciseByID("goblet_squat") // 10 to 12
+	for _, test := range []struct {
+		next   float64
+		felt   string
+		needed int
+	}{{11, "", 12}, {12.5, "", 14}, {12.5, "easy", 12}, {14, "", 16}, {14, "easy", 16}, {18, "", 20}} {
+		g := Gear{Dumbbells: []float64{10, test.next}}
+		for reps, want := range map[int]Load{test.needed - 1: {10, test.needed}, test.needed: {test.next, 10}} {
+			if reps < squat.RepMax {
+				continue // still inside the range
+			}
+			day := squatDay("1", "2026-01-01", 10, reps, reps, reps)
+			lift := day.Lifts[squat.ID]
+			lift.Felt = test.felt
+			day.Lifts[squat.ID] = lift
+			if got := NextTarget(squat, g, 0, []Workout{day}, nil); got.Sets[0] != want {
+				t.Errorf("%d reps before %v kg (%s): %v, want %v", reps, test.next, test.felt, got.Sets[0], want)
+			}
 		}
 	}
 }

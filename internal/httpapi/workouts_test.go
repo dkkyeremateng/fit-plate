@@ -166,8 +166,13 @@ func TestSetsTheAppLed(t *testing.T) {
 	}
 	byHand := a.finished("A", done("goblet_squat", 6, 10, 10, 10))
 	byHand["revision"] = 2
-	if got := ama.save(id, byHand); got.get("workout", "exercises", 0, "sets", 0, "guided") != false || got.str("next_targets", 0, "last_outcome") != "same" {
+	if got := ama.save(id, byHand); got.get("workout", "exercises", 0, "sets", 0, "guided") != false || got.str("next_targets", 0, "last_outcome") != "one_more_rep" {
 		t.Errorf("by hand: %s", got.Raw)
+	}
+	uneven := a.finished("A", done("goblet_squat", 6, 12, 11, 10))
+	uneven["revision"] = 3
+	if got := ama.save(id, uneven); got.num("next_targets", 0, "sets", 0, "reps") != 12 || got.num("next_targets", 0, "increase", "to", "reps") != 11 {
+		t.Errorf("uneven sets: %s", got.Raw)
 	}
 }
 

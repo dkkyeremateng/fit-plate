@@ -488,7 +488,7 @@ func TestTheRightBarWeightKeepsThePlates(t *testing.T) {
 		t.Fatalf("kept %v", keep)
 	}
 	squat := p.Find(exercises["goblet_squat"], nil)
-	if got := NextTarget(squat, now, 0, history, keep).Sets[0]; got != (Load{13.2, 10}) || !slices.Equal(now.PlatesPerEnd(squat, got.Weight), was.PlatesPerEnd(squat, 12.5)) {
+	if got := NextTarget(squat, now, 0, history, keep).Sets[0]; got != (Load{13.2, 11}) || !slices.Equal(now.PlatesPerEnd(squat, got.Weight), was.PlatesPerEnd(squat, 12.5)) {
 		t.Errorf("squat: %v", got)
 	}
 	set.Plates = set.Plates[:1] // the plates are gone, so there is nothing to keep

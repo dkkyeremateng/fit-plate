@@ -6,8 +6,7 @@ import (
 )
 
 const (
-	bigJump   = 1.1  // a next weight more than 10% heavier needs two extra reps first
-	easyJump  = 1.25 // unless it felt easy and the jump is no more than this
+	easyJump  = 1.25 // felt easy: no extra reps are needed for a next weight up to 25% heavier
 	BreakDays = 14   // away this long: offer a lighter start
 	longBreak = 28
 )
@@ -91,6 +90,20 @@ type outcome struct {
 	nextWeight float64
 }
 
+// extraReps is how many reps above the range come first when the next weight is a big jump.
+// With few plates, 3 kg can be followed by 5.5 kg, which is far more than two extra reps can prepare anyone for.
+func extraReps(jump float64) int {
+	switch {
+	case jump <= 1.1:
+		return 0
+	case jump <= 1.25:
+		return 2
+	case jump <= 1.4:
+		return 4
+	}
+	return 8
+}
+
 func mostReps(e Exercise) int {
 	if e.Unit == "seconds" {
 		return max(60, e.RepMax)
@@ -129,14 +142,11 @@ func earned(e Exercise, g Gear, lift Lift, goal int, heldBefore bool) outcome {
 	}
 	mixed := slices.ContainsFunc(lift.Sets, func(s Set) bool { return s.Weight != top })
 	if low < e.RepMax {
-		unled := slices.ContainsFunc(lift.Sets, func(s Set) bool { return !s.Guided })
 		switch {
 		case mixed || low < e.RepMin:
 			return outcome{kind: Same}
 		case easy:
 			return outcome{kind: EasyMoreReps, to: &Load{top, min(e.RepMax, low+2)}}
-		case unled: // they choose when to stop, so they can add reps themselves
-			return outcome{kind: Same}
 		case wait:
 			return outcome{kind: Held}
 		}
@@ -152,11 +162,12 @@ func earned(e Exercise, g Gear, lift Lift, goal int, heldBefore bool) outcome {
 	if next == top {
 		return outcome{kind: TopWeight}
 	}
-	jump, needed := next/top, e.RepMax+2
+	jump := next / top
+	needed := e.RepMax + extraReps(jump)
 	if easy && jump <= easyJump {
 		needed = e.RepMax
 	}
-	if jump > bigJump && low < needed {
+	if low < needed {
 		return outcome{kind: BuildReps, to: &Load{top, min(needed, low+times)}, nextWeight: next}
 	}
 	return outcome{kind: Increased, to: &Load{next, e.RepMin}}
@@ -269,6 +280,11 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 			t = Target{Outcome: got.kind, NextWeight: got.nextWeight, Goal: goal, Sets: from, Last: w}
 			if got.to != nil {
 				t.Sets, t.From = repeat(*got.to, e.Sets), from
+				for i, s := range from { // a set that already had more reps keeps them
+					if !e.IsBodyweight && s.Weight == got.to.Weight && got.kind != LevelSets {
+						t.Sets[i].Reps = max(s.Reps, got.to.Reps)
+					}
+				}
 				if e.IsBodyweight {
 					t.Goal = got.to.Reps
 				}

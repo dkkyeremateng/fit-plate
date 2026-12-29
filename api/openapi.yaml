@@ -1307,7 +1307,7 @@ components:
           enum: [first_time, same, increase, easy_more_reps, one_more_rep, level_sets, build_reps, held, top_weight, top_reps]
           description: |
             What the last workout led to. `increase`: more weight, or more reps for bodyweight. `easy_more_reps`: it felt easy.
-            `one_more_rep`: every set was `guided`, which can't add reps by itself, so aim for one more.
+            `one_more_rep`: every set was inside the rep range, so aim for one more.
             `level_sets`: the heaviest weight for every set. `build_reps`: the next weight is a big jump, so add reps first.
             `held`: it was hard, so the increase waits once. `top_weight` and `top_reps`: nothing further to go up to.
             Always `same` for a partner, because how a lift felt is private.

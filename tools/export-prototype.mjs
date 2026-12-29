@@ -15,7 +15,7 @@ function take(start) {
 }
 const code = ['const WORKOUT_TEMPLATES =', 'const EXTRA_EXERCISES =', 'const EQUIPMENT =', 'const EXERCISE_FACTS =', 'const LIBRARY =', 'LIBRARY.forEach(', 'const ONE_DUMBBELL =', "LIBRARY.find(e => e.id === 'lateral_raise')",
   'const ALTERNATIVES =', 'const WARM_UP =', 'const COOL_DOWN =', 'const COOL_DOWN_SEC =', 'function coolFor(', 'const WEIGHT_STEP =', 'const HOME_PLATES =', 'function plateLoads(', 'const hasGear =', 'const listWords =', 'const gearWords =', 'const exerciseById =',
-  'const BIG_JUMP =', 'const EASY_JUMP =', 'const goalOf =', 'const mostReps =', 'const amount =', 'function stepWeight(', 'const fitWeight =', 'const wasHeld =', 'function nextStep(', 'function setTarget(', 'function carryOn(', 'function setNext(',
+  'const EASY_JUMP =', 'const extraReps =', 'const goalOf =', 'const mostReps =', 'const amount =', 'function stepWeight(', 'const fitWeight =', 'const wasHeld =', 'function nextStep(', 'function setTarget(', 'function carryOn(', 'function setNext(',
   'const sessionsWith =', 'const feltIn =', 'function easierFor(', 'const strength =', 'const strongest =', 'const loggedSets =', 'const secondsFor =', 'const minutesFor =',
   'const GOALS =', 'const MOVE_ORDER =', 'const MOST_EXERCISES =', 'function tune(', 'const MUSCLES =', 'const MUSCLE_SETS =', 'function musclesOf(', 'const jitter =', 'const slotsOf =', 'const planBefore =', 'function makePlan(', 'function shorterWays(', 'function pairScore(', 'function pairPlaces(', 'function checkPlan('].map(take).join('\n')
   // The drawings list the muscles each move works.

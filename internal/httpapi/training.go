@@ -146,7 +146,9 @@ func replyTarget(e training.Exercise, g training.Gear, t training.Target) target
 		out.LastTime = &last
 	}
 	if t.From != nil {
-		out.Increase = &increaseReply{replyLoads(e, t.From), replyLoad(e, t.Sets[0])}
+		// Better sets may ask for more reps already, so name the fewest.
+		fewest := slices.MinFunc(t.Sets, func(a, b training.Load) int { return a.Reps - b.Reps })
+		out.Increase = &increaseReply{replyLoads(e, t.From), replyLoad(e, fewest)}
 	}
 	if t.Easier != nil {
 		out.EasierOffer = &easierReply{replyLoad(e, *t.Easier), t.EasierOnce}
