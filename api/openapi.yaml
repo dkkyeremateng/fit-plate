@@ -1441,11 +1441,12 @@ components:
           description: You first, then your partner when training together.
           items:
             type: object
-            required: [user_id, name, is_you]
+            required: [user_id, name, is_you, starts_lighter]
             properties:
               user_id: { $ref: '#/components/schemas/ID' }
               name: { type: string }
               is_you: { type: boolean }
+              starts_lighter: { type: boolean, description: 'Your partner has been away for 14 days or more and has not answered the offer of a lighter start, so their targets already are lighter. Always false for you: see `break_offer`.' }
         warm_up: { type: array, items: { type: string }, description: 'The `move` of each warm-up move to do, without what anyone training leaves out.' }
         workouts:
           type: array

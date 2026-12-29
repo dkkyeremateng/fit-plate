@@ -192,8 +192,15 @@ func (s *Store) Gear(ctx context.Context, userID string) (training.Gear, error) 
 }
 
 // SetGear replaces what someone has to train with.
-func (s *Store) SetGear(ctx context.Context, userID string, g training.Gear) error {
-	return s.write(ctx, func(tx *sql.Tx) error { return setGear(ctx, tx, userID, g) })
+func (s *Store) SetGear(ctx context.Context, userID string, g training.Gear, keep ...training.Answer) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		for _, a := range keep {
+			if err := s.addAnswer(ctx, tx, userID, a); err != nil {
+				return err
+			}
+		}
+		return setGear(ctx, tx, userID, g)
+	})
 }
 
 func setGear(ctx context.Context, tx *sql.Tx, userID string, g training.Gear) error {

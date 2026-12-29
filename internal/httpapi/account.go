@@ -260,7 +260,12 @@ func (s *server) setEquipment(w http.ResponseWriter, r *http.Request, u store.Us
 	if len(wrong) > 0 {
 		return invalid(wrong...)
 	}
-	if err := s.store.SetGear(r.Context(), u.ID, g); err != nil {
+	me, err := s.lifter(r.Context(), u)
+	if err != nil {
+		return err
+	}
+	keep := training.SamePlates(me.record.Plan, me.record.Swaps, me.gear, g, u.Experience, me.record.History, me.record.Answers)
+	if err := s.store.SetGear(r.Context(), u.ID, g, keep...); err != nil {
 		return err
 	}
 	return s.getEquipment(w, r, u)

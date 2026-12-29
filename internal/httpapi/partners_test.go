@@ -279,3 +279,47 @@ func TestLeavingAWorkoutTogether(t *testing.T) {
 	kofi.want(204, "DELETE", "/v1/workouts/"+other, nil)
 	ama.want(200, "GET", "/v1/workouts/"+other, nil)
 }
+
+// The person holding the phone can't answer for their partner, so a partner back from a break starts lighter by themselves.
+func TestAPartnerBackFromABreak(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	kofi.save(uuid.NewString(), a.finished("A", done("goblet_squat", 20, 11, 11, 11)))
+	squat := func(days int) (float64, any) {
+		a.at("2026-03-02T18:00:00Z")
+		a.later(time.Duration(days) * 24 * time.Hour)
+		got := ama.want(200, "GET", "/v1/training?mode=shared", nil)
+		if got.get("people", 0, "starts_lighter") != false {
+			t.Error("Ama has done nothing to come back to")
+		}
+		return got.num("workouts", 0, "exercises", 0, "targets", 1, "target", "sets", 0, "weight_kg"), got.get("people", 1, "starts_lighter")
+	}
+	for _, want := range []struct {
+		days    int
+		kg      float64
+		lighter bool
+	}{{13, 20, false}, {14, 18, true}, {30, 16, true}} {
+		if kg, lighter := squat(want.days); kg != want.kg || lighter != want.lighter {
+			t.Errorf("after %d days: %v kg, lighter %v", want.days, kg, lighter)
+		}
+	}
+	kofi.want(204, "POST", "/v1/training/break", obj{"accept": false})
+	if kg, lighter := squat(30); kg != 20 || lighter != false {
+		t.Errorf("Kofi kept their weights, but got %v kg, lighter %v", kg, lighter)
+	}
+}
+
+func TestCorrectingTheBarWeight(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	plates := func(bar float64) obj {
+		return obj{"items": []string{"dumbbells", "chair"}, "plates": obj{"bar_kg": bar, "max_per_end": 4, "plates": []obj{{"plate_kg": 3, "quantity": 8}, {"plate_kg": 2.5, "quantity": 4}, {"plate_kg": 1.25, "quantity": 4}}}}
+	}
+	ama.want(200, "PUT", "/v1/me/equipment", plates(0.5))
+	ama.save(uuid.NewString(), a.finished("A", done("goblet_squat", 12.5, 10, 10, 10)))
+	ama.want(200, "PUT", "/v1/me/equipment", plates(1))
+	if got := ama.target("goblet_squat"); got.num("sets", 0, "weight_kg") != 13 || got.num("sets", 0, "plates_per_end", 0) != 3 || got.num("sets", 0, "plates_per_end", 1) != 3 {
+		t.Errorf("squat: %v", got.Body)
+	}
+}

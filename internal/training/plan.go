@@ -615,7 +615,35 @@ func (p Plan) AddedEquipment(items []string, level int, usableOnly bool) []strin
 // an answer that sets it again, because the new plan may have other sets and reps than the ones it was reached with.
 // Bodyweight workouts leave lifts with weights alone, so they are just as they were when someone goes back to them.
 func Carry(from, to Plan, swaps Swaps, g Gear, level int, history []Workout, answers []Answer) []Answer {
-	after, own := "", map[string]bool{}
+	after, own := reached(history, answers)
+	var out []Answer
+	for _, e := range built.Exercises {
+		if !own[e.ID] || (to.BodyweightOnly && !e.IsBodyweight) {
+			continue
+		}
+		was, will := from.Find(e, swaps), to.Find(e, nil)
+		t := NextTarget(was, g, level, history, answers)
+		a := Answer{Kind: AnswerTarget, ExerciseID: e.ID, After: after, Accepted: true}
+		switch {
+		case !e.IsBodyweight:
+			var last Lift
+			if t.Last != nil {
+				last = t.Last.Lifts[e.ID]
+			}
+			a.Weight = g.forReps(e, last, t.Sets[0].Weight, will.RepMin) // with no reps, it starts at the bottom of the range
+		case t.Goal < was.RepMin: // it was made easier, so it stays easier
+			a.Reps = t.Goal
+		default:
+			a.Reps = max(will.RepMin, t.Goal)
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// reached lists the lifts someone has a target for, and their latest workout.
+func reached(history []Workout, answers []Answer) (after string, own map[string]bool) {
+	own = map[string]bool{}
 	for _, w := range history {
 		after = w.ID
 		for id := range w.Lifts {
@@ -627,19 +655,35 @@ func Carry(from, to Plan, swaps Swaps, g Gear, level int, history []Workout, ans
 			own[a.ExerciseID] = true
 		}
 	}
+	return after, own
+}
+
+func fewest(sets []Load) int {
+	reps := sets[0].Reps
+	for _, s := range sets {
+		reps = min(reps, s.Reps)
+	}
+	return reps
+}
+
+// SamePlates keeps the plates on every dumbbell lift when someone corrects the weight of the bar. Only the number was wrong.
+func SamePlates(p Plan, swaps Swaps, was, now Gear, level int, history []Workout, answers []Answer) []Answer {
+	if was.Plates == nil || now.Plates == nil || was.Plates.BarKg == now.Plates.BarKg {
+		return nil
+	}
+	after, own := reached(history, answers)
 	var out []Answer
 	for _, e := range built.Exercises {
-		if !own[e.ID] || (to.BodyweightOnly && !e.IsBodyweight) {
+		if !own[e.ID] || !e.Uses("dumbbells") {
 			continue
 		}
-		t := NextTarget(from.Find(e, swaps), g, level, history, answers)
-		a := Answer{Kind: AnswerTarget, ExerciseID: e.ID, After: after, Accepted: true}
-		if e.IsBodyweight {
-			a.Reps = max(to.Find(e, nil).RepMin, t.Goal)
-		} else {
-			a.Weight = t.Sets[0].Weight // with no reps, it starts at the bottom of the range
+		sets := NextTarget(p.Find(e, swaps), was, level, history, answers).Sets
+		end := was.PlatesPerEnd(e, sets[0].Weight)
+		for _, load := range now.loads {
+			if end != nil && slices.Equal(load.End, end) {
+				out = append(out, Answer{Kind: AnswerTarget, ExerciseID: e.ID, After: after, Accepted: true, Weight: load.Kg, Reps: fewest(sets)})
+			}
 		}
-		out = append(out, a)
 	}
 	return out
 }
@@ -653,7 +697,7 @@ type Review struct {
 }
 
 // Review looks at the current stretch of training, without a break of two weeks. It gives nil when there is nothing to offer.
-func (p Plan) Review(history []Workout, items []string, level int, now time.Time, zone *time.Location) *Review {
+func (p Plan) Review(history []Workout, swaps Swaps, items []string, level int, now time.Time, zone *time.Location) *Review {
 	day := func(date string) time.Time { t, _ := time.Parse(time.DateOnly, date); return t }
 	local := func(t time.Time) time.Time {
 		if t.IsZero() {
@@ -684,7 +728,7 @@ func (p Plan) Review(history []Workout, items []string, level int, now time.Time
 		}
 	}
 	r := Review{Weeks: days(since, today) / 7, Workouts: len(done)}
-	lifts := p.Doing(nil)
+	lifts := p.Doing(swaps)
 	slices.Sort(lifts)
 	lifts = slices.Compact(lifts)
 	better := 0

@@ -140,6 +140,28 @@ func (g Gear) Fit(e Exercise, kg float64) float64 {
 	return fit
 }
 
+// forReps gives a lighter weight when these reps are far more than what they last did says they can do with this one,
+// by the same formula as personal bests. A rep or two too many changes nothing.
+func (g Gear) forReps(e Exercise, last Lift, weight float64, reps int) float64 {
+	can := math.Inf(1)
+	for _, s := range last.Sets {
+		can = min(can, strength(e, Load{s.Weight, s.Reps}))
+	}
+	if can >= strength(e, Load{weight, reps - 2}) {
+		return weight
+	}
+	aim := can / (1 + float64(reps)/30)
+	if len(g.weights(e)) == 0 {
+		return max(step(e), math.Floor(aim/step(e)+1e-9)*step(e))
+	}
+	// The nearest they have. With few plates, the next one down can be far too light.
+	low := g.Fit(e, aim)
+	if up := g.heavier(e, low); up <= weight && up/aim < aim/low {
+		return up
+	}
+	return low
+}
+
 // CanLoad reports whether they can set this exact weight.
 func (g Gear) CanLoad(e Exercise, kg float64) bool {
 	own := g.weights(e)

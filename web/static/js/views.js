@@ -69,6 +69,8 @@ function weekHTML() {
       <ul class="week-dots">${days.map((d, i) => `<li class="${d === now ? 'today' : ''}"><span class="disc ${trained.has(d) ? 'on' : ''}"></span>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}<span class="sr">${trained.has(d) ? 'trained' : 'no workout'}</span></li>`).join('')}</ul>${musclesRowHTML()}</section>`;
 }
 // Who trains and how you share the dumbbells.
+// Nobody can ask your partner on this phone, so after a break they start lighter by themselves.
+const lighterHTML = () => state.training[workout().mode]?.people.filter(p => p.starts_lighter).map(p => `<p class="note info">${esc(p.name)} has had a break, so they start a bit lighter. You can still change the weight.</p>`).join('') || '';
 function setupHTML(list) {
   if (!state.partner) return '';
   const them = esc(state.partner.name), both = state.choices.together && canTrainTogether();
@@ -76,7 +78,7 @@ function setupHTML(list) {
     <section class="slab"><h3>Who is training?</h3>
       ${canTrainTogether() ? choice('Who is training', [[false, 'Solo'], [true, 'Together']], both, v => act('setTogether', v)) : `<p class="muted">Just you. To log for ${them} on this phone, they need to allow it on their account.</p>`}
       ${both && !together() ? `<p class="note">Go online once to get ${them}'s weights.</p>` : ''}
-      ${together() ? `
+      ${together() ? `${lighterHTML()}
         ${choice('Dumbbells', [['shared', 'Share one pair'], ['separate', 'A pair each']], state.choices.sharing, v => act('setSharing', v))}
         ${isShared() && state.gear.plates ? '<p class="sm muted">Lifts with one dumbbell: take one each. Lifts with two: one of you finishes, then you change the plates once.</p>' : ''}
         ${state.me.follow_along ? '' : isShared()

@@ -293,22 +293,22 @@ func TestReviewAfterSixSteadyWeeks(t *testing.T) {
 		return list
 	}
 	steady := train(3, 42, true)
-	if r := p.Review(steady, items, 0, day(41), time.UTC); r != nil {
+	if r := p.Review(steady, nil, items, 0, day(41), time.UTC); r != nil {
 		t.Errorf("a day early: %+v", r)
 	}
-	if r := p.Review(steady, items, 0, day(42), time.UTC); r == nil || *r != (Review{Weeks: 6, Workouts: 14, NextLevel: 1, Harder: true}) {
+	if r := p.Review(steady, nil, items, 0, day(42), time.UTC); r == nil || *r != (Review{Weeks: 6, Workouts: 14, NextLevel: 1, Harder: true}) {
 		t.Errorf("after six weeks: %+v", r)
 	}
-	if r := p.Review(steady, nil, 2, day(42), time.UTC); r == nil || r.NextLevel != 0 {
+	if r := p.Review(steady, nil, nil, 2, day(42), time.UTC); r == nil || r.NextLevel != 0 {
 		t.Errorf("there is nothing above regular: %+v", r)
 	}
-	if r := p.Review(train(3, 42, false), items, 0, day(42), time.UTC); r == nil || r.NextLevel != 0 {
+	if r := p.Review(train(3, 42, false), nil, items, 0, day(42), time.UTC); r == nil || r.NextLevel != 0 {
 		t.Errorf("no lift is stronger: %+v", r)
 	}
-	if r := p.Review(train(4, 42, true), items, 0, day(42), time.UTC); r == nil || r.NextLevel != 0 {
+	if r := p.Review(train(4, 42, true), nil, items, 0, day(42), time.UTC); r == nil || r.NextLevel != 0 {
 		t.Errorf("only 11 workouts: %+v", r)
 	}
-	if r := p.Review(steady, items, 0, day(60), time.UTC); r != nil {
+	if r := p.Review(steady, nil, items, 0, day(60), time.UTC); r != nil {
 		t.Errorf("while away: %+v", r)
 	}
 	// Three weeks, a break, then three more isn't six steady ones.
@@ -318,12 +318,12 @@ func TestReviewAfterSixSteadyWeeks(t *testing.T) {
 		w.Date = at.AddDate(0, 0, 14).Format(time.DateOnly)
 		broken = append(broken, w)
 	}
-	if r := p.Review(broken, items, 0, day(57), time.UTC); r != nil {
+	if r := p.Review(broken, nil, items, 0, day(57), time.UTC); r != nil {
 		t.Errorf("after a break: %+v", r)
 	}
 	kept, made := p, p
 	kept.KeptAt, made.MadeAt = day(30), day(20)
-	if kept.Review(steady, items, 0, day(43), time.UTC) != nil || made.Review(steady, items, 0, day(43), time.UTC) != nil {
+	if kept.Review(steady, nil, items, 0, day(43), time.UTC) != nil || made.Review(steady, nil, items, 0, day(43), time.UTC) != nil {
 		t.Error("asked again too soon")
 	}
 }
@@ -436,5 +436,96 @@ func TestAShorterDayKeepsTheTarget(t *testing.T) {
 	after := NextTarget(e, g, 0, []Workout{did("1", "hard", 12, 12, 12), did("2", "", 12, 12), did("3", "hard", 12, 12, 12)}, nil)
 	if after.Outcome != Increased || after.Sets[0].Weight != 11 {
 		t.Errorf("held back twice: %+v", after)
+	}
+}
+
+func TestANewGoalNeverAsksForFarTooMuch(t *testing.T) {
+	in := func(goal string) Plan {
+		return Plan{Source: Rules, PlanInputs: PlanInputs{Goal: goal, Minutes: 45}, Workouts: map[string][]Slot{"A": {{"goblet_squat", 3}, {"push_up", 3}}, "B": {{"floor_press", 3}}}}
+	}
+	strong, lose := in("get_stronger"), in("lose_weight")
+	home := Gear{Items: []string{"dumbbells"}}
+	home.UsePlates(HomeSet())
+	for _, test := range []struct {
+		gear       Gear
+		kg, want   float64
+		reps, most int
+	}{
+		{home, 17.5, 15, 7, 6}, // 17.5 kg for 12 is out of reach
+		{home, 17.5, 17.5, 12, 11},
+		{home, 5.5, 5.5, 8, 8}, // 3 kg would be far too light
+		{Gear{}, 20, 17, 6, 6},
+		{Gear{Dumbbells: []float64{20}}, 20, 20, 6, 6},
+	} {
+		history := []Workout{liftDay(1, "2026-03-02", "A", "goblet_squat", test.kg, test.reps, test.reps, test.most)}
+		for _, a := range Carry(strong, lose, nil, test.gear, 1, history, nil) {
+			if a.Weight != test.want {
+				t.Errorf("%v kg for %d reps became %v, want %v", test.kg, test.most, a.Weight, test.want)
+			}
+		}
+	}
+	// An easier target stays easier.
+	history := []Workout{liftDay(1, "2026-03-02", "A", "push_up", 0, 3, 3, 3)}
+	eased := []Answer{{Kind: AnswerEasier, ExerciseID: "push_up", After: "w1", Accepted: true, Reps: 3}}
+	if got := Carry(strong, lose, nil, home, 1, history, eased); len(got) != 1 || got[0].Reps != 3 {
+		t.Errorf("push-ups: %v", got)
+	}
+	away := append(eased, Answer{Kind: AnswerBreak, After: "w1", Accepted: true, DaysAway: 40})
+	if got := NextTarget(strong.Find(exercises["push_up"], nil), home, 1, history, away); got.Goal != 3 || got.Sets[0].Reps != 3 {
+		t.Errorf("after a break: %+v", got)
+	}
+}
+
+func TestTheRightBarWeightKeepsThePlates(t *testing.T) {
+	p, was, now := StandardPlan(), Gear{Items: []string{"dumbbells", "chair"}}, Gear{Items: []string{"dumbbells", "chair"}}
+	was.UsePlates(HomeSet())
+	set := HomeSet()
+	set.BarKg = 1.2
+	now.UsePlates(set)
+	history := []Workout{liftDay(1, "2026-03-02", "A", "goblet_squat", 12.5, 10, 10, 10), liftDay(2, "2026-03-04", "B", "deadbug_birddog", 0, 10, 10, 10)}
+	keep := SamePlates(p, nil, was, now, 0, history, nil)
+	if len(keep) != 1 {
+		t.Fatalf("kept %v", keep)
+	}
+	squat := p.Find(exercises["goblet_squat"], nil)
+	if got := NextTarget(squat, now, 0, history, keep).Sets[0]; got != (Load{13.2, 10}) || !slices.Equal(now.PlatesPerEnd(squat, got.Weight), was.PlatesPerEnd(squat, 12.5)) {
+		t.Errorf("squat: %v", got)
+	}
+	set.Plates = set.Plates[:1] // the plates are gone, so there is nothing to keep
+	now.UsePlates(set)
+	for _, a := range SamePlates(p, nil, was, now, 0, []Workout{liftDay(1, "2026-03-02", "A", "goblet_squat", 5.5, 10, 10, 10)}, nil) {
+		t.Errorf("kept %v", a)
+	}
+	if got := SamePlates(p, nil, was, was, 0, history, nil); got != nil {
+		t.Errorf("nothing changed, but kept %v", got)
+	}
+}
+
+func TestDoingFarMoreRaisesTheTarget(t *testing.T) {
+	e := exercises["push_up"]
+	for _, test := range []struct{ goal, did, want int }{{6, e.RepMax + 5, e.RepMax + 5}, {6, 40, e.RepMax + 5}, {e.RepMax + 5, 40, e.RepMax + 5}, {6, 5, 6}} {
+		lift := Lift{}
+		for range e.Sets {
+			lift.Sets = append(lift.Sets, Set{Reps: test.did, Target: test.goal})
+		}
+		if got := NextTarget(e, Gear{}, 0, []Workout{{ID: "1", Lifts: map[string]Lift{e.ID: lift}}}, nil); got.Goal != test.want {
+			t.Errorf("asked %d, did %d: next %d, want %d", test.goal, test.did, got.Goal, test.want)
+		}
+	}
+}
+
+func TestLastingSwapsCountTowardsTheNextLevel(t *testing.T) {
+	p, swaps := StandardPlan(), Swaps{"A": {"goblet_squat": "box_squat", "floor_press": "push_up"}, "B": {"ohp": "lateral_raise", "rdl": "glute_bridge"}}
+	begin := time.Date(2026, 1, 5, 18, 0, 0, 0, time.UTC)
+	var history []Workout
+	for n := range 15 {
+		w := Workout{ID: fmt.Sprint(n), Date: begin.AddDate(0, 0, n*3).Format(time.DateOnly), Label: Labels[n%2], Lifts: map[string]Lift{}}
+		for _, s := range p.Workouts[w.Label] {
+			w.Lifts[swaps.doing(w.Label, s.ExerciseID)] = Lift{Sets: []Set{{Weight: 10, Reps: 10 + n, Target: 10}}}
+		}
+		history = append(history, w)
+	}
+	if r := p.Review(history, swaps, []string{"dumbbells", "chair"}, 0, begin.AddDate(0, 0, 43), time.UTC); r == nil || r.NextLevel != 1 {
+		t.Errorf("review: %+v", r)
 	}
 }

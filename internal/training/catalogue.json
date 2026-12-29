@@ -1521,6 +1521,7 @@
       "level": 1,
       "equipment": [],
       "leave_out_tags": [
+        "overhead",
         "floor"
       ],
       "unit": "reps",
@@ -2227,6 +2228,7 @@
       "level": 1,
       "equipment": [],
       "leave_out_tags": [
+        "overhead",
         "floor"
       ],
       "unit": "reps",
@@ -2537,7 +2539,7 @@
       "move": "arm_circles",
       "name": "Arm circles",
       "seconds": 30,
-      "leave_out_tag": "",
+      "leave_out_tag": "overhead",
       "tip": "Start small, then make them bigger. Change direction halfway."
     },
     {

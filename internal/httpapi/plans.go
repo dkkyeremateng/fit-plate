@@ -68,7 +68,7 @@ func (l lifter) planOffer(now time.Time) *offerReply {
 		out.Kind, out.Equipment = offerAdded, added
 		return &out
 	}
-	r := plan.Review(l.record.History, l.planItems(plan.BodyweightOnly), l.user.Experience, now, l.user.Location())
+	r := plan.Review(l.record.History, l.record.Swaps, l.planItems(plan.BodyweightOnly), l.user.Experience, now, l.user.Location())
 	if r == nil {
 		return nil
 	}

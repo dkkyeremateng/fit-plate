@@ -118,10 +118,10 @@ func earned(e Exercise, g Gear, lift Lift, goal int, heldBefore bool) outcome {
 			more = 5
 		}
 		switch {
-		case low >= mostReps(e):
-			return outcome{kind: TopReps}
 		case low < goal:
 			return outcome{kind: Same}
+		case goal >= mostReps(e):
+			return outcome{kind: TopReps}
 		case wait:
 			return outcome{kind: Held}
 		}
@@ -213,10 +213,14 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 			}
 		case a.Kind == AnswerBreak && a.Accepted:
 			cut := 1 - float64(LighterPercent(a.DaysAway))/100
-			t.Goal, t.From = e.RepMin, nil
+			reps := e.RepMin
+			if e.IsBodyweight {
+				reps = min(reps, t.Goal) // it may already have been made easier
+			}
+			t.Goal, t.From = reps, nil
 			sets := slices.Clone(t.Sets)
 			for i, s := range sets {
-				sets[i].Reps = e.RepMin
+				sets[i].Reps = reps
 				if e.IsBodyweight {
 					continue
 				}

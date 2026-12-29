@@ -244,9 +244,10 @@ type wayReply struct {
 }
 
 type personReply struct {
-	UserID string `json:"user_id"`
-	Name   string `json:"name"`
-	IsYou  bool   `json:"is_you"`
+	UserID  string `json:"user_id"`
+	Name    string `json:"name"`
+	IsYou   bool   `json:"is_you"`
+	Lighter bool   `json:"starts_lighter"`
 }
 
 type breakReply struct {
@@ -277,7 +278,7 @@ func (s *server) getTraining(w http.ResponseWriter, r *http.Request, u store.Use
 		return err
 	}
 	me.isYou = true
-	people := []lifter{me}
+	people, lighter := []lifter{me}, false
 	if mode != "solo" {
 		p, err := s.store.Partner(r.Context(), u.ID)
 		if errors.Is(err, store.ErrNotFound) || (err == nil && !p.CanLogForThem) {
@@ -292,11 +293,16 @@ func (s *server) getTraining(w http.ResponseWriter, r *http.Request, u store.Use
 		if them.shares = p.Theirs.Workouts; mode == "shared" {
 			them.gear = me.gear
 		}
+		// They can't be asked on this phone, so they start lighter after a break.
+		if away := them.breakOffer(s.store.Now()); away != nil {
+			lighter = true
+			them.record.Answers = append(them.record.Answers, training.Answer{Kind: training.AnswerBreak, After: them.record.History[len(them.record.History)-1].ID, Accepted: true, DaysAway: away.DaysAway})
+		}
 		people = append(people, them)
 	}
 	out := trainingReply{Mode: mode, Next: training.NextLabel(me.record.History), Break: me.breakOffer(s.store.Now())}
 	for _, p := range people {
-		out.People = append(out.People, personReply{p.user.ID, p.user.Name, p.isYou})
+		out.People = append(out.People, personReply{p.user.ID, p.user.Name, p.isYou, lighter && !p.isYou})
 	}
 	if n := len(me.record.History); n > 0 && me.record.History[n-1].Date == s.store.Now().In(u.Location()).Format(time.DateOnly) {
 		last, err := s.store.Workout(r.Context(), u.ID, me.record.History[n-1].ID)
