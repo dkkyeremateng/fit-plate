@@ -37,3 +37,15 @@ async function picture(request) {
   if (answer.ok) await kept.put(request, answer.clone()).catch(() => {}); // a full phone still shows it this once
   return answer;
 }
+
+// A reminder arrives empty, so its words are here and nothing about you went through anyone else's servers.
+self.addEventListener('push', event => {
+  event.waitUntil(self.registration.showNotification("It's a workout day", { body: "Your next workout is ready when you are.", icon: '/icons/icon-192.png', tag: 'workout-day', renotify: true }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: 'window' });
+    return open ? open.focus() : self.clients.openWindow('/');
+  })());
+});

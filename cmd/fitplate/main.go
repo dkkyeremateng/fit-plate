@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // so time zones work in a bare container
@@ -22,6 +23,7 @@ import (
 	"golang.org/x/term"
 
 	"fitplate/internal/httpapi"
+	"fitplate/internal/push"
 	"fitplate/internal/store"
 )
 
@@ -40,6 +42,7 @@ Settings, from the environment:
   FITPLATE_ADDR          address to listen on (127.0.0.1:8080)
   FITPLATE_HTTPS         set to 1 when people reach it over HTTPS
   FITPLATE_BEHIND_PROXY  set to 1 only behind a proxy that sets X-Forwarded-For
+  FITPLATE_CONTACT       where Apple, Google or Mozilla can reach you about reminders, such as mailto:you@example.com (optional)
 `
 
 func main() {
@@ -104,9 +107,13 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 
 func serve(ctx context.Context, st *store.Store) error {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	sender, err := push.New(ctx, st, env("FITPLATE_CONTACT", push.UsualContact), nil)
+	if err != nil {
+		return fmt.Errorf("get reminders ready: %w", err)
+	}
 	srv := &http.Server{
 		Addr:              env("FITPLATE_ADDR", "127.0.0.1:8080"),
-		Handler:           httpapi.New(st, httpapi.Options{SecureCookies: os.Getenv("FITPLATE_HTTPS") == "1", BehindProxy: os.Getenv("FITPLATE_BEHIND_PROXY") == "1", Log: log}),
+		Handler:           httpapi.New(st, httpapi.Options{SecureCookies: os.Getenv("FITPLATE_HTTPS") == "1", BehindProxy: os.Getenv("FITPLATE_BEHIND_PROXY") == "1", Log: log, Push: sender}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       20 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -116,6 +123,10 @@ func serve(ctx context.Context, st *store.Store) error {
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	log.Info("listening", "address", srv.Addr)
+	reminding, stopped := context.WithCancel(ctx)
+	var reminders sync.WaitGroup
+	reminders.Go(func() { push.Remind(reminding, st, sender, log) })
+	defer func() { stopped(); reminders.Wait() }() // before the database closes
 	select {
 	case err := <-failed:
 		return err

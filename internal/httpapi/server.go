@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"fitplate/api"
+	"fitplate/internal/push"
 	"fitplate/internal/store"
 	"fitplate/web"
 )
@@ -26,6 +27,7 @@ type Options struct {
 	SecureCookies bool // on whenever the site uses HTTPS
 	BehindProxy   bool // trust the address the proxy adds to X-Forwarded-For
 	Log           *slog.Logger
+	Push          *push.Sender // sends reminders
 }
 
 type server struct {
@@ -53,6 +55,11 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("PUT /v1/me/equipment", s.setEquipment)
 	mine("GET /v1/me/exercises", s.getChoices)
 	mine("PATCH /v1/me/exercises/{exercise_id}", s.setChoice)
+	mine("GET /v1/me/reminders", s.getReminders)
+	mine("PUT /v1/me/reminders", s.setReminders)
+	mine("PUT /v1/me/reminders/device", s.addReminderDevice)
+	mine("DELETE /v1/me/reminders/device", s.removeReminderDevice)
+	mine("POST /v1/me/reminders/test", s.testReminder)
 	mine("GET /v1/partner", s.getPartner)
 
 	mine("GET /v1/catalogue", s.getCatalogue)

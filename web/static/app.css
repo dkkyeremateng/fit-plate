@@ -88,6 +88,9 @@ b, .b { font-weight: 650; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border-radius: 15px; background: var(--field); }
 .seg button { min-height: 44px; padding: 4px 8px; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--ink-2); }
 .seg button[aria-pressed="true"] { background: var(--enamel); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgb(18 22 58 / .16); }
+.seg.week-days button { padding: 4px 0; font-size: 13px; }
+.seg.week-days button[aria-pressed="true"] { background: var(--indigo); color: #fff; }
+@media (max-width: 359px) { .seg.week-days button { font-size: 12px; } }
 .seg.page { background: #DDE1EE; }
 .field-l { display: block; font-size: 14px; font-weight: 650; }
 .input { display: block; width: 100%; min-width: 0; height: 50px; margin-top: 6px; padding: 0 14px; font-size: 16px; font-weight: 400; border: 1.5px solid #9BA2C0; border-radius: var(--r-ctl); background: #fff; }

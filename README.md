@@ -65,6 +65,15 @@ An app that works out targets by itself must match `internal/training/testdata/p
 
 **Changing workouts by hand:** send both workouts to `POST /v1/training/plan/check` after each change. It answers with how they look, what is wrong and what can be added. Save them with `PUT /v1/training/plan`.
 
+**Reminders on workout days** are off until someone turns them on, for each phone on its own:
+
+1. `GET /v1/me/reminders` has the days, the time and `public_key`. Before anyone chooses, the days suit their plan.
+2. Ask for permission, subscribe with the browser's push manager and `public_key`, and send the address to `PUT /v1/me/reminders/device`. Send it again when the app opens, because it can change.
+3. The message is empty. The phone shows its own words, so nothing about anyone passes through the push services.
+
+`internal/push` sends them once a minute, at most one a day, up to two hours late, and never on a day with a workout. The server needs to reach the push services over HTTPS. Its key is made by itself and kept in the database.
+On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later). An Android app would need its own way in.
+
 **Muscles worked:** each exercise in the catalogue says what one set counts for. Add these up over the finished sets of a week.
 
 **Workout plans** need a connection to make, and work offline once accepted:
@@ -88,6 +97,7 @@ Ignore fields you don't know, because new ones can appear.
 | `cmd/fitplate` | The program: server, accounts, backups |
 | `internal/httpapi` | Requests, sign-in, checks |
 | `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests |
+| `internal/push` | Reminders: who is due, and sending them |
 | `internal/store` | SQLite and its migrations |
 | `web` | The web app: plain files with no build step, included in the program |
 | `tools` | Copies exercises and test cases out of the prototype, and makes the exercise pictures |

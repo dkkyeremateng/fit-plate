@@ -4,6 +4,7 @@ import { state, sub, forget, signedInAs } from './store.js';
 import { changeMe, refresh, sync, waiting } from './sync.js';
 import { $, act, actions, ask, button, choice, closeSheet, esc, fillSheet, openSheet, plural, toast } from './ui.js';
 import { gearRowHTML, onGear } from './gear.js';
+import { loadReminders, remindersHTML, stopHere } from './reminders.js';
 import { view } from './session.js';
 import { app } from './hub.js';
 
@@ -47,6 +48,7 @@ function accountHTML() {
       <button type="submit" class="btn">Save name</button>
       ${zone && zone !== me.timezone ? `<p class="sm muted">Your days follow ${esc(me.timezone)}. This phone is on ${esc(zone)}.</p>${button("Use this phone's time zone", act('useZone'), 'quiet')}` : ''}</form>
     ${gearRowHTML()}
+    ${remindersHTML()}
     <section class="slab"><div><h3>Partner</h3><p class="muted" style="margin-top:4px">${partner ? `Linked with ${esc(partner.name)}. ${partner.can_log_for_them ? 'You can log their sets on this phone.' : 'You can\'t log for them.'} ${partner.they_can_log_for_you ? 'They can log yours on theirs.' : ''}` : 'Nobody is linked with you yet.'}</p></div></section>
     <details class="slab"><summary class="b">Change your password</summary><form data-do="savePassword" class="stack">
       <input type="email" autocomplete="username" value="${esc(me.email)}" class="hidden" readonly />
@@ -58,7 +60,10 @@ function accountHTML() {
       ${button('Sign out', act('signOut', false), 'quiet')}${button('Sign out on every device', act('signOut', true), 'quiet')}</section>
     <p class="sm muted">Exercise pictures changed from the <a href="https://github.com/laurentwu/open-exercises-dataset" target="_blank" rel="noreferrer">Open Exercises Dataset</a> by Laurent Wu, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>`;
 }
-actions.openAccount = () => openSheet('account', { title: 'Your account', body: accountHTML() });
+actions.openAccount = () => {
+  openSheet('account', { title: 'Your account', body: accountHTML() });
+  loadReminders();
+};
 const redraw = () => fillSheet('account', accountHTML());
 onGear(redraw);
 actions.setLevel = experience => { changeMe({ experience }); redraw(); app.render(); };
@@ -87,6 +92,7 @@ actions.signOut = async everywhere => {
     } catch (error) {
       if (error.status !== 401) return toast(why(error)); // signing out offline would leave the sign-in open
     }
+    stopHere().catch(error => console.warn('This phone kept its notification address', error));
     app.stopTimers();
     closeSheet('account');
     forget();

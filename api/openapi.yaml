@@ -246,6 +246,77 @@ paths:
                         exercise_id: { type: string }
                         use: { type: string, description: The exercise that took its place. }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/me/reminders:
+    get:
+      tags: [Account]
+      operationId: getReminders
+      summary: When you are reminded to train
+      description: Private. Until you choose, the days and time are a suggestion that suits your workouts.
+      responses:
+        '200':
+          description: Your reminders
+          content: { application/json: { schema: { $ref: '#/components/schemas/Reminders' } } }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Account]
+      operationId: setReminders
+      summary: Choose the days and time
+      description: |
+        The time is in your account's time zone. A time that has already passed today starts from the next day you chose.
+        Reminders come at most once a day, up to two hours late, and never on a day you have started a workout.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days, time]
+              additionalProperties: false
+              properties:
+                days: { $ref: '#/components/schemas/Weekdays' }
+                time: { $ref: '#/components/schemas/TimeOfDay' }
+      responses:
+        '200':
+          description: Your reminders
+          content: { application/json: { schema: { $ref: '#/components/schemas/Reminders' } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/me/reminders/device:
+    put:
+      tags: [Account]
+      operationId: addReminderDevice
+      summary: Turn reminders on for this phone
+      description: |
+        Subscribe with the browser's push manager and `public_key`, then send the address it gives. The message that arrives is empty, so show your own words.
+        Signing out, or changing the password on another device, turns it off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              additionalProperties: false
+              properties:
+                endpoint: { type: string, maxLength: 1000, description: 'The address from Apple, Google, Mozilla or Microsoft. Others are refused.' }
+      responses:
+        '204': { description: Turned on }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Account]
+      operationId: removeReminderDevice
+      summary: Turn reminders off for this phone
+      responses:
+        '204': { description: Turned off }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/me/reminders/test:
+    post:
+      tags: [Account]
+      operationId: testReminder
+      summary: Send a reminder to this phone now
+      description: Answers `reminders_off` when this phone doesn't take them, and `reminder_not_sent` when the push service can't be reached.
+      responses:
+        '204': { description: Sent }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/partner:
     get:
       tags: [Account]
@@ -702,6 +773,16 @@ components:
     LeaveOut: { type: array, uniqueItems: true, items: { type: string, enum: [lunge, overhead, floor] }, description: 'Lunges, overhead moves and getting on the floor. Only you see this.' }
     BodyweightOnly: { type: boolean, default: false, description: 'Make workouts without equipment, such as for a trip. The equipment on your account stays as it is.' }
     Felt: { type: string, enum: [easy, good, hard, null], nullable: true }
+    Weekdays: { type: array, minItems: 1, maxItems: 7, uniqueItems: true, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 is Monday and 7 is Sunday., example: [1, 3, 5] }
+    TimeOfDay: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', example: '18:00' }
+    Reminders:
+      type: object
+      required: [days, time, this_device, public_key]
+      properties:
+        days: { $ref: '#/components/schemas/Weekdays' }
+        time: { $ref: '#/components/schemas/TimeOfDay' }
+        this_device: { type: boolean, description: Whether this phone gets them. }
+        public_key: { type: string, description: What a browser needs to subscribe. }
     Answer:
       type: object
       required: [accept]
@@ -715,7 +796,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, server_error]
         title: { type: string }
         fields:
           type: array

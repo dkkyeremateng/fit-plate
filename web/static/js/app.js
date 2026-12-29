@@ -13,6 +13,7 @@ import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from
 import { dockHTML, workoutHTML } from './views.js';
 import { historyHTML } from './history.js';
 import { signInHTML } from './account.js';
+import { loadReminders } from './reminders.js';
 import { app } from './hub.js';
 import './sheets.js';
 import './plan.js';
@@ -286,5 +287,5 @@ stopClock();
 render();
 leftOpen();
 watchUntouched();
-refresh(true).then(() => { if (state.me && !canTrainTogether() && state.choices.together) setUp({ together: false }); });
+refresh(true).then(() => { if (state.me && !canTrainTogether() && state.choices.together) setUp({ together: false }); if (window.Notification?.permission === 'granted') loadReminders(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline use is off', error));

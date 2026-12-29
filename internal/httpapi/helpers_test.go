@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -24,6 +25,7 @@ import (
 	"github.com/google/uuid"
 
 	"fitplate/api"
+	"fitplate/internal/push"
 	"fitplate/internal/store"
 	"fitplate/internal/training"
 )
@@ -105,11 +107,39 @@ func TestMain(m *testing.M) {
 }
 
 type app struct {
-	t     *testing.T
-	store *store.Store
-	http  http.Handler
-	clock atomic.Int64
-	path  string
+	t      *testing.T
+	store  *store.Store
+	http   http.Handler
+	clock  atomic.Int64
+	path   string
+	phone  *phones
+	sender *push.Sender
+}
+
+// phones stands in for the push services.
+type phones struct {
+	mu     sync.Mutex
+	got    []*http.Request
+	answer int // 201 when zero
+}
+
+func (p *phones) RoundTrip(r *http.Request) (*http.Response, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.got = append(p.got, r)
+	return &http.Response{StatusCode: cmp.Or(p.answer, http.StatusCreated), Body: http.NoBody, Request: r}, nil
+}
+
+// open builds the API on the app's database.
+func (a *app) open() {
+	a.t.Helper()
+	a.phone = &phones{}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var err error
+	if a.sender, err = push.New(a.t.Context(), a.store, push.UsualContact, a.phone); err != nil {
+		a.t.Fatal(err)
+	}
+	a.http = New(a.store, Options{Log: log, Push: a.sender})
 }
 
 func newApp(t *testing.T) *app {
@@ -128,7 +158,7 @@ func newApp(t *testing.T) *app {
 	a.at("2026-03-02T18:00:00Z")
 	st.Now = func() time.Time { return time.UnixMilli(a.clock.Load()) }
 	a.store = st
-	a.http = New(st, Options{Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	a.open()
 	return a
 }
 
@@ -369,6 +399,6 @@ func reopen(t *testing.T, a *app, path string) *app {
 	b := &app{t: t, store: st, path: path}
 	b.clock.Store(a.clock.Load())
 	st.Now = func() time.Time { return time.UnixMilli(b.clock.Load()) }
-	b.http = New(st, Options{Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	b.open()
 	return b
 }
