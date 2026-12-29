@@ -1,0 +1,12 @@
+{
+  "name": "fitplate-browser-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "browsers": "PLAYWRIGHT_SKIP_BROWSER_GC=1 playwright install --only-shell chromium webkit",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

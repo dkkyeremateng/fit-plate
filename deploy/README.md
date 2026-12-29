@@ -22,7 +22,7 @@ You need Docker on your computer and on the server, and SSH access. The smallest
 
 5. On each phone, open the address and sign in. Then add it to the home screen: on iPhone, Share and **Add to Home Screen** in Safari. On Android, the menu and **Install app** in Chrome.
 
-After a change, run `push.sh` again. Phones get the new version the second time the app is opened.
+After a change, run the tests (see **Check it** in the main README), then `push.sh` again. Phones get the new version the second time the app is opened.
 
 ## When the server already has a web server
 

@@ -3,3 +3,5 @@
 *.db
 *.db-*
 .env
+/browser/node_modules/
+/browser/.made/

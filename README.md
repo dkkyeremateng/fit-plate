@@ -116,6 +116,7 @@ Ignore fields you don't know, because new ones can appear.
 | `internal/push` | Reminders: who is due, and sending them |
 | `internal/store` | SQLite and its migrations |
 | `web` | The web app: plain files with no build step, included in the program |
+| `browser` | Tests that use the web app in a browser. Not part of the program |
 | `tools` | Copies exercises and test cases out of the prototype, and makes the exercise pictures |
 
 Targets are worked out from the workouts on record each time and never stored, so a late sync, an edit or a deleted workout can't leave a wrong one.
@@ -142,7 +143,20 @@ go vet ./... && go test -race ./...
 ```
 
 The tests check every request and answer against the contract, and fail if an endpoint isn't tested.
-For the web app they check its headers and that every file it uses exists and is kept for offline use. They don't run it in a browser.
+For the web app they check its headers and that every file it uses exists and is kept for offline use.
+
+The tests in `browser` use the app the way people do, by tapping, as an Android phone and as an iPhone (Chromium, and the engine of Safari). Run them before every update:
+
+```sh
+cd browser
+npm ci && npm run browsers    # the first time, and after changing the version of Playwright. Needs Node 20 or later
+npm test                      # about a minute
+npm test -- offline           # only some, by file name
+```
+
+They build the program themselves. Every test starts its own server with an empty database and two people, Ama and Kofi, so they never touch real data.
+An error on the page or in the log of the server fails a test too. When one fails, the command to look at each step is shown under it.
+They can't check what needs a real phone: vibration, sound, notifications, keeping the screen on, and adding the app to the Home Screen.
 
 ## Put it on a server
 

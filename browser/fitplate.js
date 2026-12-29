@@ -1,0 +1,153 @@
+// What every test uses: its own server and database, a phone, and a way to put earlier workouts in.
+import { test as base, expect } from '@playwright/test';
+import { execFileSync, spawn } from 'node:child_process';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export { expect };
+export const MADE = fileURLToPath(new URL('.made', import.meta.url));
+export const PROGRAM = join(MADE, 'fitplate'), START = join(MADE, 'start.db');
+export const password = 'long enough 1';
+
+// A time zone where it is about midday now, so no test runs across midnight.
+const ahead = 12 - new Date().getUTCHours();
+export const zone = ahead ? `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}` : 'UTC';
+
+export const run = (db, args, input) => execFileSync(PROGRAM, args, { env: { ...process.env, FITPLATE_DB: db }, input, encoding: 'utf8' });
+
+const freePort = () => new Promise((yes, no) => {
+  const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => yes(port)); });
+});
+
+async function startServer() {
+  const folder = mkdtempSync(join(tmpdir(), 'fitplate-')), db = join(folder, 'test.db'), port = await freePort(), url = `http://127.0.0.1:${port}`;
+  copyFileSync(START, db);
+  let log = '';
+  const child = spawn(PROGRAM, ['serve'], { env: { ...process.env, FITPLATE_DB: db, FITPLATE_ADDR: `127.0.0.1:${port}` } });
+  child.stderr.on('data', words => { log += words; });
+  const over = new Promise(yes => child.once('exit', yes));
+  for (let tries = 0; ; tries++) {
+    if (await fetch(`${url}/healthz`).then(r => r.ok, () => false)) break;
+    if (tries > 100 || child.exitCode !== null) throw new Error(`The server didn't start:\n${log}`);
+    await new Promise(yes => setTimeout(yes, 50));
+  }
+  return {
+    url, run: (...args) => run(db, args), problems: () => log.split('\n').filter(l => /"level":"(ERROR|WARN)"/.test(l)),
+    async off() { child.kill(); await over; },
+    async stop() { child.kill(); await over; rmSync(folder, { recursive: true, force: true }); }
+  };
+}
+
+// Someone's account through the API, for what happened before the test and to check what was saved.
+async function person(url, name) {
+  const send = async (method, path, body, token) => {
+    const r = await fetch(url + path, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) });
+    const text = await r.text();
+    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${text}`);
+    return text ? JSON.parse(text) : null;
+  };
+  const email = `${name.toLowerCase()}@example.com`, { token } = await send('POST', '/v1/auth/login', { email, password, device_name: 'Test' });
+  const api = (method, path, body) => send(method, path, body, token);
+  return {
+    name, email, api,
+    // did(4, 'A', { goblet_squat: [20, 12] }): three sets of 12 at 20 kg, four days ago. Use null for body weight.
+    async did(ago, label, lifts, felt) {
+      const at = Date.now() - ago * 864e5, id = randomUUID();
+      await api('PUT', `/v1/workouts/${id}`, {
+        revision: 1, label, status: 'finished', started_at: new Date(at - 18e5).toISOString(), finished_at: new Date(at).toISOString(),
+        exercises: Object.entries(lifts).map(([exercise_id, [weight_kg, reps, target_reps = reps]]) => ({ exercise_id, ...(felt && { felt }), sets: Array.from({ length: 3 }, () => ({ weight_kg, reps, target_reps })) }))
+      });
+      return id;
+    },
+    history: async () => (await api('GET', '/v1/workouts?limit=20')).workouts
+  };
+}
+
+// Anything that goes wrong on the page fails the test, even when the screen looks right.
+// Requests that fail are fine: offline, a wrong password, or a picture that was still on its way. Files that are missing are caught below.
+const OFFLINE = /Failed to load resource|FetchEvent\.respondWith received an error|Cannot load \S+\/moves\//;
+function watchPage(page, wrong) {
+  page.on('pageerror', error => wrong.push(error.stack || error.message));
+  page.on('console', m => { if (m.type() === 'error' && !OFFLINE.test(m.text())) wrong.push(m.text()); });
+  page.on('response', r => { if (r.status() >= (r.url().includes('/v1/') ? 500 : 400)) wrong.push(`${r.status()} ${r.url()}`); });
+}
+
+export const test = base.extend({
+  server: async ({}, use) => {
+    const server = await startServer();
+    await use(server);
+    const problems = server.problems();
+    await server.stop();
+    expect(problems, 'problems in the log of the server').toEqual([]);
+  },
+  // Ama logs by hand without a warm-up, unless a test turns those on.
+  ama: async ({ server }, use) => {
+    const ama = await person(server.url, 'Ama');
+    await ama.api('PATCH', '/v1/me', { warm_up: false, follow_along: false, cool_down: false });
+    await use(ama);
+  },
+  kofi: async ({ server }, use) => {
+    const kofi = await person(server.url, 'Kofi');
+    await kofi.api('PATCH', '/v1/me', { warm_up: false, follow_along: false, cool_down: false });
+    await use(kofi);
+  },
+  wrong: async ({}, use) => {
+    const wrong = [];
+    await use(wrong);
+    expect(wrong, 'errors on the page').toEqual([]);
+  },
+  // open(ama) is the app on that person's own phone, signed in.
+  open: async ({ browser, server, wrong, contextOptions }, use) => {
+    const phones = [];
+    await use(async (who, { before, signIn: go = true, ...more } = {}) => {
+      const context = await browser.newContext({ ...contextOptions, ...more });
+      phones.push(context);
+      const page = await context.newPage();
+      watchPage(page, wrong);
+      await page.clock.install(); // it runs as usual, and tests can skip ahead
+      await before?.(page);
+      await page.goto(server.url);
+      if (go) await signIn(page, who);
+      return page;
+    });
+    for (const phone of phones) await phone.close();
+  }
+});
+
+export async function signIn(page, who) {
+  await page.getByLabel('Email').fill(who.email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: `Good afternoon, ${who.name}` }).or(page.getByRole('heading', { name: `Good morning, ${who.name}` }))).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start workout' }).or(page.getByRole('heading', { name: 'Done for today' }))).toBeVisible();
+}
+
+/* ---- What people tap ---- */
+export const tap = (page, name, exact = true) => page.getByRole('button', { name, exact }).click();
+export const tab = (page, name) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
+export const says = (page, words) => expect(page.getByRole('status').filter({ hasText: words })).toBeVisible();
+export const dock = page => page.getByRole('region', { name: 'Next step' });
+export const card = (page, heading) => page.locator('section').filter({ has: page.getByRole('heading', { name: heading, exact: true }) }).last();
+export const question = page => page.getByRole('alertdialog');
+// The app ignores a second tap on the bar at the bottom for a moment, so that one tap never counts twice.
+export async function next(page, name) {
+  await page.clock.fastForward(500);
+  await dock(page).getByRole('button', { name }).click();
+}
+// The back button of the phone. The app needs a moment after something opened, far less than a person does.
+export async function back(page) {
+  await page.waitForTimeout(100);
+  await page.goBack();
+}
+// Ticks every set of the workout by hand, and leaves it ready to finish.
+export async function everySet(page) {
+  const go = dock(page).getByRole('button', { name: /^(Set \d done|Start set \d|Next exercise)/ }), end = dock(page).getByRole('button', { name: 'Finish workout' });
+  while (!await end.isVisible()) {
+    await go.click();
+    await page.clock.fastForward(500);
+  }
+}
