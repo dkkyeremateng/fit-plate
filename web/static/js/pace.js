@@ -2,6 +2,7 @@
 import { state } from './store.js';
 import { demoMove, phasesOf } from './demos.js';
 import { canPair, exercises, lifters, pairOf, pairs, setsOf, shortToday, timed, sharing, easySet, platesFor, useWay, workout } from './session.js';
+import { listWords } from './ui.js';
 
 // Seconds. `usual` is null where each exercise has its own. The API checks the same limits.
 export const BREAKS = {
@@ -9,7 +10,7 @@ export const BREAKS = {
   swap: { name: 'Swap with your partner', note: 'When you take turns with one pair', usual: 15, min: 5, max: 120 },
   plates: { name: 'Change plates', note: 'Added to the rest', usual: 30, min: 0, max: 180 },
   start: { name: 'Before the first set', usual: 30, min: 10, max: 180 },
-  warm_up: { name: 'Before each warm-up move', usual: 5, min: 5, max: 30 },
+  warm_up: { name: 'Before each warm-up move or stretch', usual: 5, min: 5, max: 30 },
   side: { name: 'Change sides', usual: 10, min: 5, max: 60 },
   rep: { name: 'After each rep', note: 'A breath before the next one', usual: 1, min: 0, max: 5, step: 1 },
   pair: { name: 'Between a pair', note: 'From one exercise straight to the other', usual: 15, min: 5, max: 120 }
@@ -28,6 +29,17 @@ export const twoSided = ex => !!ex.per_side && !phasesOf(ex.id).some(p => p[4]);
 // Without what anyone training leaves out.
 export const moves = () => { const { warm_up } = workout(); return warm_up ? state.catalogue.warm_up.filter(m => warm_up.includes(m.move)) : state.catalogue.warm_up; };
 export const warmMinutes = () => Math.round(moves().reduce((sum, m) => sum + m.seconds, 0) / 60);
+// The stretches for a workout. The API picks them. Copies kept on the phone from before there were any don't have them.
+export const stretches = ({ label, mode } = workout()) => {
+  const ids = (state.training[mode] || state.training.solo)?.workouts.find(w => w.label === label)?.cool_down || [];
+  return (state.catalogue.cool_down || []).filter(m => ids.includes(m.move));
+};
+// One step for each side. `at` is the place of the stretch.
+export const coolSteps = done => stretches(done).flatMap((m, at) => (m.per_side ? [1, 2] : [0]).map(turn => ({ ...m, at, turn })));
+export const coolMinutes = done => Math.max(1, Math.round(coolSteps(done).reduce((sum, m) => sum + m.seconds, 0) / 60));
+// Seconds the warm-up and the cool-down add, when they are on.
+const extraSec = () => [...(state.me.warm_up ? moves() : []), ...(state.me.cool_down ? coolSteps() : [])].reduce((sum, m) => sum + m.seconds + breaks().warm_up, 0);
+export const extraWords = () => { const on = [state.me.warm_up && 'warm&#8209;up', state.me.cool_down && stretches().length && 'cool&#8209;down'].filter(Boolean); return on.length ? ` with ${listWords(on)}` : ''; };
 
 const setSec = (ex, reps) => (timed(ex) ? reps : reps * cycleSec(ex)) * (twoSided(ex) ? 2 : 1) + (twoSided(ex) ? breaks().side : 0);
 const sum = list => list.reduce((a, b) => a + b, 0);
@@ -40,10 +52,10 @@ function saved([a, b]) {
 }
 export const pairsSave = () => Math.round(sum(canPair().map(saved)) / 60);
 export function minutes() {
-  const list = exercises(), own = breaks(), people = lifters(), warmUp = state.me.warm_up ? sum(moves().map(m => m.seconds + own.warm_up)) : 0;
+  const list = exercises(), own = breaks(), people = lifters(), extra = extraSec();
   // By hand: the API's estimate, moved by however much the rest was changed.
-  if (!state.me.follow_along) return Math.max(1, Math.round((workout().way || workout()).minutes + (sum(list.map(ex => (restOf(ex) - ex.rest_sec) * (ex.sets - 1) * (sharing(ex) === 'blocks' ? 2 : 1))) - sum(pairs().map(saved)) + warmUp) / 60));
-  let sec = warmUp - sum(pairs().map(saved));
+  if (!state.me.follow_along) return Math.max(1, Math.round((workout().way || workout()).minutes + (sum(list.map(ex => (restOf(ex) - ex.rest_sec) * (ex.sets - 1) * (sharing(ex) === 'blocks' ? 2 : 1))) - sum(pairs().map(saved)) + extra) / 60));
+  let sec = extra - sum(pairs().map(saved));
   list.forEach((ex, at) => {
     const style = sharing(ex), one = ['turns', 'blocks'].includes(style), plates = people.some(p => platesFor(ex, p, setsOf(ex, p)[0].weight)) ? own.plates : 0;
     const each = times => one ? sum(times) : Math.max(...times);

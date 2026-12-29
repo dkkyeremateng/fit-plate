@@ -211,7 +211,7 @@ export function finish() {
   queue(d, body);
   if (body.exercises.length) {
     const bests = exercises().filter(ex => newBest(ex, state.me.id)).map(ex => ex.id);
-    state.done = { id: d.id, label: d.label, name: d.name, performed_on: dayOf(at), exercises: body.exercises, new_bests: bests };
+    state.done = { id: d.id, label: d.label, mode: d.mode, name: d.name, performed_on: dayOf(at), exercises: body.exercises, new_bests: bests };
     carryOver();
   }
   state.stale = true;

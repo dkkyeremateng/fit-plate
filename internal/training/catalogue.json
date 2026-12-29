@@ -2561,5 +2561,70 @@
       "leave_out_tag": "lunge",
       "tip": "Take short steps. Hold a wall if you wobble."
     }
+  ],
+  "cool_down": [
+    {
+      "move": "quad_stretch",
+      "name": "Front of thigh stretch",
+      "seconds": 20,
+      "per_side": "leg",
+      "muscle": "front_legs",
+      "leave_out_tag": "",
+      "tip": "Hold a wall or a table. Keep your knees together and pull your heel up gently."
+    },
+    {
+      "move": "hamstring_stretch",
+      "name": "Back of thigh stretch",
+      "seconds": 20,
+      "per_side": "leg",
+      "muscle": "back_legs",
+      "leave_out_tag": "",
+      "tip": "Put one leg straight in front, then push your hips back with a flat back."
+    },
+    {
+      "move": "glute_stretch",
+      "name": "Seated hip stretch",
+      "seconds": 20,
+      "per_side": "leg",
+      "muscle": "glutes",
+      "leave_out_tag": "",
+      "tip": "Sit on a chair with one ankle on the other knee, then lean forward."
+    },
+    {
+      "move": "chest_stretch",
+      "name": "Chest stretch",
+      "seconds": 30,
+      "per_side": "",
+      "muscle": "chest",
+      "leave_out_tag": "",
+      "tip": "Take your arms behind you with your thumbs up, and open your chest."
+    },
+    {
+      "move": "back_stretch",
+      "name": "Upper back stretch",
+      "seconds": 30,
+      "per_side": "",
+      "muscle": "back",
+      "leave_out_tag": "",
+      "tip": "Hold your hands together and push them away. Round your upper back."
+    },
+    {
+      "move": "shoulder_stretch",
+      "name": "Shoulder stretch",
+      "seconds": 20,
+      "per_side": "arm",
+      "muscle": "shoulders",
+      "leave_out_tag": "",
+      "tip": "Bring one arm across your chest and hold it there with the other."
+    },
+    {
+      "move": "triceps_stretch",
+      "name": "Back of arm stretch",
+      "seconds": 20,
+      "per_side": "arm",
+      "muscle": "arms",
+      "leave_out_tag": "overhead",
+      "tip": "Drop one hand behind your head and press that elbow back gently."
+    }
   ]
 }

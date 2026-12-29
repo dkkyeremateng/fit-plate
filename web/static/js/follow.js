@@ -1,10 +1,10 @@
 // Follow along: runs the whole workout without a tap. It paces every rep with the figure,
-// times each rest, ticks the sets and moves on. The warm-up before it is here too.
-import { state } from './store.js';
+// times each rest, ticks the sets and moves on. The warm-up before it and the cool-down after it are here too.
+import { state, save } from './store.js';
 import { $, actions, listWords, plural, reducedMotion, sheetOpen, toast } from './ui.js';
-import { beep, chime, everySecond, hush, openAudio, say, stayAwake } from './sound.js';
+import { beep, chime, everySecond, hush, letSleep, openAudio, say, stayAwake } from './sound.js';
 import { demoClock, leadWith, variantName } from './demos.js';
-import { EASY_SEC, breaks, cycleSec, moves, phasesOf, repSec, restAfter, twoSided } from './pace.js';
+import { EASY_SEC, breaks, coolSteps, cycleSec, moves, phasesOf, repSec, restAfter, twoSided } from './pace.js';
 import { after, changed, current, easySet, exercise, exercises, hasLeft, isDone, isShared, lifterFor, lifters, nameOf, nextRow, oneAtATime, other, platesFor, rawName, setsOf, sharing, straightOn, timed, together, upNext, workout } from './session.js';
 import { app } from './hub.js';
 
@@ -12,15 +12,30 @@ const READY = 10;    // the "get in position" call at the end of a rest
 const COUNT_IN = 3;  // when carrying on in the middle of a set
 const SAVE_SEC = 60; // at the end, before it saves by itself
 
-/* ---------------------- Warm-up ---------------------- */
-export let warm = null; // { i: which move, ready: seconds before it starts, left: seconds, paused }
+/* ---------------------- Warm-up and cool-down ---------------------- */
+// { cool: the finished workout when it is the cool-down, steps, i: which step, ready: seconds before it starts, left: seconds, paused }
+export let warm = null;
 let warmTimer = 0;
-const sayMove = () => say(`${warm.i ? 'Next' : 'Warm-up'}, ${moves()[warm.i].name}`);
-export function startWarmUp() {
-  warm = { i: 0, ready: breaks().warm_up, left: moves()[0].seconds, paused: false };
-  sayMove();
+function stepTo(i, before = '') {
+  const now = warm.steps[i];
+  Object.assign(warm, { i, ready: breaks().warm_up, left: now.seconds, paused: false });
+  demoClock(now.move).sec = 0; // the figure eases into a stretch again
+  say(`${before}${now.turn === 2 ? `Other ${now.per_side}` : `${i ? 'Next' : warm.cool ? 'Cool-down' : 'Warm-up'}, ${now.name}`}`);
+}
+function begin(steps, cool, before) {
+  warm = { cool, steps };
+  stepTo(0, before);
   clearInterval(warmTimer);
   warmTimer = everySecond(n => { while (n-- > 0 && warm) warmSecond(); });
+}
+export const startWarmUp = () => begin(moves());
+// The workout is saved before this, so leaving it loses nothing.
+export function startCoolDown(done, before) {
+  openAudio();
+  stayAwake();
+  begin(coolSteps(done), done, before);
+  app.render();
+  scrollTo({ top: 0 });
 }
 function warmSecond() {
   if (warm.paused || app.tab !== 'workout') return; // waits while you look at another tab
@@ -32,20 +47,31 @@ function warmSecond() {
   if ($('warm-left')) $('warm-left').textContent = warmClock();
 }
 export const warmClock = () => { const sec = warm.ready || warm.left; return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
-export function stopWarmUp() { clearInterval(warmTimer); warm = null; }
-actions.nextWarmUp = () => {
-  const next = moves()[warm.i + 1];
-  if (!next) return actions.endWarmUp();
-  warm = { i: warm.i + 1, ready: breaks().warm_up, left: next.seconds, paused: false };
-  sayMove();
-  app.render();
-};
-actions.endWarmUp = () => {
+export function stopWarmUp() {
+  clearInterval(warmTimer);
+  if (warm?.cool) letSleep();
+  warm = null;
+}
+function endSteps(finished) {
+  const { cool } = warm;
   stopWarmUp();
-  if (state.me.follow_along) return startGuide();
+  if (!cool && state.me.follow_along) return startGuide();
+  if (cool && finished) {
+    state.choices.cooled = cool.id;
+    save();
+    chime();
+    say('Cool-down done');
+    toast('Cool-down done');
+  } else hush();
   app.render();
   scrollTo({ top: 0 });
+}
+actions.nextWarmUp = () => {
+  if (warm.i + 1 === warm.steps.length) return endSteps(true);
+  stepTo(warm.i + 1);
+  app.render();
 };
+actions.endWarmUp = () => endSteps(false);
 actions.pauseWarmUp = () => { warm.paused = !warm.paused; app.dock(); };
 
 /* ---------------------- The guide ---------------------- */

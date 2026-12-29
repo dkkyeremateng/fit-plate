@@ -24,6 +24,7 @@ type User struct {
 	FollowAlong   bool
 	Voice         bool
 	PairExercises bool
+	CoolDown      bool
 	Countdowns    Countdowns
 }
 
@@ -39,12 +40,12 @@ func (u User) Location() *time.Location {
 	return loc
 }
 
-const userColumns = "id, name, email, password_hash, timezone, experience, warm_up, follow_along, voice, pair_exercises, countdowns"
+const userColumns = "id, name, email, password_hash, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns"
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var countdowns []byte
-	if err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Timezone, &u.Experience, &u.WarmUp, &u.FollowAlong, &u.Voice, &u.PairExercises, &countdowns); err != nil {
+	if err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Timezone, &u.Experience, &u.WarmUp, &u.FollowAlong, &u.Voice, &u.PairExercises, &u.CoolDown, &countdowns); err != nil {
 		return u, missing(err)
 	}
 	return u, json.Unmarshal(countdowns, &u.Countdowns)
@@ -84,8 +85,8 @@ func (s *Store) SaveProfile(ctx context.Context, u User) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "UPDATE users SET name = ?, timezone = ?, experience = ?, warm_up = ?, follow_along = ?, voice = ?, pair_exercises = ?, countdowns = ? WHERE id = ?",
-		u.Name, u.Timezone, u.Experience, u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, string(countdowns), u.ID)
+	_, err = s.db.ExecContext(ctx, "UPDATE users SET name = ?, timezone = ?, experience = ?, warm_up = ?, follow_along = ?, voice = ?, pair_exercises = ?, cool_down = ?, countdowns = ? WHERE id = ?",
+		u.Name, u.Timezone, u.Experience, u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, string(countdowns), u.ID)
 	return err
 }
 

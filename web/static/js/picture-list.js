@@ -71,6 +71,13 @@ export const PICTURES = {
   side_plank: {"sheet": "side_plank.9468ff6e.webp", "still": "side_plank-still.c290b48f.webp", "w": 472, "h": 266, "go": [0, 1, 2, 3], "back": [4, 5, 6, 7]},
   mountain_climber: {"sheet": "mountain_climber.89b5852d.webp", "still": "mountain_climber-still.0d26f071.webp", "w": 478, "h": 282, "go": [0, 1, 2, 3], "back": [4, 5, 6, 7], "other": {"go": [7, 8, 9, 10, 11], "back": [12, 13, 14, 15]}},
   bicycle_crunch: {"sheet": "bicycle_crunch.41735d1d.webp", "still": "bicycle_crunch-still.b4a1423b.webp", "w": 493, "h": 213, "go": [0, 1, 2, 3, 4], "back": [4, 5, 6, 7], "other": {"go": [8, 9, 10, 11], "back": [11, 12, 13, 14, 15]}},
+  quad_stretch: {"sheet": "quad_stretch.89669f2a.webp", "still": "quad_stretch-still.bc1821d1.webp", "w": 280, "h": 379, "go": [0, 1, 2, 3, 4, 5, 6], "back": [6, 5, 4, 3, 2, 1, 0]},
+  hamstring_stretch: {"sheet": "hamstring_stretch.a57b1502.webp", "still": "hamstring_stretch-still.8f08759b.webp", "w": 233, "h": 378, "go": [0, 1, 2, 3, 4, 5, 6], "back": [6, 5, 4, 3, 2, 1, 0]},
+  glute_stretch: {"sheet": "glute_stretch.a487c06f.webp", "still": "glute_stretch-still.6659f8d1.webp", "w": 244, "h": 363, "go": [0, 1, 2, 3, 4], "back": [4, 3, 2, 1, 0]},
+  chest_stretch: {"sheet": "chest_stretch.a5f9eb49.webp", "still": "chest_stretch-still.e397771b.webp", "w": 148, "h": 375, "go": [0, 1, 2, 3, 4, 5, 6], "back": [6, 5, 4, 3, 2, 1, 0]},
+  back_stretch: {"sheet": "back_stretch.1e7a9b87.webp", "still": "back_stretch-still.79c19844.webp", "w": 205, "h": 373, "go": [0, 1, 2, 3, 4, 5, 6], "back": [6, 5, 4, 3, 2, 1, 0]},
+  shoulder_stretch: {"sheet": "shoulder_stretch.707ea038.webp", "still": "shoulder_stretch-still.a7b593ae.webp", "w": 208, "h": 378, "go": [0, 1, 2, 3, 4], "back": [4, 3, 2, 1, 0]},
+  triceps_stretch: {"sheet": "triceps_stretch.034bbb1f.webp", "still": "triceps_stretch-still.7ed6068b.webp", "w": 200, "h": 370, "go": [0, 1, 2, 3, 4], "back": [4, 3, 2, 1, 0]},
   pause_squat: {"sheet": "air_squat.5c8b0bce.webp", "still": "air_squat-still.a17fcbbe.webp", "w": 222, "h": 337, "go": [0, 1, 2, 3, 4, 5, 6, 7], "back": [8, 9, 10, 11, 12, 13]},
   standing_hinge: {"sheet": "hip_hinge.d0e6837b.webp", "still": "hip_hinge-still.4b4669e6.webp", "w": 284, "h": 384, "go": [0, 1, 2, 3], "back": [4, 5, 6, 7]},
   standing_march: {"sheet": "march.002cd7e4.webp", "still": "march-still.5888ad78.webp", "w": 170, "h": 368, "go": [0, 3, 1, 2], "back": [2, 1, 3, 0]}

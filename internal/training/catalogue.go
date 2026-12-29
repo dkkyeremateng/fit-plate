@@ -88,6 +88,7 @@ type catalogue struct {
 	} `json:"workouts"`
 	Alternatives map[string][]Alternative `json:"alternatives"`
 	WarmUp       []WarmUpMove             `json:"warm_up"`
+	CoolDown     []Stretch                `json:"cool_down"`
 }
 
 //go:embed catalogue.json

@@ -13,7 +13,8 @@ const empty = () => ({
   done: null,                          // the workout just finished, until the API has it
   mePatch: null,                       // changes to your account the API hasn't got yet
   stale: false,                        // targets need fetching again
-  choices: { together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {} }
+  // hiddenDemos: exercises shown without their figure. cooled: the last workout whose cool-down was done to the end
+  choices: { together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null }
 });
 
 export const state = empty();

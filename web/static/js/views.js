@@ -1,9 +1,9 @@
-// The Workout tab: today's workout, the warm-up, follow along, and logging by hand.
+// The Workout tab: today's workout, the warm-up and cool-down, follow along, and logging by hand.
 import { state, sub, today } from './store.js';
 import { act, button, choice, esc, plural, switchRow } from './ui.js';
 import { CHECK, GEAR_ART, PLAY, PAUSE, plateArt } from './art.js';
 import { demoFigure, demoHTML, phaseBars, thumb, variantName } from './demos.js';
-import { breaks, fitToday, minutes, moves, pairsSave, restAfter, twoSided, warmMinutes } from './pace.js';
+import { breaks, coolMinutes, extraWords, fitToday, minutes, pairsSave, restAfter, stretches, twoSided, warmMinutes } from './pace.js';
 import { canSpeak, mmss } from './sound.js';
 import { guide, guideNow, plates, setWords, settling, share, spec, warm, warmClock, weightNow } from './follow.js';
 import { allRows, after, canPair, canSwap, canTrainTogether, current, doneToday, easySet, exercises, feltOf, hasLeft, isDone, isMe, isShared, known, lifterFor, lifters, nameOf, names, newBest, nextRow, oneAtATime, other, pairOf, pairs, partnerOf, platesFor, setsOf, sharing, shortToday, targetOf, timed, together, underWay, upNext, view, workout } from './session.js';
@@ -221,17 +221,33 @@ function openHTML(ex) {
 
 /* ---- Follow along ---- */
 function warmHTML() {
-  const list = moves(), now = list[warm.i];
+  const { cool, steps, i } = warm, now = steps[i], word = cool ? 'Cool-down' : 'Warm-up';
+  const list = steps.filter(m => m.turn !== 2), on = now.at ?? i; // both sides of a stretch share a row
   return `
     <div class="cols">
-      <section data-warm class="stage" data-demo="${now.move}"><div class="stage-head"><p class="sm b">Warm-up ${warm.i + 1} of ${list.length}</p><h2>${esc(now.name)}</h2><p>${esc(now.tip)}</p></div>${demoFigure(now.move)}<div class="stage-foot" style="min-height:20px"></div></section>
-      <section class="slab list"><h3 class="list-h">Warm-up</h3><ul>${list.map((m, i) => `<li class="warm-row ${i === warm.i ? 'now' : i < warm.i ? 'done' : ''}" ${i === warm.i ? 'aria-current="step"' : ''}><span class="n">${i < warm.i ? CHECK : i + 1}</span><span class="grow">${esc(m.name)}</span><span class="sm muted tab">${m.seconds} s</span></li>`).join('')}</ul></section>
+      <section data-warm class="stage ${now.turn === 2 ? 'flip' : ''}" data-demo="${now.move}"><div class="stage-head"><p class="sm b">${word} ${on + 1} of ${list.length}${now.turn ? `, ${now.turn === 2 ? 'other' : 'first'} ${now.per_side}` : ''}</p><h2>${esc(now.name)}</h2><p>${esc(now.tip)}</p></div>${demoFigure(now.move)}<div class="stage-foot" style="min-height:20px"></div></section>
+      <section class="slab list"><h3 class="list-h">${word}</h3><ul>${list.map((m, n) => `<li class="warm-row ${n === on ? 'now' : n < on ? 'done' : ''}" ${n === on ? 'aria-current="step"' : ''}><span class="n">${n < on ? CHECK : n + 1}</span><span class="grow">${esc(m.name)}</span><span class="sm muted tab">${m.seconds} s${m.per_side ? ` each ${m.per_side}` : ''}</span></li>`).join('')}</ul>
+        ${cool ? '<p class="note info" style="margin:12px">Breathe slowly. Go as far as a gentle pull, and ease off if it hurts.</p>' : ''}</section>
     </div>`;
+}
+function warmDockHTML() {
+  const { cool, steps, i } = warm, word = cool ? 'cool-down' : 'warm-up', next = steps[i + 1];
+  const words = !cool ? next ? 'Next move' : 'Start lifting' : !next ? 'Finish' : next.turn === 2 ? `Other ${next.per_side}` : 'Next stretch';
+  return `
+    <div class="rest-ctl"><p id="warm-left" role="timer" aria-label="Time left" class="fig tab warm-left">${warmClock()}</p><p class="sm b grow mist">${warm.paused ? 'Paused' : warm.ready ? 'Get ready' : cool ? 'Hold' : ''}</p><button type="button" ${act('pauseWarmUp')} aria-label="${warm.paused ? 'Carry on' : 'Pause'} the ${word}">${warm.paused ? PLAY : PAUSE}</button></div>
+    <div class="dock-btns">${button(`Skip ${word}`, act('endWarmUp'), 'big light')}${button(words, act('nextWarmUp'), 'big gold')}</div>`;
+}
+// On the page after a workout, for as long as its cool-down hasn't been done.
+function coolHTML(done) {
+  const list = stretches(done);
+  return !list.length || state.choices.cooled === done.id ? '' : `
+    <section class="slab"><div><h2>Cool down</h2><p class="muted" style="margin-top:4px">${plural(list.length, 'stretch', 'stretches')} for the muscles you just trained, about ${coolMinutes(done)} min.</p></div>
+      ${button('Start cool-down', act('startCoolDown'), 'quiet')}</section>`;
 }
 const endCard = `<section class="hero on-dark stack"><div><h2 class="xl">That's every set</h2>`;
 function guideHTML() {
   if (guide.stage === 'end') return `
-    <div class="cols">${endCard}<p class="muted" style="margin-top:4px">It saves by itself. Answering below is optional and starts the wait again.</p></div></section>
+    <div class="cols">${endCard}<p class="muted" style="margin-top:4px">It saves by itself${state.me.cool_down && stretches().length ? ', then the cool-down starts' : ''}. Answering below is optional and starts the wait again.</p></div></section>
       <div class="stack side-sticky">${exercises().map(e => `<section class="slab"><h3>${esc(e.name)}</h3>${feelHTML(e)}</section>`).join('')}</div></div>`;
   const { stage, who, easy, last } = guide, list = exercises(), ex = list.find(e => e.id === guide.exId), now = guideNow(), resting = stage === 'break';
   const lastEx = last && list.find(e => e.id === last.exId), words = spec();
@@ -264,6 +280,7 @@ function doneHTML(done) {
     <section class="hero on-dark stack"><div><h2 class="xl">Done for today</h2><p class="muted" style="margin-top:4px">${esc(done.name)}, ${plural(sets, 'set')}${bests ? ` and ${plural(bests, 'new best')}` : ''}.</p></div>
       ${ups.length ? `<div><h3>Going up next time you do this workout</h3><ul style="margin-top:6px">${ups.map(([ex, { increase: { from, to } }]) => `<li class="split up"><span>${esc(ex.name)}</span><span class="fig">${amount(ex, to, from.some(x => x.weight_kg !== to.weight_kg))}</span></li>`).join('')}</ul></div>` : ''}
       ${state.done ? `<p class="sm mist">${sub.online && !sub.signedOut ? 'Working out your next weights.' : 'Saved on this phone. Your next weights are worked out when it syncs.'}</p>` : ''}</section>
+    ${coolHTML(done)}
     <section class="slab"><div><p class="sm b muted">Next workout</p><h2 style="margin-top:2px">${esc(workout().name)}</h2>
         <p class="muted" style="margin-top:4px">About ${minutes()} min. A rest day first helps you recover, and it will be here when you're ready.</p></div>
       <div class="thumbs">${next.map(ex => thumb(ex.id)).join('')}</div>${needHTML(next)}${button('Change exercises', act('changeWorkouts'), 'quiet')}${button('Train again today', act('startAnother'), 'quiet')}</section>`;
@@ -286,10 +303,11 @@ function readyHTML() {
   return `
     <div class="cols"><section class="stage" data-demo="${list[0].id}"><div class="stage-head">
         <div class="split"><p class="b">Today's workout</p><button type="button" ${act('switchWorkout', other.label)} aria-label="Do ${esc(other.name)} instead" class="chip stage-chip">Switch</button></div>
-        <h2 class="today">${esc(workout().name)}</h2><p>${list.length < all ? `${list.length} of ${plural(all, 'exercise')}` : plural(list.length, 'exercise')}, about ${minutes()} min${together() ? ' together' : ''}${state.me.warm_up ? ' with warm&#8209;up' : ''}</p></div>
+        <h2 class="today">${esc(workout().name)}</h2><p>${list.length < all ? `${list.length} of ${plural(all, 'exercise')}` : plural(list.length, 'exercise')}, about ${minutes()} min${together() ? ' together' : ''}${extraWords()}</p></div>
       ${demoFigure(list[0].id)}
       <div class="stage-foot ready">${timeHTML(lengths)}${button('Start workout', act('startWorkout'), 'big')}
         ${switchRow(`${warmMinutes()}-minute warm-up first`, '', state.me.warm_up, act('toggleMe', 'warm_up'))}
+        ${stretches().length ? switchRow(`${coolMinutes()}-minute cool-down after`, 'Stretches for the muscles you trained', !!state.me.cool_down, act('toggleMe', 'cool_down')) : ''}
         ${switchRow('Follow along, hands-free', 'Counts your reps, times your rests and moves on by itself', state.me.follow_along, act('toggleMe', 'follow_along'))}
         ${pairSwitch()}
         <button type="button" ${act('openBreaks')} class="opt"><span class="grow"><span class="b">Countdown times</span><br><span class="sm">${breaks().rest === null ? 'Each exercise has its own rest' : `${breaks().rest} s rest after each set`}</span></span><span class="link">Change</span></button></div></section>
@@ -308,15 +326,14 @@ function liftHTML() {
 export function workoutHTML() {
   if (!state.training.solo || !state.catalogue || !state.gear) return `<section class="slab"><p>${sub.online ? 'Getting your workouts.' : 'Go online once to get your workouts. After that, they work without a connection.'}</p>${sub.online ? '' : button('Try again', act('tryAgain'), 'soft')}</section>`;
   const done = doneToday(), top = alertsHTML();
+  if (warm?.cool) return top + warmHTML();
   if (!underWay()) return top + (done && !view.again ? `<div class="cols"><div class="stack">${doneHTML(done)}</div><div class="stack">${weekHTML()}</div></div>` : readyHTML());
   return top + (warm ? warmHTML() : guide ? guideHTML() : liftHTML());
 }
 
 /* ---- The bar at the bottom ---- It always offers the next step: set done, start the next set, next exercise, finish. */
 export function dockHTML(here) {
-  if (warm && here) return `
-    <div class="rest-ctl"><p id="warm-left" role="timer" aria-label="Time left" class="fig tab warm-left">${warmClock()}</p><p class="sm b grow mist">${warm.paused ? 'Paused' : warm.ready ? 'Get ready' : ''}</p><button type="button" ${act('pauseWarmUp')} aria-label="${warm.paused ? 'Carry on' : 'Pause'} the warm-up">${warm.paused ? PLAY : PAUSE}</button></div>
-    <div class="dock-btns">${button('Skip warm-up', act('endWarmUp'), 'big light')}${button(warm.i + 1 < moves().length ? 'Next move' : 'Start lifting', act('nextWarmUp'), 'big gold')}</div>`;
+  if (warm && here) return warmDockHTML();
   if (guide && here) {
     const { stage, paused } = guide, plain = stage === 'lift' && !paused;
     const [left, right] = paused ? [['guideByHand', 'Do it by hand'], ['pauseGuide', 'Carry on']] : stage === 'end' ? [['guideByHand', 'Fix a set'], ['guideNext', 'Save now']]

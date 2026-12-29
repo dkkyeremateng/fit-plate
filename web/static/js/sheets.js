@@ -47,7 +47,7 @@ actions.swapTo = async use => {
 function breaksHTML() {
   const own = breaks(), rests = exercises().map(e => e.rest_sec), least = Math.min(...rests), most = Math.max(...rests);
   const keys = !state.me.follow_along ? ['rest', ...(isShared() ? ['swap'] : []), ...(pairs().length ? ['pair'] : [])]
-    : Object.keys(BREAKS).filter(key => key === 'swap' ? isShared() : key === 'warm_up' ? state.me.warm_up : key === 'pair' ? pairs().length : key !== 'plates' || state.gear.plates);
+    : Object.keys(BREAKS).filter(key => key === 'swap' ? isShared() : key === 'warm_up' ? state.me.warm_up || state.me.cool_down : key === 'pair' ? pairs().length : key !== 'plates' || state.gear.plates);
   return `
     <div class="breaks">${keys.map(key => {
       const { name, note, min, max } = BREAKS[key], sec = own[key];

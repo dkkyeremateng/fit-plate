@@ -26,6 +26,7 @@ type userReply struct {
 	Follow     bool            `json:"follow_along"`
 	Voice      bool            `json:"voice"`
 	Pair       bool            `json:"pair_exercises"`
+	CoolDown   bool            `json:"cool_down"`
 	Countdowns map[string]*int `json:"countdowns"`
 }
 
@@ -36,7 +37,7 @@ var countdowns = []struct {
 }{{"rest", 10, 300}, {"swap", 5, 120}, {"plates", 0, 180}, {"start", 10, 180}, {"warm_up", 5, 30}, {"side", 5, 60}, {"rep", 0, 5}, {"pair", 5, 120}}
 
 func replyUser(u store.User) userReply {
-	out := userReply{u.ID, u.Name, u.Email, u.Timezone, experiences[u.Experience], u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, map[string]*int{}}
+	out := userReply{u.ID, u.Name, u.Email, u.Timezone, experiences[u.Experience], u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, map[string]*int{}}
 	for _, c := range countdowns {
 		out.Countdowns[c.name] = nil
 		if sec, ok := u.Countdowns[c.name]; ok {
@@ -76,6 +77,7 @@ func (s *server) updateMe(w http.ResponseWriter, r *http.Request, u store.User) 
 		Follow     *bool           `json:"follow_along"`
 		Voice      *bool           `json:"voice"`
 		Pair       *bool           `json:"pair_exercises"`
+		CoolDown   *bool           `json:"cool_down"`
 		Countdowns map[string]*int `json:"countdowns"`
 	}
 	if err := read(r, &in); err != nil {
@@ -112,6 +114,9 @@ func (s *server) updateMe(w http.ResponseWriter, r *http.Request, u store.User) 
 	}
 	if in.Pair != nil {
 		u.PairExercises = *in.Pair
+	}
+	if in.CoolDown != nil {
+		u.CoolDown = *in.CoolDown
 	}
 	for _, c := range countdowns {
 		sec, sent := in.Countdowns[c.name]

@@ -50,7 +50,8 @@ var catalogueBody = sync.OnceValues(func() ([]byte, string) {
 		Muscles   []training.Muscle     `json:"muscles"`
 		Exercises []exerciseReply       `json:"exercises"`
 		WarmUp    []training.WarmUpMove `json:"warm_up"`
-	}{Muscles: training.Muscles(), WarmUp: training.WarmUp()}
+		CoolDown  []training.Stretch    `json:"cool_down"`
+	}{Muscles: training.Muscles(), WarmUp: training.WarmUp(), CoolDown: training.Stretches()}
 	for _, e := range training.EquipmentItems() {
 		out.Equipment = append(out.Equipment, item{e.ID, e.Name, e.ShortName, e.Phrase})
 	}
@@ -232,6 +233,7 @@ type plannedWorkout struct {
 	Exercises []slotReply `json:"exercises"`
 	Pairs     [][2]string `json:"pairs"`
 	Shorter   []wayReply  `json:"shorter"`
+	CoolDown  []string    `json:"cool_down"`
 }
 
 // wayReply is a way to do less of a workout today.
@@ -368,6 +370,14 @@ func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout 
 	out.Minutes = minutes(func(i int) int { return doing[i].Sets })
 	for _, way := range training.ShorterWays(doing) {
 		out.Shorter = append(out.Shorter, wayReply{minutes(func(i int) int { return way[i] }), way})
+	}
+	var leaveOut []string // whatever anyone training leaves out
+	for _, p := range people {
+		leaveOut = append(leaveOut, p.record.Plan.LeaveOut...)
+	}
+	out.CoolDown = []string{}
+	for _, s := range training.CoolDown(doing, leaveOut) {
+		out.CoolDown = append(out.CoolDown, s.Move)
 	}
 	return out
 }

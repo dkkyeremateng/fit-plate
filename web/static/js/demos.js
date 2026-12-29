@@ -15,9 +15,11 @@ export const variantName = id => DEMO_VARIANTS[id] && MOVES[demoMove(id)].name;
 let lead = () => null; // where the figure should be while a workout is being led, or null
 export const leadWith = fn => { lead = fn; };
 
+const length = move => move.phases.reduce((sum, p) => sum + p[1], 0);
 function frameAt(id, sec) {
   const move = MOVES[id];
-  let left = sec % move.phases.reduce((sum, p) => sum + p[1], 0), i = 0;
+  const all = length(move);
+  let left = move.once ? Math.min(sec, all - 0.001) : sec % all, i = 0;
   while (left >= move.phases[i][1]) left -= move.phases[i++][1];
   const [, len, t0, t1, side = 0] = move.phases[i], progress = left / len;
   const t = mix(t0, t1, (1 - Math.cos(Math.PI * progress)) / 2);
@@ -40,7 +42,7 @@ export function demoFigure(id) {
   const low = move.box === LOW.box, name = demoMove(id);
   // Both kinds take the same room, so nothing jumps when the picture arrives.
   const size = `stage-fig ${(hasPicture(name) ? isFlat(name) : low) ? 'low' : ''}`;
-  const label = `role="img" aria-label="${esc(move.name)}: ${move.phases.map(p => `${p[0].toLowerCase()} ${p[1]} seconds`).join(', ')}"`;
+  const label = `role="img" aria-label="${esc(move.name)}${move.once ? '' : `: ${move.phases.map(p => `${p[0].toLowerCase()} ${p[1]} seconds`).join(', ')}`}"`;
   if (sheetOf(name)) return `
     <div data-figure class="${size} picture" ${label}>
       <svg viewBox="${sceneOf(name)}" aria-hidden="true"><path d="M-900 ${FLOOR_Y}H1200V500H-900Z" fill="${INK.floor}"/></svg>
@@ -122,7 +124,8 @@ function step(now) {
     if (d.phase !== frame.phase) d.labels.forEach((l, i) => l.classList.toggle('on', i === frame.phase));
     d.phase = frame.phase;
   }
-  raf = live.length ? requestAnimationFrame(step) : 0; // nothing on screen is moving, so save the battery
+  const moving = live.some(({ id }) => { const move = MOVES[demoMove(id)]; return !move.once || demoClock(id).sec < length(move); });
+  raf = moving ? requestAnimationFrame(step) : 0; // nothing on screen is moving, so save the battery
 }
 
 actions.demoPause = (id, el) => {

@@ -107,6 +107,14 @@ MOVES = {
     'side_plank': ('side-plank', run(1, 4), run(5, 8), {'shadow': .2, 'line': True}),
     'mountain_climber': ('mountain-climber', [1, 2, 3, 4], [5, 6, 7, 8], {'hole': NONE, 'other': (run(8, 12), run(13, 16))}),
     'bicycle_crunch': ('bicycle-crunch', run(1, 5), run(5, 8), {'other': (run(9, 12), run(12, 16))}),
+    # The cool-down. The figure eases into each stretch and stays there.
+    'quad_stretch': ('standing-quad-stretch', [1, 2, 3, 4, 5, 6, 8], [8, 6, 5, 4, 3, 2, 1], {'hole': 60}),
+    'hamstring_stretch': ('standing-hamstring-stretch', [1, 2, 3, 4, 5, 6, 8], [8, 6, 5, 4, 3, 2, 1], {'hole': 60}),
+    'glute_stretch': ('seated-figure-four-stretch', [4, 5, 6, 7, 8], [8, 7, 6, 5, 4], {'gaps': [(206, 330, 234, 366, 3, 60), (255, 135, 335, 212, 20, 6), (262, 240, 300, 345, 15, 6)]}),
+    'chest_stretch': ('standing-chest-stretch', [1, 2, 3, 5, 6, 7, 8], [8, 7, 6, 5, 3, 2, 1], {'hole': 60, 'narrow': True}),
+    'back_stretch': ('upper-back-stretch', [1, 2, 3, 4, 6, 7, 8], [8, 7, 6, 4, 3, 2, 1], {'hole': 60, 'gaps': [(238, 262, 266, 356, 20, 5)]}),
+    'shoulder_stretch': ('cross-body-shoulder-stretch', [1, 2, 3, 4, 5], [5, 4, 3, 2, 1], {'hole': 60, 'shadow': .15, 'gaps': [(206, 130, 230, 215, 12, 5), (284, 130, 308, 172, 12, 5)]}),
+    'triceps_stretch': ('overhead-triceps-stretch', [1, 2, 3, 4, 5], [5, 4, 3, 2, 1], {'hole': 60, 'gaps': [(208, 120, 232, 225, 20, 5), (286, 120, 308, 225, 20, 5), (220, 0, 300, 85, 20, 5), (240, 205, 276, 250, 20, 5)]}),
 }
 SAME = {'pause_squat': 'air_squat', 'standing_hinge': 'hip_hinge', 'standing_march': 'march'}  # moves that share a sheet
 

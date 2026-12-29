@@ -135,6 +135,7 @@ const CHAIR = `<g fill="none" stroke="#8A5E08" stroke-width="4" stroke-linecap="
 const chairBehind = dx => `<g transform="translate(${dx})" fill="none" stroke="#8A5E08" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M70 136L72 111M100 136L98 111M72 111L66 76"/><path d="M70 111L102 111" stroke-width="5"/></g>`;
 const TALL = { box: '20 -6 200 150', height: 172 };
 export const LOW = { box: '14 68 212 76', height: 124 };
+const STRETCH = { once: true, phases: [['Ease in', 4, 0, 1], ['Hold', 20, 1, 1]] }; // plays once, then stays at the end
 
 // phases: [label, seconds, t at start, t at end, side]. Side alternates limbs (0 = near arm, 1 = far arm).
 // Squat with one dumbbell held at the chest.
@@ -902,6 +903,69 @@ export const MOVES = {
     main: ['quads'], helps: ['belly'],
     phases: [['Knee up', 1, 0, 1, 0], ['Down', 1, 1, 0, 0], ['Other knee', 1, 0, 1, 1], ['Down', 1, 1, 0, 1]],
     pose: (t, side) => MOVES.march.pose(t, side)
+  },
+  // The cool-down. The figure eases into each stretch and stays there.
+  quad_stretch: {
+    ...TALL, ...STRETCH, name: 'Front of thigh stretch', props: wallAt(149),
+    main: ['quads'], oneSide: true,
+    pose(t) {
+      const hip = [113, 77], shoulder = from(hip, 2, LIMB.torso), leg = legAt(hip, mix(182, 186, t), mix(180, 344, t));
+      return {
+        hip, shoulder, head: 1, nearLeg: leg, farLeg: legTo(hip, [115, ANKLE_Y]), nearToe: mix(90, 290, t),
+        nearArm: armTo(shoulder, mixPt([111, 78], [leg[1][0] - 2, leg[1][1] - 3], t), -1), farArm: armTo(shoulder, [147, 58], 1)
+      };
+    }
+  },
+  hamstring_stretch: {
+    ...TALL, ...STRETCH, name: 'Back of thigh stretch',
+    main: ['hams'], helps: ['calves'], oneSide: true,
+    pose(t) {
+      const hip = mixPt([115, 79.5], [97, 90], t), shoulder = from(hip, mix(4, 72, t), LIMB.torso), leg = legTo(hip, [134, ANKLE_Y]);
+      const arm = armTo(shoulder, mixPt([119, 80], [122, 111], t), 1);
+      return { hip, shoulder, head: mix(4, 78, t), nearLeg: leg, farLeg: legTo(hip, [100, ANKLE_Y]), nearArm: arm, farArm: arm };
+    }
+  },
+  glute_stretch: {
+    ...TALL, ...STRETCH, name: 'Seated hip stretch', props: chairBehind(0),
+    main: ['glutes'], oneSide: true,
+    // The bent knee points at the viewer, so that thigh and shin look short.
+    pose(t) {
+      const hip = [90, 102], shoulder = from(hip, mix(3, 42, t), LIMB.torso), far = legTo(hip, [119, ANKLE_Y]), ankle = [far[0][0] + 2, far[0][1] - 7], knee = [106, 101];
+      return {
+        hip, shoulder, head: mix(3, 48, t), nearLeg: [knee, ankle], farLeg: far, nearToe: 55,
+        nearArm: armTo(shoulder, [105, 96], 1), farArm: armTo(shoulder, [ankle[0] - 2, ankle[1] - 3], 1)
+      };
+    }
+  },
+  chest_stretch: {
+    ...TALL, ...STRETCH, name: 'Chest stretch',
+    main: ['chest'], helps: ['shoulders'],
+    pose(t) {
+      const hip = mixPt([112, 77], [115, 77], t), shoulder = from(hip, mix(2, -5, t), LIMB.torso), arm = straightArm(shoulder, mix(183, 238, t));
+      return { hip, shoulder, head: mix(1, -14, t), breath: t * 1.3, nearLeg: legTo(hip, [111, ANKLE_Y]), farLeg: legTo(hip, [116, ANKLE_Y]), nearArm: arm, farArm: arm };
+    }
+  },
+  back_stretch: {
+    ...TALL, ...STRETCH, name: 'Upper back stretch',
+    main: ['back'], helps: ['shoulders'],
+    pose(t) {
+      const hip = mixPt([112, 77], [106, 78], t), shoulder = from(hip, mix(2, 14, t), LIMB.torso), arm = straightArm(shoulder, mix(174, 92, t));
+      return { hip, shoulder, head: mix(2, 58, t), nearLeg: legTo(hip, [111, ANKLE_Y]), farLeg: legTo(hip, [116, ANKLE_Y]), nearArm: arm, farArm: arm };
+    }
+  },
+  shoulder_stretch: {
+    ...TALL, ...STRETCH, name: 'Shoulder stretch',
+    main: ['shoulders'], oneSide: true,
+    front: t => [(shoulder, s) => s > 0 ? straightArm(shoulder, mix(174, 263, t)) : armTo(shoulder, mixPt([106, 79], [117, 54], t), 1), noBell]
+  },
+  triceps_stretch: {
+    ...TALL, ...STRETCH, box: '20 -10 200 154', name: 'Back of arm stretch',
+    main: ['triceps'], oneSide: true,
+    front: t => [(shoulder, s) => {
+      if (s < 0) return armTo(shoulder, mixPt([106, 79], [127, 17], Math.max(0, t * 2 - 1)), -1);
+      const elbow = from(shoulder, mix(172, 4, t), LIMB.upperArm);
+      return [elbow, from(elbow, mix(176, 292, t), mix(LIMB.forearm, 13, t))];
+    }, noBell]
   }
 };
 

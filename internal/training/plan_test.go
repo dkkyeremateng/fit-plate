@@ -36,6 +36,7 @@ func TestPlansMatchThePrototype(t *testing.T) {
 		Each      []int             `json:"minutes_each"`
 		OK        bool              `json:"ok"`
 		Pairs     [][][]int         `json:"pairs"` // with fixed weights and with plates
+		CoolDown  [][]string        `json:"cool_down"`
 		Shorter   [][][]int         `json:"shorter"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
@@ -67,6 +68,13 @@ func TestPlansMatchThePrototype(t *testing.T) {
 				if got := Pairs(doing, fits); !slices.Equal(got, c.Pairs[with][i]) {
 					t.Fatalf("plan %d, workout %s: pairs start at %v, want %v", n, label, got, c.Pairs[with][i])
 				}
+			}
+			moves := []string{}
+			for _, s := range CoolDown(doing, c.LeaveOut) {
+				moves = append(moves, s.Move)
+			}
+			if !slices.Equal(moves, c.CoolDown[i]) {
+				t.Fatalf("plan %d, workout %s: the cool-down is %v, want %v", n, label, moves, c.CoolDown[i])
 			}
 			if len(c.Shorter) > 0 && !slices.EqualFunc(ShorterWays(doing), c.Shorter[i], slices.Equal[[]int]) {
 				t.Fatalf("plan %d, workout %s: shorter ways are %v, want %v", n, label, ShorterWays(doing), c.Shorter[i])

@@ -59,6 +59,8 @@ An app that works out targets by itself must match `internal/training/testdata/p
 
 **Paired exercises:** each workout has `pairs`, the neighbours that can be done back to back by people who turned on `pair_exercises`. The rules are in `internal/training/pairs.go`, and must match the prototype's pairs in `plans.json`.
 
+**Cool-down:** each workout has `cool_down`, the stretches for the muscles it trains, for people who turned on `cool_down`. `GET /v1/catalogue` describes them. Save the workout before starting them. The rules are in `internal/training/cooldown.go`, and must match the prototype's in `plans.json`.
+
 **Little time today:** each workout in `GET /v1/training` has `shorter`, the ways to do less of it, best first. Use the first that fits, and log only what was done.
 
 **Never show me this, and notes:** `PATCH /v1/me/exercises/{exercise_id}` hides an exercise or saves a note about it. `GET /v1/me/exercises` lists them. They are private, so keep them away from a partner. Fetch `/v1/training` again after hiding one, because another exercise may have taken its place.
@@ -115,6 +117,7 @@ made by `tools/pictures/make.py` and `compose.py` from the Open Exercises Datase
 Nothing is downloaded when the phone is offline, saves data or is on 2G or 3G, or for 5 minutes after a picture took more than 6 seconds.
 Phones keep pictures apart from the app, so an update doesn't download them again.
 A new exercise needs a drawing, and a picture only if a good one exists.
+Stretches have `once: true`: the figure eases in and stays there, instead of starting again.
 In `moves.js`, `main` lists the muscles a move is for (painted red) and `helps` the ones that help (orange). Keep them the same as in the picture.
 The source has no band row, one-kettlebell row, single-leg squat to a chair or lunge to knee drive, so `compose.py` puts those together from other moves.
 

@@ -115,13 +115,13 @@ func TestChangingYourAccount(t *testing.T) {
 func TestFollowAlongSettings(t *testing.T) {
 	a := newApp(t)
 	ama := a.add("Ama", "Africa/Accra")
-	if got := ama.want(200, "GET", "/v1/me", nil); got.get("follow_along") != true || got.get("voice") != true || got.get("countdowns", "rest") != nil || len(got.get("countdowns").(obj)) != 8 || got.get("pair_exercises") != false {
+	if got := ama.want(200, "GET", "/v1/me", nil); got.get("follow_along") != true || got.get("voice") != true || got.get("countdowns", "rest") != nil || len(got.get("countdowns").(obj)) != 8 || got.get("pair_exercises") != false || got.get("cool_down") != false {
 		t.Errorf("a new account: %s", got.Raw)
 	}
-	ama.want(200, "PATCH", "/v1/me", obj{"countdowns": obj{"rest": 90, "rep": 0, "pair": 20}, "voice": false, "pair_exercises": true})
+	ama.want(200, "PATCH", "/v1/me", obj{"countdowns": obj{"rest": 90, "rep": 0, "pair": 20}, "voice": false, "pair_exercises": true, "cool_down": true})
 	ama.want(200, "PATCH", "/v1/me", obj{"countdowns": obj{"rest": nil, "swap": 20}, "follow_along": false})
 	got := ama.want(200, "GET", "/v1/me", nil)
-	if got.get("countdowns", "rest") != nil || got.num("countdowns", "rep") != 0 || got.get("countdowns", "rep") == nil || got.num("countdowns", "swap") != 20 || got.get("voice") != false || got.get("follow_along") != false || got.get("pair_exercises") != true || got.num("countdowns", "pair") != 20 {
+	if got.get("countdowns", "rest") != nil || got.num("countdowns", "rep") != 0 || got.get("countdowns", "rep") == nil || got.num("countdowns", "swap") != 20 || got.get("voice") != false || got.get("follow_along") != false || got.get("pair_exercises") != true || got.get("cool_down") != true || got.num("countdowns", "pair") != 20 {
 		t.Errorf("saved: %s", got.Raw)
 	}
 	ama.refused(422, "invalid", "PATCH", "/v1/me", obj{"countdowns": obj{"rest": 5, "nap": 60, "pair": 4}}, "countdowns.rest", "countdowns.pair", "countdowns.nap")

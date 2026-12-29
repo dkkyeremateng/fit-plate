@@ -6,9 +6,9 @@ import { $, actions, ask, closeTopSheet, plural, redraw, reducedMotion, sheetCou
 import { backChanged, startBack } from './back.js';
 import { demoClock, mountDemos, wantDemos } from './demos.js';
 import { letSleep, openAudio, say, stayAwake } from './sound.js';
-import { breaks, fitToday, moves, restAfter } from './pace.js';
-import { felt, guide, guideLost, guideTo, startGuide, startWarmUp, stopGuide, stopWarmUp, warm } from './follow.js';
-import { allRows, canTrainTogether, changed, current, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, pairOf, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.js';
+import { breaks, fitToday, moves, restAfter, stretches } from './pace.js';
+import { felt, guide, guideLost, guideTo, startCoolDown, startGuide, startWarmUp, stopGuide, stopWarmUp, warm } from './follow.js';
+import { allRows, canTrainTogether, changed, current, doneToday, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, pairOf, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.js';
 import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from './timers.js';
 import { dockHTML, workoutHTML } from './views.js';
 import { historyHTML } from './history.js';
@@ -20,6 +20,10 @@ import './plan.js';
 import { redrawWatch, watch } from './watch.js';
 
 /* ---------------------- Drawing ---------------------- */
+function topWords() {
+  const left = waiting().length;
+  return underWay() ? savedWords() : left ? `${plural(left, 'workout')} saved on this phone, not synced yet` : new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+}
 function render() {
   if (state.draft?.gone) { // finished or deleted on another device
     app.stopTimers();
@@ -35,26 +39,26 @@ function render() {
   backChanged(); // signing in or out changes what Back does
   $('app').classList.toggle('alone', !signedIn);
   document.querySelectorAll('.nav-btn').forEach(b => JSON.parse(b.dataset.args)[0] === app.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('btn-wakelock').classList.toggle('hidden', !on || app.tab !== 'workout');
+  $('btn-wakelock').classList.toggle('hidden', !(on || warm) || app.tab !== 'workout');
   $('btn-account').classList.toggle('hidden', !signedIn);
   $('btn-account').textContent = state.me?.name[0].toUpperCase() || '';
   if (signedIn) {
-    const hour = new Date().getHours(), left = waiting().length;
-    $('page-sub').textContent = on ? savedWords() : left ? `${plural(left, 'workout')} saved on this phone, not synced yet` : new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-    $('page-title').textContent = app.tab === 'history' ? 'History' : on ? 'Workout' : `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${state.me.name}`;
+    const hour = new Date().getHours();
+    $('page-sub').textContent = topWords();
+    $('page-title').textContent = app.tab === 'history' ? 'History' : on ? 'Workout' : warm ? 'Cool-down' : `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${state.me.name}`;
   } else {
     $('page-sub').textContent = 'Sign in to start';
     $('page-title').textContent = 'FitPlate';
   }
   redraw($('main-content'), !signedIn ? signInHTML() : app.tab === 'history' ? historyHTML() : workoutHTML());
   mountDemos();
-  if (signedIn && state.training.solo) wantDemos([...exercises().map(e => e.id), ...moves().map(m => m.move)]);
+  if (signedIn && state.training.solo) wantDemos([...exercises().map(e => e.id), ...[...moves(), ...(state.me.cool_down ? stretches() : [])].map(m => m.move)]);
   dock();
 }
 
 let readyAt = 0, shown = null; // a second tap straight after the first is ignored, so one tap never counts twice
 function dock() {
-  const here = app.tab === 'workout', html = state.me && underWay() ? dockHTML(here) : '';
+  const here = app.tab === 'workout', html = state.me && (underWay() || warm) ? dockHTML(here) : '';
   $('dock').classList.toggle('hidden', !html && !rest.on);
   paintRest();
   if (html === shown) return;
@@ -103,6 +107,7 @@ actions.startWorkout = () => {
 };
 actions.switchWorkout = label => { view.label = label; render(); };
 actions.setShort = minutes => { view.short = minutes ? { minutes, day: today() } : null; render(); };
+actions.startCoolDown = () => startCoolDown(doneToday());
 actions.startAnother = () => { view.again = true; render(); scrollTo({ top: 0 }); };
 actions.openSetup = () => { view.setup = true; render(); };
 function setUp(change) {
@@ -123,16 +128,19 @@ actions.finishWorkout = () => {
   ask({ title: `Finish with ${done} of ${all} sets done?`, body: 'Only ticked sets are saved to your history.', yes: 'Finish workout', no: 'Keep going', onYes: saveWorkout });
 };
 actions.leaveWorkout = () => { stopTimers(); letSleep(); drop(); render(); scrollTo({ top: 0 }); };
-function saveWorkout() {
+// Then the cool-down starts, for people who want it. Not after a workout that was left open for hours.
+function saveWorkout(late) {
   if (!state.draft || !progress()[0]) return;
-  const led = !!guide;
+  const led = !!guide, cool = !late && state.me.cool_down && stretches().length;
   stopTimers();
-  if (led) say('Workout saved');
-  letSleep();
+  if (!cool) {
+    if (led) say('Workout saved');
+    letSleep();
+  }
   finish();
   const bests = state.done?.new_bests.length;
-  render();
-  scrollTo({ top: 0 });
+  if (cool) startCoolDown(state.done, 'Workout saved. ');
+  else { render(); scrollTo({ top: 0 }); }
   toast(bests ? `Workout saved with ${plural(bests, 'new best')}` : 'Workout saved');
 }
 
@@ -244,7 +252,7 @@ actions.tryAgain = () => refresh(true);
 // While a workout is led, the page is redrawn by its own steps. Only the words at the top change when it syncs.
 onSync(() => {
   if (!state.me || (!guide && !warm && !sheetOpen())) return render();
-  $('page-sub').textContent = underWay() ? savedWords() : $('page-sub').textContent;
+  $('page-sub').textContent = topWords();
   if (state.draft?.gone) render();
 });
 onOtherTab(() => { if (!sheetOpen()) render(); });
@@ -255,7 +263,7 @@ function leftOpen() {
   if (!d || Date.now() - d.touched < 4 * 3600e3) return;
   const [done, all] = progress();
   if (!done) { drop(); return render(); }
-  ask({ title: `Finish your ${d.name.toLowerCase()} workout?`, body: `You did ${done} of ${all} sets on ${new Date(d.touched).toLocaleDateString('en-GB', { weekday: 'long' })} and didn't finish it.`, yes: 'Save it', no: 'Carry on', onYes: saveWorkout, onNo: changed });
+  ask({ title: `Finish your ${d.name.toLowerCase()} workout?`, body: `You did ${done} of ${all} sets on ${new Date(d.touched).toLocaleDateString('en-GB', { weekday: 'long' })} and didn't finish it.`, yes: 'Save it', no: 'Carry on', onYes: () => saveWorkout(true), onNo: changed });
 }
 
 // Leaving the installed Android app takes a second Back. A web app can't close itself, so there is no button for it.

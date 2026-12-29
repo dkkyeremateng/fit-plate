@@ -138,6 +138,7 @@ paths:
                 follow_along: { type: boolean }
                 voice: { type: boolean }
                 pair_exercises: { type: boolean }
+                cool_down: { type: boolean }
                 countdowns: { $ref: '#/components/schemas/Countdowns' }
       responses:
         '200':
@@ -810,7 +811,7 @@ components:
         current: { allOf: [{ $ref: '#/components/schemas/Workout' }], description: 'The saved workout, for `revision_conflict`.' }
     User:
       type: object
-      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, countdowns]
+      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         name: { type: string }
@@ -821,6 +822,7 @@ components:
         follow_along: { type: boolean, description: 'Lead the workout hands-free: count reps, time rests and move on by itself.' }
         voice: { type: boolean, description: Speak the count and what comes next. }
         pair_exercises: { type: boolean, description: 'Do the `pairs` of a workout back to back. Off until someone turns it on.' }
+        cool_down: { type: boolean, description: End each workout with its stretches. Off until someone turns it on. }
         countdowns: { $ref: '#/components/schemas/Countdowns' }
     Countdowns:
       type: object
@@ -831,7 +833,7 @@ components:
         swap: { type: integer, nullable: true, minimum: 5, maximum: 120, description: Between turns with one shared pair. Usually 15. }
         plates: { type: integer, nullable: true, minimum: 0, maximum: 180, description: Added to a rest when the plates change. Usually 30. }
         start: { type: integer, nullable: true, minimum: 10, maximum: 180, description: Before the first set. Usually 30. }
-        warm_up: { type: integer, nullable: true, minimum: 5, maximum: 30, description: Before each warm-up move. Usually 5. }
+        warm_up: { type: integer, nullable: true, minimum: 5, maximum: 30, description: Before each warm-up move or stretch. Usually 5. }
         side: { type: integer, nullable: true, minimum: 5, maximum: 60, description: Changing sides. Usually 10. }
         rep: { type: integer, nullable: true, minimum: 0, maximum: 5, description: After each rep. Usually 1. }
         pair: { type: integer, nullable: true, minimum: 5, maximum: 120, description: Between the two exercises of a pair. Usually 15. }
@@ -882,7 +884,7 @@ components:
               end: { type: array, items: { type: number }, description: 'Plates for each end, heaviest first.' }
     Catalogue:
       type: object
-      required: [equipment, muscles, exercises, warm_up]
+      required: [equipment, muscles, exercises, warm_up, cool_down]
       properties:
         equipment:
           type: array
@@ -942,6 +944,20 @@ components:
               move: { type: string }
               name: { type: string }
               seconds: { type: integer }
+              leave_out_tag: { type: string }
+              tip: { type: string }
+        cool_down:
+          type: array
+          description: Every stretch, in the order to do them. Each workout names the ones that suit it.
+          items:
+            type: object
+            required: [move, name, seconds, per_side, muscle, leave_out_tag, tip]
+            properties:
+              move: { type: string }
+              name: { type: string }
+              seconds: { type: integer, description: How long to hold it. For each side when `per_side` is set. }
+              per_side: { type: string, enum: ['', leg, arm] }
+              muscle: { type: string, description: The muscle group it stretches. }
               leave_out_tag: { type: string }
               tip: { type: string }
     Load:
@@ -1020,7 +1036,7 @@ components:
       properties:
         label: { $ref: '#/components/schemas/Label' }
         name: { type: string }
-        minutes: { type: integer, description: Rough length without the warm-up. }
+        minutes: { type: integer, description: Rough length without the warm-up and cool-down. }
         exercises:
           type: array
           items:
@@ -1120,11 +1136,17 @@ components:
           type: array
           items:
             type: object
-            required: [label, name, minutes, exercises, pairs, shorter]
+            required: [label, name, minutes, exercises, pairs, shorter, cool_down]
             properties:
               label: { $ref: '#/components/schemas/Label' }
               name: { type: string, example: Squat and row }
-              minutes: { type: integer, description: 'Rough length without the warm-up, with nothing paired.' }
+              minutes: { type: integer, description: 'Rough length without the warm-up and cool-down, with nothing paired.' }
+              cool_down:
+                type: array
+                description: |
+                  The `move` of each stretch for after this workout, in order: up to three minutes for the muscles it works most,
+                  without what anyone training leaves out. For people who turned on `cool_down`, or who ask for it once they are done.
+                items: { type: string }
               pairs:
                 type: array
                 description: |
@@ -1142,7 +1164,7 @@ components:
                   type: object
                   required: [minutes, sets]
                   properties:
-                    minutes: { type: integer, description: Rough length without the warm-up. }
+                    minutes: { type: integer, description: Rough length without the warm-up and cool-down. }
                     sets: { type: array, items: { type: integer, minimum: 0 }, description: 'How many sets of each of `exercises`, in order. 0 leaves it out.' }
               exercises:
                 type: array
