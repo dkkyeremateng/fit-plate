@@ -7,7 +7,8 @@ import { $, act, actions, ask, button, choice, closeSheet, esc, fillSheet, listW
 import { CHECK } from './art.js';
 import { thumb } from './demos.js';
 import { restOf } from './pace.js';
-import { gearIcon, specLabel } from './views.js';
+import { gearIcon, specLabel, watchMark } from './views.js';
+import { watch } from './watch.js';
 import { gearRowHTML, onGear } from './gear.js';
 import { LEVELS } from './account.js';
 import { known, newPlan, underWay } from './session.js';
@@ -73,14 +74,13 @@ const formHTML = () => `
   <p class="sm muted">You see the workouts before anything changes. Stop if anything hurts, and check with a clinician first if you're pregnant or have a health condition.</p>`;
 
 /* ---- A look at the new workouts ---- */
+const inDraft = label => draft.workouts.find(w => w.label === label).exercises.map(x => ({ ...known(x.exercise_id), ...x }));
+actions.watchNew = (label, id) => watch(inDraft(label), id);
 const draftHTML = () => `
   <p class="muted">${draft.new_exercises ? `${plural(draft.new_exercises, 'exercise')} ${draft.new_exercises === 1 ? 'is' : 'are'} new to you.` : 'The same exercises, with new sets and reps.'} Lifts you keep carry on from your last weights. Times don't include the warm-up.</p>
   ${draft.workouts.map(w => `
     <section class="slab list"><div class="list-h split base"><h3>${esc(w.name)}</h3><p class="sm muted" style="flex:none">About ${w.minutes} min</p></div>
-      <ul class="rule">${w.exercises.map(x => {
-        const ex = { ...known(x.exercise_id), ...x };
-        return `<li class="ex-row">${thumb(x.exercise_id)}<span class="grow"><span class="b">${esc(ex.name)}</span>${x.is_new ? ' <span class="tag soft">New</span>' : ''}<br><span class="sm muted">${specLabel(ex)}, ${restOf(ex)} s rest</span></span></li>`;
-      }).join('')}</ul></section>`).join('')}
+      <ul class="rule">${inDraft(w.label).map(ex => `<li><button type="button" ${act('watchNew', w.label, ex.id)} class="ex-row">${thumb(ex.id)}<span class="grow"><span class="b">${esc(ex.name)}</span>${ex.is_new ? ' <span class="tag soft">New</span>' : ''}<br><span class="sm muted">${specLabel(ex)}, ${restOf(ex)} s rest</span></span>${watchMark}</button></li>`).join('')}</ul></section>`).join('')}
   ${button('Use these workouts', act('usePlan'), 'big')}
   <div class="pair">${button('Change answers', act('editPlan'), 'light')}${button('Try another', act('makePlan', 'another'), 'light')}</div>`;
 

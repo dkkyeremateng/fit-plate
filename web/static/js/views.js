@@ -103,12 +103,14 @@ function alertsHTML() {
 }
 
 /* ---- Lists ---- */
+// Shows that tapping a row plays the exercise.
+export const watchMark = `<span class="watch-mark">${PLAY}<span class="sr">Watch the demo</span></span>`;
 function rowHTML(ex, now) {
   const rows = lifters().flatMap(p => setsOf(ex, p)), done = rows.filter(r => r.done).length, all = done === rows.length;
   return `
-    <button type="button" ${underWay() ? act('openExercise', ex.id) : 'disabled'} ${now ? 'aria-current="true"' : ''} class="ex-row">
+    <button type="button" ${act(underWay() ? 'openExercise' : 'watchExercise', ex.id)} ${now ? 'aria-current="true"' : ''} class="ex-row">
       ${thumb(ex.id)}<span class="grow"><span class="b">${esc(ex.name)}</span><br><span class="sm muted">${specLabel(ex)}</span></span>
-      <span class="state tab">${all ? `<span class="sr">Done</span>${CHECK}` : done ? `${done} of ${rows.length}` : ''}</span></button>`;
+      ${underWay() ? `<span class="state tab">${all ? `<span class="sr">Done</span>${CHECK}` : done ? `${done} of ${rows.length}` : ''}</span>` : watchMark}</button>`;
 }
 const progress = () => { const rows = allRows(); return [rows.filter(r => r.done).length, rows.length]; };
 function listHTML() {
@@ -184,13 +186,17 @@ function clockHTML(ex) {
         <div style="text-align:right"><p id="clock-sec" class="fig tab" style="font-size:36px">${mmss(clock.sec)}</p><p class="sm b" style="color:var(--plantain)">${{ work: 'Work', swap: 'Swap weights', rest: 'Rest' }[clock.phase]}</p></div></div>
       <div class="dock-btns"><button type="button" ${act('toggleClock')} class="btn gold">${clock.on ? 'Pause' : 'Start'}</button><button type="button" ${act('resetClock')} class="chip dark">Reset</button>${isShared() ? `<button type="button" ${act('giveTurn', other(p))} class="chip dark">Swap turn</button>` : ''}</div></div>`;
 }
+// Back and forward through a list of exercises.
+export function stepArrows(list, at, go, id) {
+  const arrow = (to, word, d) => `<button type="button" id="${id}-${word.toLowerCase()}" ${list[to] ? go(to) : 'disabled'} aria-label="${word} exercise${list[to] ? `, ${esc(list[to].name)}` : ''}"><svg fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
+  return `<div class="step-ex">${arrow(at - 1, 'Previous', 'M15 5l-7 7 7 7')}${arrow(at + 1, 'Next', 'M9 5l7 7-7 7')}</div>`;
+}
 function openHTML(ex) {
   const list = exercises(), at = list.findIndex(e => e.id === ex.id), hidden = state.choices.hiddenDemos[ex.id], planned = ex.slot.planned_id;
   const waiting = oneAtATime(ex) ? other(lifterFor(ex)) : null;
-  const arrow = (to, word, d) => `<button type="button" ${to ? act('openExercise', to.id) : 'disabled'} aria-label="${word} exercise"><svg fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`;
   return `
     <section data-exercise class="stage"><div class="stage-head" ${hidden ? 'style="padding-bottom:20px"' : ''}>
-      <div class="split"><p class="sm b">Exercise ${at + 1} of ${list.length}</p><div class="step-ex">${arrow(list[at - 1], 'Previous', 'M15 5l-7 7 7 7')}${arrow(list[at + 1], 'Next', 'M9 5l7 7-7 7')}</div></div>
+      <div class="split"><p class="sm b">Exercise ${at + 1} of ${list.length}</p>${stepArrows(list, at, to => act('openExercise', list[to].id), 'step')}</div>
       <h2>${esc(ex.name)}</h2><p>${specLabel(ex)}, ${restOf(ex)} s rest${planned === ex.id ? '' : `. Swapped in for ${esc(known(planned).name)}`}</p>
       <div class="chips">${isDone(ex) ? '' : `<button type="button" ${act('startGuide')} class="chip stage-chip">Follow along</button>`}
         ${canSwap(ex) ? `<button type="button" ${act('openSwap', ex.id)} class="chip stage-chip">Swap exercise</button>` : ''}

@@ -1,0 +1,48 @@
+// Watching how an exercise is done, before a workout starts or while looking at new workouts.
+import { $, act, actions, esc, fillSheet, openSheet, reducedMotion } from './ui.js';
+import { demoClock, demoHTML, mountDemos } from './demos.js';
+import { restOf } from './pace.js';
+import { specLabel, stepArrows } from './views.js';
+import { app } from './hub.js';
+
+let list = [], at = 0;
+let before = null; // how its demo was, because the page behind shows the same one
+
+const html = () => {
+  const ex = list[at];
+  return `
+    <section class="stage"><div class="stage-head"><div class="split"><p class="sm b">Exercise ${at + 1} of ${list.length}</p>${stepArrows(list, at, to => act('watchStep', to), 'watch')}</div>
+      <p>${specLabel(ex)}, ${restOf(ex)} s rest</p></div>${demoHTML(ex.id)}</section>
+    <section class="slab"><p>${esc(ex.tip)}</p></section>`;
+};
+function begin() {
+  const clock = demoClock(list[at].id);
+  before = { ...clock };
+  Object.assign(clock, { sec: 0, variant: 0, paused: reducedMotion, fresh: true });
+}
+const leave = () => Object.assign(demoClock(list[at].id), before);
+
+export function watch(exercises, id) {
+  list = exercises;
+  at = list.findIndex(ex => ex.id === id);
+  begin();
+  openSheet('watch', { title: list[at].name, pop: true, body: html(), onClose() {
+    leave();
+    list = [];
+    $('watch-body').innerHTML = '';
+    app.render();
+  } });
+  mountDemos();
+}
+export function redrawWatch() {
+  if (!list.length) return;
+  fillSheet('watch', html());
+  mountDemos();
+}
+actions.watchStep = to => {
+  leave();
+  at = to;
+  begin();
+  $('watch-title').textContent = list[at].name;
+  redrawWatch();
+};

@@ -16,6 +16,7 @@ import { signInHTML } from './account.js';
 import { app } from './hub.js';
 import './sheets.js';
 import './plan.js';
+import { redrawWatch, watch } from './watch.js';
 
 /* ---------------------- Drawing ---------------------- */
 function render() {
@@ -207,7 +208,8 @@ actions.feel = (id, p, how) => {
   changed();
   render();
 };
-actions.demoVariant = (id, variant) => { Object.assign(demoClock(id), { variant, sec: 0, fresh: true }); render(); };
+actions.demoVariant = (id, variant) => { Object.assign(demoClock(id), { variant, sec: 0, fresh: true }); render(); redrawWatch(); };
+actions.watchExercise = id => watch(exercises(), id);
 
 /* ---------------------- Answers that need the API ---------------------- */
 async function answer(request, use) {

@@ -112,9 +112,9 @@ function play() {
 function step(now) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)), live = mounted.filter(d => d.visible && !demoClock(d.id).paused);
   last = now;
+  for (const id of new Set(live.map(d => d.id))) demoClock(id).sec = lead(id) ?? demoClock(id).sec + dt; // once, even if it is on screen twice
   for (const d of live) {
     const clock = demoClock(d.id);
-    clock.sec = lead(d.id) ?? clock.sec + dt;
     const frame = frameAt(demoMove(d.id), clock.sec);
     if (d.canvas) drawPicture(d.canvas, frame);
     else frame.parts.forEach(([, path], i) => d.paths[i].setAttribute('d', path));
