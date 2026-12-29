@@ -21,6 +21,8 @@ New accounts start with one pair of plate-loaded dumbbells (8 × 3 kg, 4 × 2.5 
 Add `-timezone` and `-experience new|some|regular` to `user add` if the defaults (Africa/Accra, new) don't fit.
 Run `go run ./cmd/fitplate help` for the other commands and the settings.
 
+The first account can invite friends, under **Your account** in the app. `go run ./cmd/fitplate user invites on ama@example.com` lets someone else do it, and `off` stops it.
+
 Open http://127.0.0.1:8080 and sign in. Add your equipment under the round button at the top right, so the weights match what you own.
 
 To try the API by itself:
@@ -40,6 +42,15 @@ Without HTTPS, phones also won't open the web app offline or let it keep the scr
 **Sign in** with `POST /v1/auth/login`. Keep the token in the phone's secure storage and send it as `Authorization: Bearer …`.
 It lasts 90 days from the last use. On `401`, ask the person to sign in again, but keep unsent workouts.
 A website on the same address sends `"use_cookie": true` instead, and never sees the token.
+
+**Make an account** with a link from someone whose `can_invite` is true. Nobody else can join.
+
+1. The link is the address of the web app, then `/#join=` and a code. The code works once, for 7 days. The API only stores a hash of it.
+2. `POST /v1/auth/signup/check` says who it is from. `POST /v1/auth/signup` makes the account and signs in. Before that, show what is kept about people (`NOTE` in `web/static/js/join.js`), and ask them to agree to it and to say they are 18 or over.
+3. While `set_up` is false in `/v1/me`, ask for their equipment (`PUT /v1/me/equipment`), then make and use a plan as below. That ends the setup.
+
+`POST /v1/me/delete` takes the password and deletes the account with everything in it. A partner keeps their own half of the workouts they did together.
+When something new is saved, sent or shown to someone, change that note as well.
 
 **Before a workout**, keep `/v1/catalogue` and `/v1/training` on the phone. They hold everything a workout needs without a connection,
 including targets for swaps.
@@ -114,7 +125,7 @@ Ignore fields you don't know, because new ones can appear.
 | `internal/httpapi` | Requests, sign-in, checks |
 | `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests, weight averages, the streak |
 | `internal/push` | Reminders: who is due, and sending them |
-| `internal/store` | SQLite and its migrations |
+| `internal/store` | SQLite and its migrations. Every table with something about a person must go with their account (`TestDeletingAnAccount`) |
 | `web` | The web app: plain files with no build step, included in the program |
 | `browser` | Tests that use the web app in a browser. Not part of the program |
 | `tools` | Copies exercises and test cases out of the prototype, and makes the exercise pictures |

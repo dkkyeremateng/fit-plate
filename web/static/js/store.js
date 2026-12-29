@@ -1,7 +1,7 @@
 // Everything the app knows, kept on the phone so a workout never needs a connection.
 // `copies` came from the API and can be fetched again. `own` was made here, and is only safe once it has been sent.
 const copies = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress', 'sharing', 'invite', 'theirs'];
-const own = ['draft', 'outbox', 'done', 'earlier', 'choices', 'mePatch', 'days', 'inviteCode', 'stale'];
+const own = ['draft', 'outbox', 'done', 'earlier', 'choices', 'mePatch', 'days', 'inviteCode', 'linkCodes', 'stale'];
 const empty = () => ({
   me: null, partner: null, gear: null, catalogue: null,
   plan: null,                          // what the workouts were made for, and any offer of new ones
@@ -13,6 +13,7 @@ const empty = () => ({
   invite: null,                        // your open invite. The code is in inviteCode, on the phone that made it
   theirs: null,                        // what your partner shares: { progress, workouts: { list, next } }
   inviteCode: null,
+  linkCodes: {},                       // the codes of links for new accounts, by ID. Only on the phone that made them
   draft: null,                         // the workout under way
   outbox: {},                          // workouts the API hasn't got yet, by ID
   done: null,                          // the workout just finished, until the API has it

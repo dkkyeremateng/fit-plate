@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -126,9 +125,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	from := s.address(r)
 	pair := "pair " + from + " " + in.Email
-	if wait := s.logins.wait(map[string]int{"from " + from: 40, pair: 10, "to " + in.Email: 100}); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		return problem{Status: http.StatusTooManyRequests, Code: "too_many_tries", Title: "Too many tries. Wait a few minutes, then try again."}
+	if err := s.tooMany(w, map[string]int{"from " + from: 40, pair: 10, "to " + in.Email: 100}); err != nil {
+		return err
 	}
 	u, err := s.store.UserByEmail(r.Context(), in.Email)
 	if errors.Is(err, store.ErrNotFound) {
@@ -140,10 +138,15 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) error {
 		return problem{Status: http.StatusUnauthorized, Code: "wrong_login", Title: "That email and password don't match."}
 	}
 	s.logins.clear(pair)
+	return s.startLogin(w, r, u, in.DeviceName, in.UseCookie)
+}
+
+// startLogin signs someone in on this device, and answers with the token or a cookie.
+func (s *server) startLogin(w http.ResponseWriter, r *http.Request, u store.User, device string, useCookie bool) error {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw) // never fails
 	token, expires := "fp_"+base64.RawURLEncoding.EncodeToString(raw), s.store.Now().Add(loginLasts).UTC().Truncate(time.Second)
-	if err := s.store.AddLogin(r.Context(), tokenHash(token), u.ID, in.DeviceName, expires); err != nil {
+	if err := s.store.AddLogin(r.Context(), tokenHash(token), u.ID, device, expires); err != nil {
 		return err
 	}
 	out := struct {
@@ -151,7 +154,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) error {
 		Expires time.Time `json:"expires_at"`
 		User    userReply `json:"user"`
 	}{token, expires, replyUser(u)}
-	if in.UseCookie {
+	if useCookie {
 		out.Token = ""
 		s.setCookie(w, token, loginLasts)
 	}
@@ -273,9 +276,8 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request, u store.
 	if why := CheckPassword(in.New); why != "" {
 		return invalid(fieldError{"new_password", why})
 	}
-	if wait := s.logins.wait(map[string]int{"change " + u.ID: 10}); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		return problem{Status: http.StatusTooManyRequests, Code: "too_many_tries", Title: "Too many tries. Wait a few minutes, then try again."}
+	if err := s.tooMany(w, map[string]int{"change " + u.ID: 10}); err != nil {
+		return err
 	}
 	if len(in.Current) > 200 || !passwordMatches(in.Current, u.PasswordHash) {
 		return problem{Status: http.StatusForbidden, Code: "wrong_password", Title: "Your current password isn't right."}

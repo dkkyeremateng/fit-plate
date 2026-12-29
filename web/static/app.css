@@ -469,3 +469,12 @@ textarea.input { height: auto; padding-block: 12px; line-height: 1.45; resize: v
   .large-text .stats > div + div { border-left: 0; border-top: 1px solid var(--line); }
   .large-text .break-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- Joining and the first steps ---------- */
+.tick-row { display: flex; align-items: center; gap: 13px; min-height: 50px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+.tick-row input { width: 26px; height: 26px; margin: 0; flex: none; accent-color: var(--leaf); }
+.link.flush { padding: 0; justify-self: start; text-align: left; }
+.link[aria-pressed="true"] { color: var(--blue); }
+.back-next { grid-template-columns: 1fr 2fr; }
+.how { list-style: decimal; padding-left: 1.4em; display: grid; gap: 8px; }
+.how li::marker { font-weight: 700; }

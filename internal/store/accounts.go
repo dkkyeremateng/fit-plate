@@ -26,6 +26,8 @@ type User struct {
 	PairExercises bool
 	CoolDown      bool
 	Countdowns    Countdowns
+	SetUp         bool // false until someone who used a link has their first workouts
+	CanInvite     bool // may make links for new accounts
 }
 
 // Countdowns are the seconds someone chose, by name. A missing one means the usual time.
@@ -40,28 +42,26 @@ func (u User) Location() *time.Location {
 	return loc
 }
 
-const userColumns = "id, name, email, password_hash, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns"
+const userColumns = "id, name, email, password_hash, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite"
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var countdowns []byte
-	if err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Timezone, &u.Experience, &u.WarmUp, &u.FollowAlong, &u.Voice, &u.PairExercises, &u.CoolDown, &countdowns); err != nil {
+	if err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Timezone, &u.Experience, &u.WarmUp, &u.FollowAlong, &u.Voice, &u.PairExercises, &u.CoolDown, &countdowns, &u.SetUp, &u.CanInvite); err != nil {
 		return u, missing(err)
 	}
 	return u, json.Unmarshal(countdowns, &u.Countdowns)
 }
 
-// AddUser creates an account with what the standard workouts need: dumbbells and a chair.
+// AddUser creates an account with what the standard workouts need: dumbbells and a chair. The first one can invite others.
 func (s *Store) AddUser(ctx context.Context, u User) (User, error) {
-	u.ID = uuid.NewString()
+	u.ID, u.SetUp = uuid.NewString(), true
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if _, err := scanUser(tx.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE email = ?", u.Email)); err == nil {
-			return ErrTaken
-		} else if !errors.Is(err, ErrNotFound) {
+		if err := tx.QueryRowContext(ctx, "SELECT NOT EXISTS (SELECT 1 FROM users)").Scan(&u.CanInvite); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO users (id, name, email, password_hash, timezone, experience, warm_up, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			u.ID, u.Name, u.Email, u.PasswordHash, u.Timezone, u.Experience, u.WarmUp, s.now()); err != nil {
+		var err error
+		if u, err = s.addUser(ctx, tx, u); err != nil {
 			return err
 		}
 		gear := training.Gear{Items: []string{"dumbbells", "chair"}}
@@ -69,6 +69,20 @@ func (s *Store) AddUser(ctx context.Context, u User) (User, error) {
 		return setGear(ctx, tx, u.ID, gear)
 	})
 	return u, err
+}
+
+// addUser saves a new account and reads it back, with every setting at its usual value. ErrTaken means the email is in use.
+func (s *Store) addUser(ctx context.Context, tx *sql.Tx, u User) (User, error) {
+	if _, err := scanUser(tx.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE email = ?", u.Email)); err == nil {
+		return u, ErrTaken
+	} else if !errors.Is(err, ErrNotFound) {
+		return u, err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO users (id, name, email, password_hash, timezone, experience, warm_up, set_up, can_invite, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		u.ID, u.Name, u.Email, u.PasswordHash, u.Timezone, u.Experience, u.WarmUp, u.SetUp, u.CanInvite, s.now()); err != nil {
+		return u, err
+	}
+	return scanUser(tx.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE id = ?", u.ID))
 }
 
 // UserByEmail finds an account. Capital letters don't matter.

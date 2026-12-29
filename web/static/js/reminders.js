@@ -4,8 +4,8 @@ import { state } from './store.js';
 import { $, act, actions, button, esc, redraw, switchRow, toast } from './ui.js';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const iphone = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const installed = matchMedia('(display-mode: standalone)').matches;
+export const iphone = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+export const installed = matchMedia('(display-mode: standalone)').matches;
 const possible = window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 let info = null, whose = null, busy = false, offline = false; // what the API last said, and about whom

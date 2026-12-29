@@ -15,6 +15,8 @@ import { progressHTML } from './progress.js';
 import { news, unchosen } from './partner.js';
 import { watchCharts } from './chart.js';
 import { signInHTML } from './account.js';
+import { joinHTML, joining, readLink } from './join.js';
+import { inSetup, setupAt, setupHTML, setupTitle, setupWords } from './setup.js';
 import { loadReminders } from './reminders.js';
 import { app } from './hub.js';
 import './text.js';
@@ -38,26 +40,29 @@ function render() {
     stopGuide();
     toast('Your workout changed, so follow along has stopped');
   }
-  const signedIn = !!state.me, on = underWay();
+  const signedIn = !!state.me, setup = inSetup(), on = underWay();
   backChanged(); // signing in or out changes what Back does
-  $('app').classList.toggle('alone', !signedIn);
+  $('app').classList.toggle('alone', !signedIn || setup);
   document.querySelectorAll('.nav-btn').forEach(b => JSON.parse(b.dataset.args)[0] === app.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('btn-wakelock').classList.toggle('hidden', !(on || warm) || app.tab !== 'workout');
   $('news-dot').classList.toggle('hidden', !signedIn || !(news() || unchosen()));
-  $('btn-account').classList.toggle('hidden', !signedIn);
+  $('btn-account').classList.toggle('hidden', !signedIn || setup);
   $('btn-account').textContent = state.me?.name[0].toUpperCase() || '';
-  if (signedIn) {
+  if (setup) {
+    $('page-sub').textContent = setupWords();
+    $('page-title').textContent = setupTitle();
+  } else if (signedIn) {
     const hour = new Date().getHours();
     $('page-sub').textContent = topWords();
     $('page-title').textContent = app.tab === 'progress' ? 'Progress' : on ? 'Workout' : warm ? 'Cool-down' : `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${state.me.name}`;
   } else {
-    $('page-sub').textContent = 'Sign in to start';
-    $('page-title').textContent = 'FitPlate';
+    $('page-sub').textContent = joining() ? 'Make your account' : 'Sign in to start';
+    $('page-title').textContent = joining() ? 'Welcome to FitPlate' : 'FitPlate';
   }
-  redraw($('main-content'), !signedIn ? signInHTML() : app.tab === 'progress' ? progressHTML() : workoutHTML());
+  redraw($('main-content'), joining() ? joinHTML() : !signedIn ? signInHTML() : setup ? setupHTML() : app.tab === 'progress' ? progressHTML() : workoutHTML());
   mountDemos();
   watchCharts();
-  if (signedIn && state.training.solo) wantDemos([...exercises().map(e => e.id), ...[...moves(), ...(state.me.cool_down ? stretches() : [])].map(m => m.move)]);
+  if (signedIn && !setup && state.training.solo) wantDemos([...exercises().map(e => e.id), ...[...moves(), ...(state.me.cool_down ? stretches() : [])].map(m => m.move)]);
   dock();
 }
 
@@ -275,7 +280,7 @@ actions.tryAgain = () => refresh(true);
 /* ---------------------- Starting up ---------------------- */
 // While a workout is led, the page is redrawn by its own steps. Only the words at the top change when it syncs.
 onSync(() => {
-  if (!state.me && $('in-email')) return; // don't empty the form while someone types
+  if (!state.me && ($('in-email') || $('join-form'))) return; // don't empty the form while someone types
   if (!state.me || (!guide && !warm && !sheetOpen())) return render();
   $('page-sub').textContent = topWords();
   if (state.draft?.gone) render();
@@ -313,14 +318,16 @@ function askToLeave() {
     body: `Press Back again to close it.${underWay() ? ' Your ticked sets are saved, and you can carry on when you come back.' : ''}`
   });
 }
-startBack(() => leaving ? 0 : sheetCount() + (app.tab === 'workout' ? 0 : 1) + (installed && tapped && state.me ? 1 : 0),
-  () => sheetOpen() ? closeTopSheet() : app.tab === 'workout' ? askToLeave() : actions.openTab('workout'));
+startBack(() => leaving ? 0 : sheetCount() + setupAt() + (app.tab === 'workout' ? 0 : 1) + (installed && tapped && state.me ? 1 : 0),
+  () => sheetOpen() ? closeTopSheet() : setupAt() ? actions.setupBack() : app.tab === 'workout' ? askToLeave() : actions.openTab('workout'));
 try {
   openLast();
   stopClock();
   render();
   leftOpen();
   watchUntouched();
+  readLink();
 } catch (error) { console.error('What this phone kept could not be shown', error); } // fetching it again below can put it right
-refresh(true).then(() => { if (state.me && !canTrainTogether() && state.choices.together) setUp({ together: false }); if (window.Notification?.permission === 'granted') loadReminders(); });
+// Without a partner to train with, the choice goes back to alone. Not in the middle of a workout, which would clear its sets.
+refresh(true).then(() => { if (state.me && !underWay() && !canTrainTogether() && state.choices.together) setUp({ together: false }); if (window.Notification?.permission === 'granted') loadReminders(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(error => console.warn('Offline use is off', error));

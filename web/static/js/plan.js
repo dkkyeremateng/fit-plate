@@ -22,6 +22,7 @@ const LEAVE_OUT = [['lunge', 'Lunges'], ['overhead', 'Overhead moves'], ['floor'
 let form = null;  // the answers
 let draft = null; // new workouts waiting for a yes
 let busy = false;
+let setupFor = null; // whose first workouts these are
 
 const words = ids => listWords(state.catalogue.equipment.filter(e => ids.includes(e.id)).map(e => e.phrase || e.short_name.toLowerCase())) || 'no equipment';
 const levelName = id => LEVELS.find(l => l[0] === id)[1];
@@ -65,36 +66,46 @@ const question = (name, options, key) => `<div class="stack" style="gap:8px"><p 
 // Only for someone who has equipment to leave at home.
 const bodyweightHTML = () => state.gear?.items.length || form.bodyweight_only
   ? `<div class="rule">${switchRow('Body weight only', 'For a trip, or days without your equipment. Your equipment and usual workouts stay saved.', form.bodyweight_only, act('planAnswer', 'bodyweight_only', !form.bodyweight_only))}</div>` : '';
-const formHTML = () => `
-  ${sub.online ? '' : '<p class="note">You need a connection to make new workouts.</p>'}
-  ${gearRowHTML(bodyweightHTML())}
+const offlineHTML = () => sub.online ? '' : '<p class="note">You need a connection to make new workouts.</p>';
+const CARE = "Stop if anything hurts, and check with a clinician first if you're pregnant or have a health condition.";
+const questionsHTML = () => `
   <section class="slab"><h3>How long do you have?</h3>
     ${question('Minutes a workout, after warm-up', [15, 30, 45, 60].map(n => [n, n]), 'minutes')}
     ${question('Workouts a week', [2, 3, 4].map(n => [n, `${n} days`]), 'workouts_a_week')}</section>
   <section class="slab"><h3>About you</h3>
     ${question('Goal', GOALS, 'goal')}
     ${question('Lifting experience', LEVELS, 'experience')}
-    <div><p class="b">Leave out</p><div class="rule">${LEAVE_OUT.map(([id, name]) => tick(id, name)).join('')}</div></div>${hiddenHTML()}</section>
+    <div><p class="b">Leave out</p><div class="rule">${LEAVE_OUT.map(([id, name]) => tick(id, name)).join('')}</div></div>${setupFor ? '' : hiddenHTML()}</section>`;
+const formHTML = () => `
+  ${offlineHTML()}
+  ${gearRowHTML(bodyweightHTML())}
+  ${questionsHTML()}
   ${button('Make my workouts', act('makePlan', 'usual'), 'big')}
   ${button('Change exercises by hand', act('changeWorkouts'), 'light')}
   ${state.plan.bodyweight_only ? backButton() : state.plan.source === 'standard' ? '' : button('Go back to the standard workouts', act('dropPlan'), 'light')}
-  <p class="sm muted">You see the workouts before anything changes. Stop if anything hurts, and check with a clinician first if you're pregnant or have a health condition.</p>`;
+  <p class="sm muted">You see the workouts before anything changes. ${CARE}</p>`;
 
 /* ---- A look at the new workouts ---- */
 const inDraft = label => draft.workouts.find(w => w.label === label).exercises.map(x => ({ ...known(x.exercise_id), ...x }));
 actions.watchNew = (label, id) => watch(inDraft(label), id);
+const workoutsHTML = () => draft.workouts.map(w => `
+    <section class="slab list"><div class="list-h split base"><h3>${esc(w.name)}</h3><p class="sm muted" style="flex:none">About ${w.minutes} min</p></div>
+      <ul class="rule">${inDraft(w.label).map(ex => `<li><button type="button" ${act('watchNew', w.label, ex.id)} class="ex-row">${thumb(ex.id)}<span class="grow"><span class="b">${esc(ex.name)}</span>${ex.is_new && !setupFor ? ' <span class="tag soft">New</span>' : ''}<br><span class="sm muted">${specLabel(ex)}, ${restOf(ex)} s rest</span></span>${watchMark}</button></li>`).join('')}</ul></section>`).join('');
 const draftHTML = () => `
   <p class="muted">${draft.new_exercises ? `${plural(draft.new_exercises, 'exercise')} ${draft.new_exercises === 1 ? 'is' : 'are'} new to you.` : 'The same exercises, with new sets and reps.'} Lifts you keep carry on from your last weights. Times don't include the warm-up.</p>
   ${form.bodyweight_only && !state.plan.bodyweight_only ? '<p class="note">These need no equipment. You can go back to your usual workouts, swaps and weights at any time.</p>' : ''}
-  ${draft.workouts.map(w => `
-    <section class="slab list"><div class="list-h split base"><h3>${esc(w.name)}</h3><p class="sm muted" style="flex:none">About ${w.minutes} min</p></div>
-      <ul class="rule">${inDraft(w.label).map(ex => `<li><button type="button" ${act('watchNew', w.label, ex.id)} class="ex-row">${thumb(ex.id)}<span class="grow"><span class="b">${esc(ex.name)}</span>${ex.is_new ? ' <span class="tag soft">New</span>' : ''}<br><span class="sm muted">${specLabel(ex)}, ${restOf(ex)} s rest</span></span>${watchMark}</button></li>`).join('')}</ul></section>`).join('')}
+  ${workoutsHTML()}
   ${button('Use these workouts', act('usePlan'), 'big')}
   <div class="pair">${button('Change answers', act('editPlan'), 'light')}${button('Try another', act('makePlan', 'another'), 'light')}</div>
   ${button('Change exercises by hand', act('changeDraft'), 'light')}`;
 
 const html = () => draft ? draftHTML() : formHTML();
 function show(top) {
+  if (setupFor) {
+    app.render();
+    if (top) { scrollTo({ top: 0 }); $('page-title').focus({ preventScroll: true }); }
+    return;
+  }
   fillSheet('plan', html());
   if (!top || !$('plan')) return;
   $('plan-title').textContent = draft ? 'Your new workouts' : 'Your plan';
@@ -104,12 +115,25 @@ onGear(() => { if (form) { draft = null; show(true); } });
 onChoice(({ hidden }) => { if (draft && hidden) actions.makePlan('usual'); else if (form) show(); });
 actions.changeDraft = () => openEdit(form, draft.workouts, 'A', true);
 
+/* ---- The first workouts ---- The same questions, as part of the first steps of a new account. */
+export const looking = () => !!setupFor && !!draft;
+export function setupPlanHTML() {
+  if (setupFor !== state.me.id) [form, draft, setupFor] = [planAnswers(), null, state.me.id];
+  if (!draft) return `${offlineHTML()}${questionsHTML()}<p class="sm muted">${CARE}</p>`;
+  return `
+    <p>Do them in turn, on the days that suit you. Tap an exercise to see how it goes. The first weights are light on purpose: change them as you train, so that you finish a set feeling you could do 2 or 3 more.</p>
+    ${workoutsHTML()}
+    ${button('Try other exercises', act('makePlan', 'another'), 'quiet')}`;
+}
+export const useSetupPlan = () => saveDraft("You're all set");
+
 // The answers behind the workouts they do now.
 export function planAnswers() {
   const { goal, minutes, workouts_a_week, leave_out, bodyweight_only } = state.plan;
   return { goal, minutes, workouts_a_week, leave_out: [...leave_out], experience: state.me.experience, bodyweight_only: !!bodyweight_only };
 }
 function open() {
+  setupFor = null;
   form = planAnswers();
   draft = null;
   openSheet('plan', { title: 'Your plan', body: html(), onClose() { form = draft = null; } });
@@ -158,12 +182,14 @@ async function changed(words) {
 export const saveWorkouts = (body, words, done) => request(async () => {
   const { experience } = body;
   state.plan = await call('PUT', '/v1/training/plan', body);
-  state.me.experience = experience;
+  Object.assign(state.me, { experience, set_up: true });
   if (state.mePatch?.experience) state.mePatch.experience = experience; // chosen earlier and not sent yet
   done?.();
+  if (setupFor) form = draft = setupFor = null;
   await changed(words);
 });
-actions.usePlan = () => saveWorkouts({ ...form, workouts: draft.workouts.map(w => ({ label: w.label, exercises: w.exercises.map(x => ({ exercise_id: x.exercise_id, sets: x.sets })) })) }, 'Your new workouts are ready');
+const saveDraft = words => saveWorkouts({ ...form, workouts: draft.workouts.map(w => ({ label: w.label, exercises: w.exercises.map(x => ({ exercise_id: x.exercise_id, sets: x.sets })) })) }, words);
+actions.usePlan = () => saveDraft('Your new workouts are ready');
 actions.dropPlan = () => ask({
   title: 'Go back to the standard workouts?', body: 'Your history and weights stay. You can make a plan again at any time.', yes: 'Go back', no: 'Keep my plan',
   onYes: () => request(async () => {

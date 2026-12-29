@@ -109,13 +109,14 @@ func addPlan(ctx context.Context, tx *sql.Tx, userID string, p training.Plan, at
 }
 
 // UsePlan starts new workouts. keep holds the weights and reps to carry over. Lasting swaps belonged to the old
-// workouts, so only the ones given here are left. A plan made by rules also sets the person's experience to the one they chose for it.
+// workouts, so only the ones given here are left. A plan made by rules also sets the person's experience to the one they chose for it,
+// and is the last step of setting up a new account.
 func (s *Store) UsePlan(ctx context.Context, userID string, p training.Plan, swaps training.Swaps, keep []training.Answer) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		if err := s.replacePlan(ctx, tx, userID, p, swaps, keep); err != nil || p.Source == training.Standard {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE users SET experience = ? WHERE id = ?", p.Level, userID)
+		_, err := tx.ExecContext(ctx, "UPDATE users SET experience = ?, set_up = 1 WHERE id = ?", p.Level, userID)
 		return err
 	})
 }

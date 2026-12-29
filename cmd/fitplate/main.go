@@ -10,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/mail"
 	"os"
 	"os/signal"
 	"slices"
@@ -32,6 +31,7 @@ const usage = `Usage:
   fitplate user add -name NAME -email EMAIL            add an account (asks for a password)
                     [-timezone Africa/Accra] [-experience new|some|regular]
   fitplate user password -email EMAIL                  set a new password and sign out every device
+  fitplate user invites on|off EMAIL                   let someone make links for new accounts, or stop that
   fitplate partner link [-log-for-each-other] EMAIL EMAIL
   fitplate partner unlink EMAIL
   fitplate backup FILE                                 copy the database while the API runs
@@ -71,7 +71,7 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 	if command == "health" {
 		return health(ctx)
 	}
-	if !slices.Contains([]string{"serve", "user add", "user password", "partner link", "partner unlink", "backup"}, command) {
+	if !slices.Contains([]string{"serve", "user add", "user password", "user invites", "partner link", "partner unlink", "backup"}, command) {
 		fmt.Fprint(out, usage)
 		if command == "" || command == "help" {
 			return nil
@@ -94,6 +94,8 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 		return addUser(ctx, st, rest, in, out)
 	case "user password":
 		return setPassword(ctx, st, rest, in, out)
+	case "user invites":
+		return letInvite(ctx, st, rest, out)
 	case "partner link":
 		return link(ctx, st, rest, out)
 	case "partner unlink":
@@ -208,9 +210,9 @@ func addUser(ctx context.Context, st *store.Store, args []string, in *os.File, o
 	if why != "" {
 		return errors.New("-name: " + why)
 	}
-	address, err := mail.ParseAddress(*email)
-	if err != nil || address.Address != strings.TrimSpace(*email) {
-		return errors.New("-email: that isn't an email address")
+	address, why := httpapi.CheckEmail(*email)
+	if why != "" {
+		return errors.New("-email: " + why)
 	}
 	if why := httpapi.CheckTimezone(*zone); why != "" {
 		return errors.New("-timezone: " + why)
@@ -223,7 +225,7 @@ func addUser(ctx context.Context, st *store.Store, args []string, in *os.File, o
 	if err != nil {
 		return err
 	}
-	u, err := st.AddUser(ctx, store.User{Name: tidy, Email: strings.ToLower(address.Address), PasswordHash: httpapi.HashPassword(password), Timezone: *zone, Experience: level, WarmUp: true})
+	u, err := st.AddUser(ctx, store.User{Name: tidy, Email: address, PasswordHash: httpapi.HashPassword(password), Timezone: *zone, Experience: level, WarmUp: true})
 	if errors.Is(err, store.ErrTaken) {
 		return errors.New("there is already an account with that email")
 	} else if err != nil {
@@ -259,6 +261,25 @@ func setPassword(ctx context.Context, st *store.Store, args []string, in *os.Fil
 		return err
 	}
 	fmt.Fprintf(out, "Changed. %s is signed out on every device\n", u.Name)
+	return nil
+}
+
+func letInvite(ctx context.Context, st *store.Store, args []string, out io.Writer) error {
+	if len(args) != 2 || (args[0] != "on" && args[0] != "off") {
+		return errors.New("say on or off, then one email")
+	}
+	u, err := find(ctx, st, args[1])
+	if err != nil {
+		return err
+	}
+	if err := st.LetInvite(ctx, u.ID, args[0] == "on"); err != nil {
+		return err
+	}
+	if args[0] == "on" {
+		fmt.Fprintf(out, "%s can invite people, under Your account in the app\n", u.Name)
+	} else {
+		fmt.Fprintf(out, "%s can't invite people. Their open links have stopped working\n", u.Name)
+	}
 	return nil
 }
 

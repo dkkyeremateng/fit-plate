@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -165,11 +164,7 @@ func (s *server) cancelInvite(w http.ResponseWriter, r *http.Request, u store.Us
 
 // guessing slows down someone trying codes.
 func (s *server) guessing(w http.ResponseWriter, r *http.Request, u store.User) error {
-	if wait := s.logins.wait(map[string]int{"code " + u.ID: 20, "code from " + s.address(r): 40}); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		return problem{Status: http.StatusTooManyRequests, Code: "too_many_tries", Title: "Too many tries. Wait a few minutes, then try again."}
-	}
-	return nil
+	return s.tooMany(w, map[string]int{"code " + u.ID: 20, "code from " + s.address(r): 40})
 }
 
 func (s *server) checkInvite(w http.ResponseWriter, r *http.Request, u store.User) error {

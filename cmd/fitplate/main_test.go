@@ -51,6 +51,10 @@ func TestLookingAfterAccounts(t *testing.T) {
 	works("another long password\n", "user", "password", "-email", "ama@example.com")
 	works("", "partner", "unlink", "kofi@example.com")
 	fails("no partner", "", "partner", "unlink", "kofi@example.com")
+	works("", "user", "invites", "on", "kofi@example.com")
+	works("", "user", "invites", "off", "kofi@example.com")
+	fails("on or off", "", "user", "invites", "kofi@example.com")
+	fails("no account", "", "user", "invites", "on", "esi@example.com")
 	fails("unknown command", "", "user", "remove")
 
 	saved := filepath.Join(dir, "backup.db")

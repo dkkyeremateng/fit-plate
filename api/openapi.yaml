@@ -93,6 +93,75 @@ paths:
                   expires_at: { type: string, format: date-time, description: Moves forward each time the token is used. }
                   user: { $ref: '#/components/schemas/User' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/auth/signup/check:
+    post:
+      tags: [Account]
+      operationId: checkSignUpLink
+      summary: See who a link is from, before using it
+      description: The link stays unused. `invite_not_found` also means used, cancelled or older than 7 days.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              additionalProperties: false
+              properties:
+                code: { type: string, description: 'The part of the link after `#join=`.' }
+      responses:
+        '200':
+          description: The link works
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, expires_at]
+                properties:
+                  name: { type: string, description: Who made the link. }
+                  expires_at: { type: string, format: date-time }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/auth/signup:
+    post:
+      tags: [Account]
+      operationId: signUp
+      summary: Make an account with a link, and sign in
+      description: |
+        A link makes one account. The new account has no equipment and `set_up` is false. Save the equipment, then make and
+        use a plan (`/v1/training/plan`), which ends the setup. `email_taken` leaves the link unused.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, email, password, timezone, adult, agrees]
+              additionalProperties: false
+              properties:
+                code: { type: string }
+                name: { type: string, minLength: 1, maxLength: 40 }
+                email: { type: string, maxLength: 254 }
+                password: { type: string, minLength: 10, maxLength: 200 }
+                timezone: { type: string, example: Africa/Accra }
+                adult: { type: boolean, enum: [true], description: They say they are 18 or over. }
+                agrees: { type: boolean, enum: [true], description: They have seen what is kept about them and agree to it. }
+                device_name: { type: string, maxLength: 60, example: Pixel 9 }
+                use_cookie: { type: boolean, default: false, description: As in `login`. }
+      responses:
+        '200':
+          description: Signed in to the new account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [expires_at, user]
+                properties:
+                  token: { type: string, description: Left out when `use_cookie` is true. }
+                  expires_at: { type: string, format: date-time }
+                  user: { $ref: '#/components/schemas/User' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/auth/logout:
     post:
       tags: [Account]
@@ -166,6 +235,25 @@ paths:
                 new_password: { type: string, minLength: 10, maxLength: 200 }
       responses:
         '204': { description: Changed }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/me/delete:
+    post:
+      tags: [Account]
+      operationId: deleteMe
+      summary: Delete your account and everything in it
+      description: This can't be undone. Every device is signed out. A partner keeps their own half of the workouts you did together.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              additionalProperties: false
+              properties:
+                password: { type: string, maxLength: 200 }
+      responses:
+        '204': { description: Gone }
         default: { $ref: '#/components/responses/Problem' }
   /v1/me/equipment:
     get:
@@ -319,6 +407,61 @@ paths:
       description: Answers `reminders_off` when this phone doesn't take them, and `reminder_not_sent` when the push service can't be reached.
       responses:
         '204': { description: Sent }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/invites:
+    get:
+      tags: [Account]
+      operationId: listInvites
+      summary: Your links for new accounts
+      description: The ones that still work, and the ones used in the last 30 days.
+      responses:
+        '200':
+          description: Your links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invites]
+                properties:
+                  invites: { type: array, items: { $ref: '#/components/schemas/AccountInvite' } }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Account]
+      operationId: addInvite
+      summary: Make a link that lets one person make an account
+      description: |
+        Only for accounts where `can_invite` is true. It works once, for 7 days. The code is only shown here, so keep it on the phone.
+        The link is the address of the web app followed by `/#join=` and the code. What comes after `#` never reaches a server or its logs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                label: { type: string, maxLength: 40, description: Who it is for. Only you see this. }
+      responses:
+        '200':
+          description: The new link
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, invite]
+                properties:
+                  code: { type: string }
+                  invite: { $ref: '#/components/schemas/AccountInvite' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/invites/{id}:
+    delete:
+      tags: [Account]
+      operationId: cancelAccountInvite
+      summary: Take back a link, or take a used one off the list
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/ID' } }
+      responses:
+        '204': { description: 'Gone, or there was none' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/partner:
     get:
@@ -1110,7 +1253,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, server_error]
         title: { type: string }
         fields:
           type: array
@@ -1124,7 +1267,7 @@ components:
         current: { allOf: [{ $ref: '#/components/schemas/Workout' }], description: 'The saved workout, for `revision_conflict`.' }
     User:
       type: object
-      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns]
+      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         name: { type: string }
@@ -1137,6 +1280,16 @@ components:
         pair_exercises: { type: boolean, description: 'Do the `pairs` of a workout back to back. Off until someone turns it on.' }
         cool_down: { type: boolean, description: End each workout with its stretches. Off until someone turns it on. }
         countdowns: { $ref: '#/components/schemas/Countdowns' }
+        set_up: { type: boolean, description: False for a new account until it has its first workouts. Ask for equipment and make a plan first. }
+        can_invite: { type: boolean, description: May make links for new accounts. }
+    AccountInvite:
+      type: object
+      required: [id, label, expires_at, used_at]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        label: { type: string }
+        expires_at: { type: string, format: date-time }
+        used_at: { type: string, format: date-time, nullable: true, description: When someone made an account with it. }
     Countdowns:
       type: object
       description: 'Seconds for each countdown. Null means the usual time. When changing them, fields left out stay as they are.'
