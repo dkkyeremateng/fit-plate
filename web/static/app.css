@@ -373,3 +373,14 @@ details.slab > form { padding-bottom: 14px; }
 #app.alone { display: block; }
 #app.alone #nav { display: none; }
 #app.alone #page { max-width: 460px; }
+/* Less of the workout, on a day with little time. */
+.time-today { display: grid; gap: 8px; padding: 0 4px 10px; }
+/* The sets for each muscle: what the plan gives, with what is done on top. */
+.muscles { display: grid; gap: 16px; }
+.bars { position: relative; height: 10px; margin-top: 7px; }
+.bars i, .legend i { border-radius: 5px; background: #BAC3EF; }
+.bars i { position: absolute; inset: 0 auto 0 0; }
+.bars .done, .legend .done { background: var(--blue); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.legend li { display: flex; align-items: center; gap: 7px; }
+.legend i { width: 18px; height: 10px; }

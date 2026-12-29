@@ -57,6 +57,10 @@ Send `"guided": true` on a set the app led to the end without a tap. When every 
 `next_targets` in the last answer has the new weights. Offline, show the logged sets and fetch `/v1/training` when back online.
 An app that works out targets by itself must match `internal/training/testdata/progression.json`, which came from the prototype's own code.
 
+**Little time today:** each workout in `GET /v1/training` has `shorter`, the ways to do less of it, best first. Use the first that fits, and log only what was done.
+
+**Muscles worked:** each exercise in the catalogue says what one set counts for. Add these up over the finished sets of a week.
+
 **Workout plans** need a connection to make, and work offline once accepted:
 
 1. `GET /v1/training/plan` has the answers behind someone's workouts, and `offer` when new workouts make sense: equipment was added or removed, or six steady weeks have passed.

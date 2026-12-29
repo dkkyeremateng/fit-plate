@@ -742,7 +742,7 @@ components:
               end: { type: array, items: { type: number }, description: 'Plates for each end, heaviest first.' }
     Catalogue:
       type: object
-      required: [equipment, exercises, warm_up]
+      required: [equipment, muscles, exercises, warm_up]
       properties:
         equipment:
           type: array
@@ -754,11 +754,20 @@ components:
               name: { type: string }
               short_name: { type: string }
               phrase: { type: string, example: a chair, description: For the middle of a sentence. }
+        muscles:
+          type: array
+          description: The muscle groups, in the order to show them.
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string, example: Front of legs }
         exercises:
           type: array
           items:
             type: object
-            required: [id, name, movement, experience, equipment, leave_out_tags, unit, per_side, is_bodyweight, one_dumbbell, default_sets, rep_min, rep_max, rest_sec, tip]
+            required: [id, name, movement, experience, equipment, leave_out_tags, unit, per_side, is_bodyweight, one_dumbbell, default_sets, rep_min, rep_max, rest_sec, tip, muscles]
             properties:
               id: { type: string }
               name: { type: string }
@@ -775,6 +784,15 @@ components:
               rep_max: { type: integer }
               rest_sec: { type: integer }
               tip: { type: string }
+              muscles:
+                type: array
+                description: The muscle groups it works. Add these up over the finished sets of a week to see how even the work is.
+                items:
+                  type: object
+                  required: [id, sets]
+                  properties:
+                    id: { type: string }
+                    sets: { type: number, description: 'What one finished set counts for: 1 for a main muscle, 0.5 for a helper.' }
         warm_up:
           type: array
           items:
@@ -905,11 +923,22 @@ components:
           type: array
           items:
             type: object
-            required: [label, name, minutes, exercises]
+            required: [label, name, minutes, exercises, shorter]
             properties:
               label: { $ref: '#/components/schemas/Label' }
               name: { type: string, example: Squat and row }
               minutes: { type: integer, description: Rough length without the warm-up. }
+              shorter:
+                type: array
+                description: |
+                  Ways to do less today, the ones that keep most first. Use the first that fits the time someone has.
+                  Nothing needs saving: log what was done as usual. Exercises done with fewer sets, or left out, keep their targets.
+                items:
+                  type: object
+                  required: [minutes, sets]
+                  properties:
+                    minutes: { type: integer, description: Rough length without the warm-up. }
+                    sets: { type: array, items: { type: integer, minimum: 0 }, description: 'How many sets of each of `exercises`, in order. 0 leaves it out.' }
               exercises:
                 type: array
                 items:

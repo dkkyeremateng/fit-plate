@@ -47,6 +47,46 @@ func TestTrainingToday(t *testing.T) {
 	ama.refused(422, "invalid", "GET", "/v1/training?mode=both", nil, "mode")
 }
 
+// On a day with little time the phone picks a shorter way, and logs only what was done.
+func TestLittleTimeToday(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	last := map[string]float64{}
+	for _, mode := range []string{"solo", "shared"} {
+		got := ama.want(200, "GET", "/v1/training?mode="+mode, nil)
+		for i := range got.list("workouts") {
+			ways, most := got.list("workouts", i, "shorter"), got.num("workouts", i, "minutes")
+			if len(ways) == 0 {
+				t.Fatalf("%s: no shorter ways", mode)
+			}
+			for n := range ways {
+				if len(got.list("workouts", i, "shorter", n, "sets")) != len(got.list("workouts", i, "exercises")) || got.num("workouts", i, "shorter", n, "minutes") > most {
+					t.Errorf("%s, workout %d, way %d: %v", mode, i, n, ways[n])
+				}
+			}
+			last[mode] = got.num("workouts", i, "shorter", len(ways)-1, "minutes")
+		}
+	}
+	if last["solo"] > 10 || last["shared"] <= last["solo"] {
+		t.Errorf("shortest: %v", last)
+	}
+
+	ama.save(uuid.NewString(), a.finished("A", done("goblet_squat", 6, 12, 12, 12), done("floor_press", 6, 12, 12, 12), done("single_arm_row", 6, 12, 12, 12)))
+	before := ama.target("floor_press").get()
+	a.later(24 * time.Hour)
+	ama.save(uuid.NewString(), a.finished("A", done("goblet_squat", 6.5, 10, 10)))
+	if got := ama.target("goblet_squat"); got.num("sets", 2, "weight_kg") != 6.5 || got.get("easier_offer") != nil || got.str("last_outcome") != "same" {
+		t.Errorf("two of three sets: %v", got.get())
+	}
+	if got := ama.target("floor_press").get(); !reflect.DeepEqual(got, before) {
+		t.Errorf("a skipped exercise changed: %v", got)
+	}
+	if got := ama.want(200, "GET", "/v1/training", nil); got.str("next") != "B" {
+		t.Error("a shorter workout has to count as done")
+	}
+}
+
 func TestSetsTheAppLed(t *testing.T) {
 	a := newApp(t)
 	ama := a.add("Ama", "Africa/Accra")

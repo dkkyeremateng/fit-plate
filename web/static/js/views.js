@@ -3,12 +3,13 @@ import { state, sub, today } from './store.js';
 import { act, button, choice, esc, plural, switchRow } from './ui.js';
 import { CHECK, GEAR_ART, PLAY, PAUSE, plateArt } from './art.js';
 import { demoFigure, demoHTML, phaseBars, thumb, variantName } from './demos.js';
-import { breaks, minutes, moves, restOf, twoSided, warmMinutes } from './pace.js';
+import { breaks, fitToday, minutes, moves, restOf, twoSided, warmMinutes } from './pace.js';
 import { canSpeak, mmss } from './sound.js';
 import { guide, guideNow, plates, setWords, settling, share, spec, warm, warmClock, weightNow } from './follow.js';
-import { allRows, after, canSwap, canTrainTogether, current, doneToday, easySet, exercises, feltOf, hasLeft, isDone, isMe, isShared, known, lifterFor, lifters, nameOf, names, newBest, nextRow, nextUp, oneAtATime, other, platesFor, setsOf, sharing, targetOf, timed, together, underWay, view, workout } from './session.js';
+import { allRows, after, canSwap, canTrainTogether, current, doneToday, easySet, exercises, feltOf, hasLeft, isDone, isMe, isShared, known, lifterFor, lifters, nameOf, names, newBest, nextRow, nextUp, oneAtATime, other, platesFor, setsOf, sharing, shortToday, targetOf, timed, together, underWay, view, workout } from './session.js';
 import { clock, rest } from './timers.js';
 import { offerHTML, planRowHTML } from './plan.js';
+import { musclesRowHTML, weekDays } from './muscles.js';
 
 /* ---- Words ---- */
 export const avatar = p => `<span class="avatar ${isMe(p) ? 'A' : 'B'} small" aria-hidden="true">${nameOf(p)[0].toUpperCase()}</span>`;
@@ -29,7 +30,7 @@ const gearIcon = key => `<svg viewBox="0 0 80 80" width="44" height="44" class="
 export { gearIcon };
 function needHTML(list) {
   const need = state.catalogue.equipment.filter(g => list.some(ex => ex.equipment.includes(g.id)));
-  const missing = state.plan?.offer?.kind === 'equipment_removed' ? [] : state.catalogue.equipment.filter(g => workout().slots.some(s => s.missing.includes(g.id)));
+  const missing = state.plan?.offer?.kind === 'equipment_removed' ? [] : state.catalogue.equipment.filter(g => list.some(ex => ex.slot.missing.includes(g.id)));
   return `
     <div class="stack" style="gap:10px"><p class="b">${need.length ? "You'll need" : 'No equipment needed'}</p>
       ${need.length ? `<ul class="gear-list">${need.map(g => `<li>${gearIcon(g.id)}${g.short_name}</li>`).join('')}</ul>` : ''}</div>
@@ -56,13 +57,12 @@ const feelHTML = ex => `
     ${lifters().map(p => `<div class="feel">${together() ? avatar(p) : ''}${choice(`How that felt${together() ? ` for ${nameOf(p)}` : ''}`, FEELS, feltOf(ex, p), v => act('feel', ex.id, p, v))}</div>`).join('')}</div>`;
 
 function weekHTML() {
-  const now = today(), monday = Date.parse(now) - (new Date(now).getUTCDay() + 6) % 7 * 864e5;
-  const days = Array.from({ length: 7 }, (_, i) => new Date(monday + i * 864e5).toISOString().slice(0, 10));
+  const now = today(), days = weekDays();
   const goal = state.plan && state.plan.source !== 'standard' ? state.plan.workouts_a_week : 0;
   const trained = new Set([...state.history.list, ...(state.done ? [state.done] : [])].map(w => w.performed_on)), n = days.filter(d => trained.has(d)).length;
   return `
     <section class="stack" style="gap:10px"><div class="split base"><h3>This week</h3><p class="sm muted">${goal && n <= goal ? `Trained on ${n} of ${goal} days` : n ? `Trained on ${plural(n, 'day')}` : 'No workout yet'}</p></div>
-      <ul class="week-dots">${days.map((d, i) => `<li class="${d === now ? 'today' : ''}"><span class="disc ${trained.has(d) ? 'on' : ''}"></span>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}<span class="sr">${trained.has(d) ? 'trained' : 'no workout'}</span></li>`).join('')}</ul></section>`;
+      <ul class="week-dots">${days.map((d, i) => `<li class="${d === now ? 'today' : ''}"><span class="disc ${trained.has(d) ? 'on' : ''}"></span>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}<span class="sr">${trained.has(d) ? 'trained' : 'no workout'}</span></li>`).join('')}</ul>${musclesRowHTML()}</section>`;
 }
 // Who trains and how you share the dumbbells.
 function setupHTML(list) {
@@ -256,14 +256,22 @@ function doneHTML(done) {
         <p class="muted" style="margin-top:4px">About ${minutes()} min. A rest day first helps you recover, and it will be here when you're ready.</p></div>
       <div class="thumbs">${next.map(ex => thumb(ex.id)).join('')}</div>${needHTML(next)}${button('Train again today', act('startAnother'), 'quiet')}</section>`;
 }
+// For a day with little time: do less of this workout, just this once.
+function timeHTML(lengths) {
+  if (!lengths.length) return '';
+  const short = workout().way ? shortToday() : 0;
+  return `<div class="time-today"><p class="b">Time today</p>${choice('Time today', [[0, 'All of it'], ...lengths.map(n => [n, `${n} min`])], short, v => act('setShort', v))}
+    ${short ? '<p class="sm">The main exercises stay. What you skip today keeps its weights for next time.</p>' : ''}</div>`;
+}
 function readyHTML() {
+  const lengths = fitToday(), all = workout().slots.length;
   const list = exercises(), other = state.training[workout().mode].workouts.find(w => w.label !== workout().label);
   return `
     <div class="cols"><section class="stage" data-demo="${list[0].id}"><div class="stage-head">
         <div class="split"><p class="b">Today's workout</p><button type="button" ${act('switchWorkout', other.label)} aria-label="Do ${esc(other.name)} instead" class="chip stage-chip">Switch</button></div>
-        <h2 class="today">${esc(workout().name)}</h2><p>${plural(list.length, 'exercise')}, about ${minutes()} min${together() ? ' together' : ''}${state.me.follow_along && state.me.warm_up ? ' with the warm-up' : ''}</p></div>
+        <h2 class="today">${esc(workout().name)}</h2><p>${list.length < all ? `${list.length} of ${plural(all, 'exercise')}` : plural(list.length, 'exercise')}, about ${minutes()} min${together() ? ' together' : ''}${state.me.warm_up ? ' with warm&#8209;up' : ''}</p></div>
       ${demoFigure(list[0].id)}
-      <div class="stage-foot ready">${button('Start workout', act('startWorkout'), 'big')}
+      <div class="stage-foot ready">${timeHTML(lengths)}${button('Start workout', act('startWorkout'), 'big')}
         ${switchRow(`${warmMinutes()}-minute warm-up first`, '', state.me.warm_up, act('toggleMe', 'warm_up'))}
         ${switchRow('Follow along, hands-free', 'Counts your reps, times your rests and moves on by itself', state.me.follow_along, act('toggleMe', 'follow_along'))}
         <button type="button" ${act('openBreaks')} class="opt"><span class="grow"><span class="b">Countdown times</span><br><span class="sm">${breaks().rest === null ? 'Each exercise has its own rest' : `${breaks().rest} s rest after each set`}</span></span><span class="link">Change</span></button></div></section>

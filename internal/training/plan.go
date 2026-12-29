@@ -33,8 +33,8 @@ var (
 	secondsByLevel = []int{20, 30, 45} // for holds
 	// moveOrder is the order movements are added in. Short workouts stop early.
 	moveOrder = map[string][]string{
-		"A": {"squat", "push", "pull", "core", "hinge", "push", "pull", "lunge"},
-		"B": {"hinge", "push", "pull", "core", "lunge", "squat", "pull", "push"},
+		"A": {"squat", "push", "pull", "core", "push", "hinge", "pull", "lunge"},
+		"B": {"hinge", "push", "pull", "core", "lunge", "pull", "push", "squat"},
 	}
 )
 
@@ -45,6 +45,8 @@ const (
 	levelUpWorkouts = 12
 	coreRestSec     = 45
 	shortRestSec    = 60 // the longest rest in a 15-minute workout
+	fewestSets      = 2
+	fewestWhenShort = 2 // exercises, on a day with little time
 )
 
 // PlanInputs are the answers a plan is made from.
@@ -247,6 +249,16 @@ func makePlan(in PlanInputs, added, now []string, turn int, quick bool) Plan {
 			}
 			return sum <= in.Minutes*60
 		}
+		// workFor is how many sets, in both workouts so far, there are for the main muscle of this exercise that has had the least.
+		workFor := func(id string) float64 {
+			least := math.Inf(1)
+			for _, m := range exercises[id].Muscles {
+				if m.Sets == 1 {
+					least = min(least, setsFor(m.Muscle, p.Workouts["A"], slots))
+				}
+			}
+			return least
+		}
 		score := func(e Exercise) float64 {
 			points := 2.5
 			if e.IsBodyweight {
@@ -286,6 +298,9 @@ func makePlan(in PlanInputs, added, now []string, turn int, quick bool) Plan {
 			if slices.Contains(taken, e.ID) {
 				points -= 7
 			}
+			if !e.Gentle && workFor(e.ID) == 0 {
+				points += 2 // a muscle nothing else has worked yet
+			}
 			switch {
 			case turn > 0:
 				mixed := float64(jitter(e.ID, turn) * 6) // the conversion stops arm64 from rounding differently
@@ -311,20 +326,29 @@ func makePlan(in PlanInputs, added, now []string, turn int, quick bool) Plan {
 			if best == "" {
 				continue
 			}
-			slots = append(slots, Slot{best, 2})
+			slots = append(slots, Slot{best, fewestSets})
 			if !fits() {
 				slots = slots[:len(slots)-1]
 			}
 		}
-		// Spend what time is left on extra sets, main lifts first.
-		for sets := 3; sets <= mostSets(in.Level); sets++ {
-			for i := range slots {
-				if slots[i].Sets != sets-1 {
+		// Spend what time is left on extra sets. Each one goes to the exercise whose main muscles have had the least work.
+		full := make([]bool, len(slots))
+		for {
+			next, least := -1, 0.0
+			for i, s := range slots {
+				if full[i] || s.Sets >= mostSets(in.Level) {
 					continue
 				}
-				if slots[i].Sets = sets; !fits() {
-					slots[i].Sets = sets - 1
+				if work := workFor(s.ExerciseID); next < 0 || work < least {
+					next, least = i, work
 				}
+			}
+			if next < 0 {
+				break
+			}
+			if slots[next].Sets++; !fits() {
+				slots[next].Sets--
+				full[next] = true
 			}
 		}
 		slices.SortStableFunc(slots, func(a, b Slot) int {
@@ -336,6 +360,50 @@ func makePlan(in PlanInputs, added, now []string, turn int, quick bool) Plan {
 		p.Workouts[label] = slots
 	}
 	return p
+}
+
+// setsFor adds up the sets for one muscle.
+func setsFor(muscle string, workouts ...[]Slot) float64 {
+	sum := 0.0
+	for _, slots := range workouts {
+		for _, s := range slots {
+			for _, m := range exercises[s.ExerciseID].Muscles {
+				if m.Muscle == muscle {
+					sum += float64(s.Sets) * m.Sets
+				}
+			}
+		}
+	}
+	return sum
+}
+
+// ShorterWays lists ways to do less of a workout on a day with little time, the ones that keep most first. Each gives the
+// sets for every exercise in order, 0 to leave it out. Sets go before exercises, and the last exercises go first.
+func ShorterWays(workout []Exercise) [][]int {
+	ways := [][]int{}
+	for keep := len(workout); keep >= fewestWhenShort; keep-- {
+		sets := make([]int, len(workout))
+		for i, e := range workout[:keep] {
+			sets[i] = e.Sets
+		}
+		if keep < len(workout) {
+			ways = append(ways, slices.Clone(sets))
+		}
+		for {
+			last := 0
+			for i, n := range sets {
+				if n >= sets[last] {
+					last = i
+				}
+			}
+			if sets[last] <= fewestSets {
+				break
+			}
+			sets[last]--
+			ways = append(ways, slices.Clone(sets))
+		}
+	}
+	return ways
 }
 
 func mostSets(level int) int {
@@ -372,7 +440,7 @@ func (p Plan) Check() []Fault {
 				{known && len(Gear{Items: p.Equipment}.Missing(e)) > 0, "This needs equipment you haven't got."},
 				{known && e.Level > p.Level, "This is above the chosen experience."},
 				{known && leftOut(e, p.LeaveOut), "This is something you asked to leave out."},
-				{s.Sets < 2 || s.Sets > mostSets(p.Level), fmt.Sprintf("Use 2 to %d sets.", mostSets(p.Level))},
+				{s.Sets < fewestSets || s.Sets > mostSets(p.Level), fmt.Sprintf("Use 2 to %d sets.", mostSets(p.Level))},
 			} {
 				if rule.broken {
 					wrong = append(wrong, Fault{label, i, rule.why})

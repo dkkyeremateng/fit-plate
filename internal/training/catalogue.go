@@ -29,6 +29,7 @@ type Exercise struct {
 	KeepsOwnReps  bool     `json:"keeps_own_reps"`
 	Gentle        bool     `json:"gentle"` // light: plans use it mainly when nothing harder fits
 	Tip           string   `json:"tip"`
+	Muscles       []Worked `json:"muscles"`
 	fullSets      int      // how many sets count as all of them, when a plan says so
 }
 
@@ -41,6 +42,18 @@ func (e Exercise) enough() int {
 
 // Uses reports whether the exercise needs this piece of equipment.
 func (e Exercise) Uses(item string) bool { return slices.Contains(e.Equipment, item) }
+
+// Worked is a muscle an exercise works. One finished set counts as this many sets for it: 1 for a main muscle, 0.5 for a helper.
+type Worked struct {
+	Muscle string  `json:"id"`
+	Sets   float64 `json:"sets"`
+}
+
+// Muscle is a group of muscles, under a name people know.
+type Muscle struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
 
 // EquipmentItem is something a person can own.
 type EquipmentItem struct {
@@ -67,6 +80,7 @@ type WarmUpMove struct {
 
 type catalogue struct {
 	Equipment []EquipmentItem `json:"equipment"`
+	Muscles   []Muscle        `json:"muscles"`
 	Exercises []Exercise      `json:"exercises"`
 	Workouts  []struct {
 		Label     string   `json:"label"`
@@ -103,6 +117,9 @@ func ExerciseByID(id string) (Exercise, bool) { e, ok := exercises[id]; return e
 
 // Exercises lists every built-in exercise.
 func Exercises() []Exercise { return built.Exercises }
+
+// Muscles lists the muscle groups, in the order to show them.
+func Muscles() []Muscle { return built.Muscles }
 
 // EquipmentItems lists everything a person can say they own.
 func EquipmentItems() []EquipmentItem { return built.Equipment }

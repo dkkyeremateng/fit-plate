@@ -33,6 +33,8 @@ type exerciseReply struct {
 	RepMax       int      `json:"rep_max"`
 	RestSec      int      `json:"rest_sec"`
 	Tip          string   `json:"tip"`
+
+	Muscles []training.Worked `json:"muscles"`
 }
 
 // catalogueBody is made once, because the list only changes with a new release.
@@ -45,14 +47,15 @@ var catalogueBody = sync.OnceValues(func() ([]byte, string) {
 	}
 	out := struct {
 		Equipment []item                `json:"equipment"`
+		Muscles   []training.Muscle     `json:"muscles"`
 		Exercises []exerciseReply       `json:"exercises"`
 		WarmUp    []training.WarmUpMove `json:"warm_up"`
-	}{WarmUp: training.WarmUp()}
+	}{Muscles: training.Muscles(), WarmUp: training.WarmUp()}
 	for _, e := range training.EquipmentItems() {
 		out.Equipment = append(out.Equipment, item{e.ID, e.Name, e.ShortName, e.Phrase})
 	}
 	for _, e := range training.Exercises() {
-		out.Exercises = append(out.Exercises, exerciseReply{e.ID, e.Name, e.Movement, experiences[e.Level], e.Equipment, e.LeaveOutTags, e.Unit, e.PerSide, e.IsBodyweight, e.OneDumbbell, e.Sets, e.RepMin, e.RepMax, e.RestSec, e.Tip})
+		out.Exercises = append(out.Exercises, exerciseReply{e.ID, e.Name, e.Movement, experiences[e.Level], e.Equipment, e.LeaveOutTags, e.Unit, e.PerSide, e.IsBodyweight, e.OneDumbbell, e.Sets, e.RepMin, e.RepMax, e.RestSec, e.Tip, e.Muscles})
 	}
 	raw, err := json.Marshal(out)
 	if err != nil {
@@ -223,6 +226,13 @@ type plannedWorkout struct {
 	Name      string      `json:"name"`
 	Minutes   int         `json:"minutes"`
 	Exercises []slotReply `json:"exercises"`
+	Shorter   []wayReply  `json:"shorter"`
+}
+
+// wayReply is a way to do less of a workout today.
+type wayReply struct {
+	Minutes int   `json:"minutes"`
+	Sets    []int `json:"sets"` // for each exercise in order, 0 to leave it out
 }
 
 type personReply struct {
@@ -311,7 +321,7 @@ func warmUpFor(people []lifter) []string {
 func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout {
 	mine, swaps := me.record.Plan, me.record.Swaps
 	plan, doing := mine.Workout(label, swaps)
-	out, seconds := plannedWorkout{Label: label, Name: mine.Name(label, swaps)}, 0
+	out := plannedWorkout{Label: label, Name: mine.Name(label, swaps)}
 	level := me.user.Experience
 	for _, p := range people {
 		level = min(level, p.user.Experience) // a swap has to suit everyone
@@ -324,11 +334,7 @@ func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout 
 			}
 		}
 		slot.Targets = targetsFor(e, me, people, doing)
-		if slot.Sharing = sharing(e, mode, me, slot.Targets); slot.Sharing != nil {
-			seconds += training.SecondsShared(e, *slot.Sharing)
-		} else {
-			seconds += training.Seconds(e)
-		}
+		slot.Sharing = sharing(e, mode, me, slot.Targets)
 		for _, a := range me.alternatives(plan[i], e, doing, level) {
 			alt, _ := training.ExerciseByID(a.ExerciseID)
 			alt = mine.Shape(alt, plan[i].Sets, swaps)
@@ -339,7 +345,24 @@ func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout 
 		}
 		out.Exercises = append(out.Exercises, slot)
 	}
-	out.Minutes = int(math.Round(float64(seconds) / 60))
+	minutes := func(sets func(i int) int) int {
+		seconds := 0
+		for i, e := range doing {
+			if e.Sets = sets(i); e.Sets == 0 {
+				continue
+			}
+			if how := out.Exercises[i].Sharing; how != nil {
+				seconds += training.SecondsShared(e, *how)
+			} else {
+				seconds += training.Seconds(e)
+			}
+		}
+		return int(math.Round(float64(seconds) / 60))
+	}
+	out.Minutes = minutes(func(i int) int { return doing[i].Sets })
+	for _, way := range training.ShorterWays(doing) {
+		out.Shorter = append(out.Shorter, wayReply{minutes(func(i int) int { return way[i] }), way})
+	}
 	return out
 }
 

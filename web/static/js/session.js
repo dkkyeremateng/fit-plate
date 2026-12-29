@@ -8,6 +8,7 @@ export const view = {
   label: null,       // a workout chosen with Switch, instead of the one that is due
   again: false,      // training twice on one day
   setup: false,      // the setup choices are open
+  short: null        // { minutes, day } when there is little time today
 };
 
 /* ---- Which workout ---- */
@@ -27,6 +28,7 @@ export function makeDraft(label, mode = wantedMode()) {
     slots: w.exercises.map(({ planned_id, exercise_id, alternatives, missing_equipment, too_hard_for = [], ...rest }) => ({
       planned_id, use: exercise_id, was: exercise_id, missing: missing_equipment, too_hard: too_hard_for, options: [{ exercise_id, reason: planned_id === exercise_id ? 'Your planned exercise' : 'What you do now', ...rest }, ...alternatives]
     })),
+    ways: w.shorter || [], way: null, short: 0, // ways to do less of it, the one in use, and the minutes asked for
     rows: {}, felt: {}, turn: state.me.id, open: null
   };
 }
@@ -51,8 +53,14 @@ export const newPlan = () => { preview = null; view.label = null; };
 
 /* ---- Exercises ---- */
 export const known = id => state.catalogue.exercises.find(e => e.id === id) || { id, name: id.replaceAll('_', ' '), equipment: [], unit: 'reps', per_side: '', is_bodyweight: true, rep_min: 1, rep_max: 1, rest_sec: 60, default_sets: 3, tip: '' };
-const build = slot => ({ ...known(slot.use), ...slot.options.find(o => o.exercise_id === slot.use), id: slot.use, slot });
-export const exercises = () => workout().slots.map(build);
+const build = (slot, i) => {
+  const ex = { ...known(slot.use), ...slot.options.find(o => o.exercise_id === slot.use), id: slot.use, slot };
+  return { ...ex, sets: workout().way?.sets[i] ?? ex.sets };
+};
+export const exercises = () => workout().slots.map(build).filter(ex => ex.sets);
+// Do less of the workout, or all of it with null. Only before the first set.
+export const useWay = way => Object.assign(workout(), { way, rows: {} });
+export const shortToday = () => state.draft ? state.draft.short || 0 : view.short?.day === today() ? view.short.minutes : 0;
 export const exercise = id => exercises().find(e => e.id === id);
 export const timed = ex => ex.unit === 'seconds';
 export const targetOf = (ex, p) => ex.targets.find(t => t.user_id === p);
@@ -70,7 +78,7 @@ export const other = p => lifters().find(x => x !== p) || p;
 /* ---- Sets ---- */
 export function setsOf(ex, p) {
   const mine = workout().rows[ex.id] ||= {};
-  return mine[p] ||= targetOf(ex, p).target.sets.map(s => ({ weight: s.weight_kg ?? 0, reps: s.reps, goal: targetOf(ex, p).target.target_reps, done: false }));
+  return mine[p] ||= targetOf(ex, p).target.sets.slice(0, ex.sets).map(s => ({ weight: s.weight_kg ?? 0, reps: s.reps, goal: targetOf(ex, p).target.target_reps, done: false }));
 }
 export const nextRow = (ex, p) => setsOf(ex, p).findIndex(r => !r.done);
 export const hasLeft = (ex, p) => nextRow(ex, p) >= 0;
@@ -163,15 +171,15 @@ export function changed() {
   save();
 }
 export function start() {
-  state.draft = { ...workout(), id: newID(), started_at: new Date().toISOString(), touched: Date.now(), people: workout().people };
+  state.draft = { ...workout(), id: newID(), started_at: new Date().toISOString(), touched: Date.now(), people: workout().people, short: shortToday() };
   preview = null;
   save();
 }
 // Before the first set, who trains and how can still change.
 export function rebuild() {
   if (!state.draft) return;
-  const { id, started_at, label } = state.draft;
-  state.draft = { ...makeDraft(label), id, started_at, touched: Date.now() };
+  const { id, started_at, label, short } = state.draft;
+  state.draft = { ...makeDraft(label), id, started_at, short, touched: Date.now() };
   save();
 }
 export function finish() {
@@ -186,7 +194,7 @@ export function finish() {
   }
   state.stale = true;
   state.draft = null;
-  Object.assign(view, { label: null, again: false, setup: false });
+  Object.assign(view, { label: null, again: false, setup: false, short: null });
   save();
   saveCopies();
   syncSoon(0);

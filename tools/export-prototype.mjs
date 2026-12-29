@@ -17,7 +17,9 @@ const code = ['const WORKOUT_TEMPLATES =', 'const EXTRA_EXERCISES =', 'const EQU
   'const ALTERNATIVES =', 'const WARM_UP =', 'const WEIGHT_STEP =', 'const HOME_PLATES =', 'function plateLoads(', 'const hasGear =', 'const listWords =', 'const gearWords =', 'const exerciseById =',
   'const BIG_JUMP =', 'const EASY_JUMP =', 'const goalOf =', 'const mostReps =', 'const amount =', 'function stepWeight(', 'const fitWeight =', 'const wasHeld =', 'function nextStep(', 'function setTarget(', 'function carryOn(', 'function setNext(',
   'const sessionsWith =', 'const feltIn =', 'function easierFor(', 'const strength =', 'const strongest =', 'const loggedSets =', 'const secondsFor =', 'const minutesFor =',
-  'const GOALS =', 'const MOVE_ORDER =', 'const MOST_EXERCISES =', 'function tune(', 'const jitter =', 'const slotsOf =', 'const planBefore =', 'function makePlan(', 'function checkPlan('].map(take).join('\n');
+  'const GOALS =', 'const MOVE_ORDER =', 'const MOST_EXERCISES =', 'function tune(', 'const MUSCLES =', 'const MUSCLE_SETS =', 'function musclesOf(', 'const jitter =', 'const slotsOf =', 'const planBefore =', 'function makePlan(', 'function shorterWays(', 'function checkPlan('].map(take).join('\n')
+  // The drawings list the muscles each move works.
+  + src.slice(src.indexOf('    // Each demo is a jointed figure.'), src.indexOf('\n', src.indexOf('    const DEMO_VARIANTS =')));
 
 const run = new Function(`
   let state = {}, own = [];
@@ -31,10 +33,11 @@ const run = new Function(`
 
   const catalogue = {
     equipment: Object.entries(EQUIPMENT).map(([id, e]) => ({ id, name: e.name, short_name: e.short, phrase: e.word })),
+    muscles: Object.entries(MUSCLES).map(([id, [name]]) => ({ id, name })),
     exercises: LIBRARY.map(e => ({
       id: e.id, name: e.name, movement: e.group, level: e.level, equipment: e.gear, leave_out_tags: e.tags, unit: e.unit === 'sec' ? 'seconds' : 'reps',
       per_side: e.unit.includes('/') ? e.unit.split('/')[1] : '', is_bodyweight: !!e.isBodyweight, one_dumbbell: ONE_DUMBBELL.includes(e.id),
-      default_sets: e.sets, rep_min: e.repMin, rep_max: e.repMax, rest_sec: e.restSec, default_weight_kg: e.defaultWeight, keeps_own_reps: !!e.ownReps, gentle: !!e.gentle, tip: e.tip
+      default_sets: e.sets, rep_min: e.repMin, rep_max: e.repMax, rest_sec: e.restSec, default_weight_kg: e.defaultWeight, keeps_own_reps: !!e.ownReps, gentle: !!e.gentle, tip: e.tip, muscles: musclesOf(e.id)
     })),
     workouts: ['A', 'B'].map(label => ({ label, exercises: WORKOUT_TEMPLATES[label].exercises.map(e => e.id) })),
     alternatives: Object.fromEntries(Object.entries(ALTERNATIVES).map(([id, list]) => [id, list.map(([to, reason]) => ({ exercise_id: to, reason }))])),
@@ -97,7 +100,8 @@ const run = new Function(`
       goal: GOAL_IDS[input.goal], level: input.level, minutes: input.minutes, leave_out: input.avoid, equipment: state.equipment.A, made_for: state.planGear.A, turn,
       now: ['A', 'B'].flatMap(l => slotsOf(l)).filter(e => state.plans.A || loggedSets(e, 'A').length).map(e => e.id),
       workouts: Object.fromEntries(['A', 'B'].map(l => [l, slotsOf(l, made).map(e => ({ exercise_id: e.id, sets: e.sets, rep_min: e.repMin, rep_max: e.repMax, rest_sec: e.restSec }))])),
-      minutes_each: ['A', 'B'].map(l => minutesFor(slotsOf(l, made))), ok: !checkPlan(made).length
+      minutes_each: ['A', 'B'].map(l => minutesFor(slotsOf(l, made))), ok: !checkPlan(made).length,
+      ...(n < 200 && { shorter: ['A', 'B'].map(l => shorterWays(slotsOf(l, made))) })
     });
   }
   return { catalogue, plans, cases: { note: "Worked out by the prototype's own code. Any app that works out targets offline must pass these too.", plates, minutes, histories } };

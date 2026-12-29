@@ -1,12 +1,12 @@
 // Puts it together: drawing the page, logging sets, and starting up.
 import { call, why } from './api.js';
-import { state, sub, openLast, save, onOtherTab } from './store.js';
+import { state, sub, openLast, save, onOtherTab, today } from './store.js';
 import { onSync, refresh, sync, waiting } from './sync.js';
 import { $, actions, ask, closeTopSheet, plural, redraw, reducedMotion, sheetCount, sheetOpen, toast } from './ui.js';
 import { backChanged, startBack } from './back.js';
 import { demoClock, mountDemos, wantDemos } from './demos.js';
 import { letSleep, openAudio, say, stayAwake } from './sound.js';
-import { moves, restOf } from './pace.js';
+import { fitToday, moves, restOf } from './pace.js';
 import { felt, guide, guideLost, guideTo, startGuide, startWarmUp, stopGuide, stopWarmUp, warm } from './follow.js';
 import { allRows, canTrainTogether, changed, current, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nextUp, oneAtATime, other, rawName, rebuild, savedWords, setsOf, sharing, start, stepWeight, timed, together, underWay, useTarget, view, workout } from './session.js';
 import { clock, handOver, paintRest, rest, startRest, stopClock, stopRest } from './timers.js';
@@ -90,6 +90,7 @@ actions.openTab = tab => {
 /* ---------------------- Before and after ---------------------- */
 actions.startWorkout = () => {
   openAudio(); // needs this tap
+  fitToday();
   start();
   seen = current()?.id;
   if (state.me.follow_along) stayAwake();
@@ -100,12 +101,13 @@ actions.startWorkout = () => {
   scrollTo({ top: 0 });
 };
 actions.switchWorkout = label => { view.label = label; render(); };
+actions.setShort = minutes => { view.short = minutes ? { minutes, day: today() } : null; render(); };
 actions.startAnother = () => { view.again = true; render(); scrollTo({ top: 0 }); };
 actions.openSetup = () => { view.setup = true; render(); };
 function setUp(change) {
   Object.assign(state.choices, change);
   save();
-  if (underWay()) { stopTimers(); rebuild(); } else stopClock();
+  if (underWay()) { stopTimers(); rebuild(); fitToday(); save(); } else stopClock();
   render();
 }
 actions.setTogether = both => setUp({ together: both });

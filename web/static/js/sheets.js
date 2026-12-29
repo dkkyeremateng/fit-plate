@@ -13,7 +13,7 @@ import { app } from './hub.js';
 /* ---- Swap ---- */
 let swapping = null; // { id, always }
 function swapHTML() {
-  const ex = exercise(swapping.id), taken = exercises().map(e => e.id);
+  const ex = exercise(swapping.id), taken = workout().slots.map(s => s.use);
   const options = ex.slot.options.filter(o => o.exercise_id === ex.slot.planned_id || !taken.includes(o.exercise_id)).filter(o => o.exercise_id !== ex.id);
   return `
     ${choice('How long', [[false, 'This workout'], [true, 'Every time']], swapping.always, v => act('swapAlways', v), 'page')}

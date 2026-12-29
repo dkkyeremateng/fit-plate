@@ -34,6 +34,7 @@ func TestPlansMatchThePrototype(t *testing.T) {
 		Workouts  map[string][]slot `json:"workouts"`
 		Each      []int             `json:"minutes_each"`
 		OK        bool              `json:"ok"`
+		Shorter   [][][]int         `json:"shorter"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
 		t.Fatal(err)
@@ -53,6 +54,9 @@ func TestPlansMatchThePrototype(t *testing.T) {
 			}
 			if !slices.Equal(got, c.Workouts[label]) || Minutes(doing) != c.Each[i] {
 				t.Fatalf("plan %d, workout %s: %v (%d min), want %v (%d min)", n, label, got, Minutes(doing), c.Workouts[label], c.Each[i])
+			}
+			if len(c.Shorter) > 0 && !slices.EqualFunc(ShorterWays(doing), c.Shorter[i], slices.Equal[[]int]) {
+				t.Fatalf("plan %d, workout %s: shorter ways are %v, want %v", n, label, ShorterWays(doing), c.Shorter[i])
 			}
 		}
 		if ok := len(p.Check()) == 0; ok != c.OK {
@@ -346,5 +350,70 @@ func TestPoorPlansAreRefused(t *testing.T) {
 		if len(p.Check()) == 0 {
 			t.Errorf("%s passes", name)
 		}
+	}
+}
+
+// Every exercise counts for something, so the week can be added up.
+func TestEveryExerciseHasAMainMuscle(t *testing.T) {
+	var ids []string
+	for _, m := range Muscles() {
+		ids = append(ids, m.ID)
+	}
+	for _, e := range Exercises() {
+		if !slices.ContainsFunc(e.Muscles, func(m Worked) bool { return m.Sets == 1 }) {
+			t.Errorf("%s has no main muscle", e.ID)
+		}
+		for _, m := range e.Muscles {
+			if !slices.Contains(ids, m.Muscle) || (m.Sets != 1 && m.Sets != 0.5) {
+				t.Errorf("%s: %+v", e.ID, m)
+			}
+		}
+	}
+}
+
+// With 30 minutes or more, no large muscle group is left out of a plan, whatever someone owns.
+func TestPlansWorkEveryLargeMuscle(t *testing.T) {
+	everyInput(func(in PlanInputs) {
+		if in.Minutes < 30 || len(in.LeaveOut) > 0 {
+			return
+		}
+		for turn := range 3 {
+			p := MakePlan(in, nil, nil, turn)
+			for _, muscle := range []string{"chest", "back", "shoulders", "glutes", "front_legs", "back_legs"} {
+				if n := setsFor(muscle, p.Workouts["A"], p.Workouts["B"]); n < 2 {
+					t.Fatalf("%+v, turn %d: %v sets for %s: %v", in, turn, n, muscle, p.Workouts)
+				}
+			}
+		}
+	})
+}
+
+func TestShorterWaysKeepTheFirstExercises(t *testing.T) {
+	ways := ShorterWays(Planned("A"))
+	want := [][]int{{3, 3, 3, 2}, {3, 3, 2, 2}, {3, 2, 2, 2}, {2, 2, 2, 2}, {3, 3, 3, 0}, {3, 3, 2, 0}, {3, 2, 2, 0}, {2, 2, 2, 0}, {3, 3, 0, 0}, {3, 2, 0, 0}, {2, 2, 0, 0}}
+	if !slices.EqualFunc(ways, want, slices.Equal[[]int]) {
+		t.Errorf("got %v", ways)
+	}
+}
+
+// Doing less on a busy day must not cost anyone a weight, or bring an easier target.
+func TestAShorterDayKeepsTheTarget(t *testing.T) {
+	e, _ := ExerciseByID("rdl")
+	g := Gear{Items: []string{"dumbbells"}, Dumbbells: []float64{8, 9, 10, 11, 12}}
+	did := func(id, felt string, reps ...int) Workout {
+		lift := Lift{Felt: felt}
+		for _, n := range reps {
+			lift.Sets = append(lift.Sets, Set{Weight: 10, Reps: n, Target: 10})
+		}
+		return Workout{ID: id, Date: "2026-12-0" + id, Label: "B", Lifts: map[string]Lift{e.ID: lift}}
+	}
+	short := NextTarget(e, g, 0, []Workout{did("1", "", 11, 11, 11), did("2", "", 12, 12)}, nil)
+	if len(short.Sets) != 3 || short.Sets[2].Weight != 10 || short.Easier != nil || short.From != nil {
+		t.Errorf("after a shorter day: %+v", short)
+	}
+	// Hard holds an increase back only once, even with a shorter day in between.
+	after := NextTarget(e, g, 0, []Workout{did("1", "hard", 12, 12, 12), did("2", "", 12, 12), did("3", "hard", 12, 12, 12)}, nil)
+	if after.Outcome != Increased || after.Sets[0].Weight != 11 {
+		t.Errorf("held back twice: %+v", after)
 	}
 }

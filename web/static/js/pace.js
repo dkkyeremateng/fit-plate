@@ -1,7 +1,7 @@
 // How long everything takes: the countdowns people can change, and the pace of each rep.
 import { state } from './store.js';
 import { demoMove, phasesOf } from './demos.js';
-import { exercises, lifters, setsOf, timed, sharing, easySet, platesFor, workout } from './session.js';
+import { exercises, lifters, setsOf, shortToday, timed, sharing, easySet, platesFor, useWay, workout } from './session.js';
 
 // Seconds. `usual` is null where each exercise has its own. The API checks the same limits.
 export const BREAKS = {
@@ -29,10 +29,10 @@ export const warmMinutes = () => Math.round(moves().reduce((sum, m) => sum + m.s
 const setSec = (ex, reps) => (timed(ex) ? reps : reps * cycleSec(ex)) * (twoSided(ex) ? 2 : 1) + (twoSided(ex) ? breaks().side : 0);
 const sum = list => list.reduce((a, b) => a + b, 0);
 export function minutes() {
-  const list = exercises(), own = breaks(), people = lifters();
+  const list = exercises(), own = breaks(), people = lifters(), warmUp = state.me.warm_up ? sum(moves().map(m => m.seconds + own.warm_up)) : 0;
   // By hand: the API's estimate, moved by however much the rest was changed.
-  if (!state.me.follow_along) return Math.max(1, Math.round(workout().minutes + sum(list.map(ex => (restOf(ex) - ex.rest_sec) * (ex.sets - 1) * (sharing(ex) === 'blocks' ? 2 : 1))) / 60));
-  let sec = state.me.warm_up ? sum(moves().map(m => m.seconds + own.warm_up)) : 0;
+  if (!state.me.follow_along) return Math.max(1, Math.round((workout().way || workout()).minutes + sum(list.map(ex => (restOf(ex) - ex.rest_sec) * (ex.sets - 1) * (sharing(ex) === 'blocks' ? 2 : 1))) / 60 + warmUp / 60));
+  let sec = warmUp;
   list.forEach((ex, at) => {
     const style = sharing(ex), one = ['turns', 'blocks'].includes(style), plates = people.some(p => platesFor(ex, p, setsOf(ex, p)[0].weight)) ? own.plates : 0;
     const each = times => one ? sum(times) : Math.max(...times);
@@ -42,5 +42,17 @@ export function minutes() {
     sec += (at ? restOf(list[at - 1]) : own.start) + plates;
   });
   return Math.round(sec / 60);
+}
+
+// Fits the workout to the time someone has today. The API lists the ways to do less, and this picks the first that is short enough
+// at their own pace. Gives the lengths worth offering.
+const LENGTHS = [30, 20, 15];
+export function fitToday() {
+  const { ways = [] } = workout(), want = shortToday();
+  useWay(null);
+  const all = minutes(), each = ways.map(way => { useWay(way); return minutes(); });
+  const fits = most => each.findIndex(n => n <= most);
+  useWay(want && want < all ? ways[fits(want)] || ways.at(-1) || null : null);
+  return LENGTHS.filter(n => n < all && (fits(n) >= 0 || n === want));
 }
 export { demoMove, phasesOf };

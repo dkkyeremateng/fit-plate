@@ -250,7 +250,9 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 				goal = lift.Sets[0].Target
 			}
 			got := earned(e, g, lift, goal, held)
-			held = got.kind == Held
+			if len(lift.Sets) >= e.enough() { // a shorter day changes nothing
+				held = got.kind == Held
+			}
 			logged := make([]Load, max(e.Sets, 1)) // planned sets that weren't logged repeat the last one
 			for n := range logged {
 				s := lift.Sets[min(n, len(lift.Sets)-1)]
