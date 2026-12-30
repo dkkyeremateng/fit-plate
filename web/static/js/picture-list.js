@@ -4,7 +4,7 @@ export const PICTURES = {
   floor_press: {"sheet": "floor_press.8e2f87d7.webp", "still": "floor_press-still.2ad99f80.webp", "w": 488, "h": 317, "go": [0, 1, 2, 3, 4, 5], "back": [5, 6, 7, 8, 9, 10, 11]},
   single_arm_row: {"sheet": "single_arm_row.957a6fd1.webp", "still": "single_arm_row-still.0f6d7ebd.webp", "w": 352, "h": 369, "go": [0, 1, 2, 3, 4], "back": [4, 5, 6, 7, 8, 9, 10, 11]},
   plank: {"sheet": "plank.b9125ff2.webp", "still": "plank-still.20985bfb.webp", "w": 477, "h": 175, "go": [0], "back": [0]},
-  dead_bug: {"sheet": "dead_bug.e1e793be.webp", "still": "dead_bug-still.a02471dc.webp", "w": 357, "h": 184, "go": [0, 1, 2, 3, 4], "back": [4, 5, 6, 7]},
+  dead_bug: {"sheet": "dead_bug.90eb836d.webp", "still": "dead_bug-still.e7b07dcf.webp", "w": 356, "h": 184, "go": [0, 1, 2, 3, 4], "back": [4, 5, 6, 7]},
   rdl: {"sheet": "rdl.94504564.webp", "still": "rdl-still.9b3c6730.webp", "w": 224, "h": 375, "go": [0, 1, 2, 3, 4, 5, 6, 7], "back": [8, 9, 10, 11, 12, 13, 14]},
   ohp: {"sheet": "ohp.cd9cc84f.webp", "still": "ohp-still.41d8b543.webp", "w": 246, "h": 382, "go": [0, 1, 2, 3, 4, 5], "back": [6, 7, 8, 9, 10, 11]},
   reverse_lunge: {"sheet": "reverse_lunge.6bf03c4b.webp", "still": "reverse_lunge-still.d5ec0158.webp", "w": 256, "h": 369, "go": [0, 1, 2, 3, 4, 5], "back": [5, 6, 9, 7, 8]},

@@ -38,7 +38,7 @@ MOVES = {
     'floor_press': ('dumbbell-floor-press', [1, 2, 3, 4, 6, 8], [8, 9, 10, 11, 12, 14, 16], {}),
     'single_arm_row': ('dumbbell-single-arm-row', [1, 2, 3, 4, 5], [5, 6, 7, 8, 9, 10, 11, 13], {}),
     'plank': ('plank', [8], [8], {'shadow': .3, 'line': True}),
-    'dead_bug': ('dead-bug', [8, 9, 10, 11, 12], [12, 13, 14, 15], {}),
+    'dead_bug': ('dead-bug', [8, 9, 10, 11, 12], [12, 13, 14, 15], {'narrow': True}),
     'rdl': ('dumbbell-romanian-deadlift', run(1, 8), run(9, 15), {'hole': 90}),
     'ohp': ('dumbbell-shoulder-press', [1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 13], {'hole': 90}),
     'reverse_lunge': ('dumbbell-reverse-lunge', run(1, 6), [6, 7, 16, 8, 9], {}),
