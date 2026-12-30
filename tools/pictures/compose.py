@@ -89,8 +89,8 @@ def chair_squat(frames):
     seat = seat.copy()
     seat[:, 263:] = PAPER  # the person
     seat[:250, 200:] = PAPER
-    chair = move(cut_out(seat, hole=30, narrow=True), -72, 4)
-    return {k: behind(chair, cut_out(figure[k - 1], narrow=True)) for k in (1, 2, 3, 4, 12, 13, 14, 16)}
+    chair = move(cut_out(seat, hole=30), -72, 4)
+    return {k: behind(chair, cut_out(figure[k - 1])) for k in (1, 2, 3, 4, 12, 13, 14, 16)}
 
 
 def knee_drive(frames):
@@ -101,7 +101,7 @@ def knee_drive(frames):
     out = {}
     for k in (6, 7, 8, 10):  # the front foot stays where it is
         _, _, (x, y), _ = cv2.minMaxLoc(cv2.matchTemplate(light(lunge[k - 1])[318:384], shoe, cv2.TM_SQDIFF))
-        out[k] = move(cut_out(lunge[k - 1], narrow=True, gaps=[(240, 235, 290, 350, 30)] if k == 10 else ()), 216 - x + 40, 342 - 318 - y)
+        out[k] = move(cut_out(lunge[k - 1], gaps=[(240, 235, 290, 350, 30)] if k == 10 else ()), 216 - x + 40, 342 - 318 - y)
     # Standing: the lunge's frame 10 without its back leg.
     stand = lunge[9].copy()
     gone = np.zeros(stand.shape[:2], np.uint8)
@@ -109,7 +109,7 @@ def knee_drive(frames):
     cv2.fillPoly(gone, [np.int32([*front, (330, 358), (330, 172)])], 1)
     stand[gone > 0] = PAPER
     stand = over(stand, *layer(gone.shape, line([(273.5, 174), (273, 188), (269, 202), (268.5, 227)], 1.8, 50)))
-    stand = cut_out(stand, narrow=True)
+    stand = cut_out(stand)
     # The raised leg goes behind it, a little darker, as the far leg is in the other frames.
     leg, mask = step.copy(), np.zeros(gone.shape, np.uint8)
     cv2.fillPoly(mask, [np.int32([(196, 176), (212, 159), (220, 153), (238, 151), (264, 154), (287, 163), (293, 178), (284, 226), (276, 244), (306, 262), (306, 272), (292, 277), (262, 278.4), (238, 280),
@@ -127,7 +127,7 @@ def knee_drive(frames):
     leg = over(leg.astype(np.uint8), *layer(gone.shape, line([(243, 277), (258, 277.3), (285, 275.8), (295, 274), (299.5, 270)], 2, 40)))
     leg = over(leg, *layer(gone.shape, line([(258.5, 191), (254, 200), (251, 210), (251.7, 222), (250.5, 240), (248.5, 252)], 1.6, 70)))
     leg = over(leg, *layer(gone.shape, line([(212, 200.7), (230, 199.8), (240, 197.5), (250, 192.8), (259, 189.5)], 1.6, 70)))
-    out[17] = move(behind(move(cut_out(leg, narrow=True), 52, 12), stand), 40, 0)
+    out[17] = move(behind(move(cut_out(leg), 52, 12), stand), 40, 0)
     return out
 
 
@@ -184,7 +184,7 @@ def empty_hands(frames):
 def cut_out_row(picture, near, far):
     from make import cut_out
     x, y = int(near[0] + far[0]) // 2, int(near[1] + far[1]) // 2  # between the hands
-    return cut_out(picture, narrow=True, gaps=[(190, 110, 316, 338, 40, 12), (280, 140, 316, 300, 10, 7), (x - 4, y + 4, x + 26, y + 26, 10, 12)])
+    return cut_out(picture, gaps=[(190, 110, 316, 338, 40, 12), (181, 305, 192, 345, 20, 12), (280, 140, 316, 300, 10, 7), (x - 4, y + 4, x + 26, y + 26, 10, 12)])
 
 
 def kettlebell_row(frames):
@@ -234,7 +234,7 @@ def pull(frames):
     """Lying face down with the chest up, arms from overhead to elbows bent, without the shadow on the floor."""
     from make import cut_out
     source = frames('prone-y-t-w-raise')
-    return {k: cut_out(over(source[k - 1], *layer(source[0].shape, area(shade, PAPER))), shadow=.85, hole=30, narrow=True) for k, shade in SHADE.items()}
+    return {k: cut_out(over(source[k - 1], *layer(source[0].shape, area(shade, PAPER))), shadow=.85, hole=30) for k, shade in SHADE.items()}
 
 
 def used(move):
@@ -330,7 +330,7 @@ def ball_squat(frames):
         rgb = over(rgb, *layer(rgb.shape, line([(max(heel, near[-1][0]), 318.2 + lift), *sole], 1.6, 45)))
         rgb = over(rgb, *layer(rgb.shape, line([near[-1], *near[-5:-1][::-1]], 1.6, 50)))
         rgb = over(rgb, *layer(rgb.shape, line(shifted(near[:-6], 0, -.9), 1.4, 50)))
-        out[k] = cut_out(rgb, narrow=True, gaps=[(225, 230, 268, 319, 5, 10)])
+        out[k] = cut_out(rgb, gaps=[(225, 230, 268, 319, 5, 10)])
     return out
 
 
@@ -408,7 +408,7 @@ def bridge(frames):
     source, out = frames('band-glute-bridge'), {}
     for k in used('hip_bridge'):
         rgb = without_knee_band(source[k - 1], k)
-        out[k] = cut_out(cleared(rgb, FAR_HAND[k]) if k in FAR_HAND else rgb, shadow=.3, hole=NONE, narrow=True)
+        out[k] = cut_out(cleared(rgb, FAR_HAND[k]) if k in FAR_HAND else rgb, shadow=.3, hole=NONE)
     return out
 
 

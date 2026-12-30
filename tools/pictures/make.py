@@ -23,16 +23,19 @@ def run(a, b):
 
 
 # move: (source, frames from the start to the hardest point, frames back to the start, options)
-# hole: smallest gap between limbs to clear, in dots (NONE: the figure
-# has white parts that look like gaps). shadow: the source draws a soft shadow on the floor, which goes too (how much of
-# the figure's height to look in, from the floor).
-# floor: the shadow is a darker grey, and the figure has a black outline to stop at (the darkest grey to clear).
+# hole: smallest gap between limbs to clear, in dots (NONE: the figure has white parts that look like gaps).
+# shadow: the source draws a soft shadow on the floor, which goes too (how much of the figure's height to look in,
+# from the floor).
+# floor: the shadow is a darker grey, and the figure has a dark outline to stop at (the darkest grey to clear).
+# shade: where to look for that grey (left, top, right, bottom); the last rows if left out.
 # faint: the outline is missing in places, so pale skin meets the paper there.
 # line: the source draws a line along the floor. band: the source has a band round the feet (see without_band).
-# narrow: clear thin gaps that open to the outside. gaps: clear closed ones too:
-# left, top, right and bottom of a box, and the smallest gap to clear in it, and how close to the paper's
-# white it must be (14 if left out). middle: the body's middle, for a move that is
-# turned round for the other side while standing. other: frames for the other side, for sources that show both.
+# narrow: False keeps thin white parts that are open to the outside. closed: 0 keeps white areas with an outline all
+# round (see closed_gaps). solid: boxes with white parts of the figure, such as soles, that both should leave.
+# gaps: clear these as well: left, top, right and bottom of a box, the smallest gap to clear in it, and how close to
+# the paper's white it must be (14 if left out).
+# middle: the body's middle, for a move that is turned round for the other side while standing.
+# other: frames for the other side, for sources that show both.
 # made: the function in compose.py that puts the frames together.
 NONE = 10 ** 9
 MOVES = {
@@ -40,48 +43,48 @@ MOVES = {
     'floor_press': ('dumbbell-floor-press', [1, 2, 3, 4, 6, 8], [8, 9, 10, 11, 12, 14, 16], {}),
     'single_arm_row': ('dumbbell-single-arm-row', [1, 2, 3, 4, 5], [5, 6, 7, 8, 9, 10, 11, 13], {}),
     'plank': ('plank', [8], [8], {'shadow': .3, 'line': True}),
-    'dead_bug': ('dead-bug', [8, 9, 10, 11, 12], [12, 13, 14, 15], {'narrow': True}),
+    'dead_bug': ('dead-bug', [8, 9, 10, 11, 12], [12, 13, 14, 15], {}),
     'rdl': ('dumbbell-romanian-deadlift', run(1, 8), run(9, 15), {'hole': 90}),
     'ohp': ('dumbbell-shoulder-press', [1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 13], {'hole': 90}),
     'reverse_lunge': ('dumbbell-reverse-lunge', run(1, 6), [6, 7, 16, 8, 9], {}),
     'bird_dog': ('bird-dog', run(1, 5), run(5, 8), {}),
     'box_squat': ('dumbbell-box-squat', run(1, 8), [9, 10, 12, 13, 14, 15], {}),
-    'glute_bridge': ('dumbbell-glute-bridge', [1, 3, 4, 5, 6, 7, 8], [9, 10, 11, 12, 13, 16], {'hole': NONE, 'shadow': .3}),
+    'glute_bridge': ('dumbbell-glute-bridge', [1, 3, 4, 5, 6, 7, 8], [9, 10, 11, 12, 13, 16], {'hole': NONE, 'shadow': .3, 'floor': 100, 'shade': [(371, 268, 398, 300), (352, 290, 380, 330), (330, 312, 352, 335)]}),
     'raised_push_up': ('incline-push-up', run(1, 8), run(9, 15), {}),
-    'two_arm_row': ('dumbbell-bent-over-row', [1, 2, 3, 4, 6, 7, 8], run(9, 16), {}),
+    'two_arm_row': ('dumbbell-bent-over-row', [1, 2, 3, 4, 6, 7, 8], run(9, 16), {'gaps': [(280, 160, 318, 252, 40, 14)]}),
     'lateral_raise': ('dumbbell-lateral-raise', run(1, 8), run(9, 16), {'hole': 90}),
     'split_squat': ('dumbbell-split-squat', run(1, 7), run(9, 13), {}),
     'air_squat': ('bosu-ball-squat', run(1, 8), run(9, 14), {'made': 'ball_squat'}),
-    'push_up': ('push-up', run(1, 7), run(9, 15), {'hole': 150, 'shadow': .3}),
+    'push_up': ('push-up', run(1, 7), run(9, 15), {'hole': 150, 'shadow': .3, 'solid': [(15, 245, 50, 330)]}),
     'hip_bridge': ('band-glute-bridge', [1, 11, 3, 10, 4, 6], [6, 4, 10, 3, 11, 1], {'made': 'bridge'}),
     'step_back_lunge': ('reverse-lunge', run(1, 5), run(5, 8), {}),
-    'back_raise': ('superman', run(1, 8), [9, 10, 11, 12, 13, 16], {'hole': NONE, 'shadow': .3}),
-    'band_press': ('band-shoulder-press', [1, 3, 4, 5, 6, 7], [8, 9, 10, 11, 12, 16], {}),
-    'band_rdl': ('band-stiff-leg-deadlift', run(1, 8), run(9, 15), {}),
-    'band_pull_apart': ('band-pull-apart', run(1, 8), run(9, 16), {}),
+    'back_raise': ('superman', run(1, 8), [9, 10, 11, 12, 13, 16], {'hole': NONE, 'shadow': .3, 'solid': [(10, 140, 75, 275)], 'floor': 90, 'shade': [(150, 250, 330, 290)]}),
+    'band_press': ('band-shoulder-press', [1, 3, 4, 5, 6, 7], [8, 9, 10, 11, 12, 16], {'gaps': [(246, 212, 264, 236, 8, 22), (160, 105, 180, 146, 8, 8), (305, 345, 325, 364, 8, 14), (174, 345, 196, 364, 8, 14)]}),
+    'band_rdl': ('band-stiff-leg-deadlift', run(1, 8), run(9, 15), {'gaps': [(250, 238, 262, 352, 8, 14), (262, 250, 276, 352, 8, 14)]}),
+    'band_pull_apart': ('band-pull-apart', run(1, 8), run(9, 16), {'gaps': [(50, 118, 214, 178, 15, 8), (286, 118, 450, 178, 15, 8), (195, 98, 232, 116, 8, 4), (288, 98, 325, 116, 8, 4)]}),
     'kb_squat': ('kettlebell-goblet-squat', run(1, 7), run(9, 14), {}),
     'kb_deadlift': ('kettlebell-deadlift', [9, 10, 11, 12, 13, 5], run(5, 8), {}),
     'kb_swing': ('kettlebell-swing', [5, 6, 7, 8], run(9, 13), {}),
     'dead_hang': ('dead-hang', [6], [6], {'hole': 30}),
-    'pull_up': ('pull-up', [1, 3, 4, 5, 6, 7, 8], run(9, 15), {}),
+    'pull_up': ('pull-up', [1, 3, 4, 5, 6, 7, 8], run(9, 15), {'gaps': [(244, 150, 272, 310, 30, 8)]}),
     'knee_raise': ('hanging-knee-raise', [1, 3, 4, 5, 6, 7, 8], run(9, 16), {}),
     'front_squat': ('dumbbell-front-squat', run(1, 7), run(9, 13), {}),
     'single_leg_rdl': ('dumbbell-single-leg-deadlift', [1, 3, 4, 5, 6, 7, 8], run(9, 15), {'hole': NONE}),
     'single_leg_bridge': ('single-leg-glute-bridge', run(1, 6), run(9, 14), {}),
-    'bulgarian_split_squat': ('dumbbell-bulgarian-split-squat', run(1, 8), run(9, 15), {}),
+    'bulgarian_split_squat': ('dumbbell-bulgarian-split-squat', run(1, 8), run(9, 15), {'gaps': [(148, 244, 186, 268, 15, 8)]}),
     'close_push_up': ('close-grip-push-up', run(1, 8), run(9, 14), {'hole': NONE}),
     # The dumbbell leaves the source picture above frame 5.
     'single_arm_press': ('dumbbell-single-arm-shoulder-press', [1, 2, 3, 4, 5], [5, 10, 11, 12, 13, 15], {}),
-    'feet_raised_push_up': ('decline-push-up', run(1, 6), [6, 7, 8, 10, 11, 12, 13], {}),
+    'feet_raised_push_up': ('decline-push-up', run(1, 6), [6, 7, 8, 10, 11, 12, 13], {'floor': 110, 'shade': [(404, 285, 470, 330)]}),
     'pike_push_up': ('pike-push-up', run(1, 8), run(9, 15), {}),
     'gorilla_row': ('kettlebell-gorilla-row', run(1, 4), run(4, 7), {}),
     'renegade_row': ('dumbbell-renegade-row', run(1, 4), run(4, 7), {}),
-    'plank_tap': ('plank-shoulder-tap', run(1, 4), run(4, 7), {'hole': 600}),
+    'plank_tap': ('plank-shoulder-tap', run(1, 4), run(4, 7), {'hole': 600, 'solid': [(12, 270, 58, 335)]}),
     'leg_lower': ('lying-leg-raise', run(9, 15), [15, 3, 4, 5, 6, 7, 8], {}),
-    'hollow_hold': ('hollow-body-hold', [8], [8], {'hole': NONE, 'shadow': .3}),
+    'hollow_hold': ('hollow-body-hold', [8], [8], {'hole': NONE, 'shadow': .3, 'floor': 100, 'shade': [(150, 298, 325, 330)]}),
     'arm_circles': ('arm-circle', run(1, 16), [1], {}),
-    'march': ('band-hip-flexor-march', [1, 6, 3, 4], [4, 3, 6, 1], {'band': True, 'middle': 265, 'gaps': [(200, 50, 296, 222, 12), (200, 222, 285, 240, 12)]}),
-    'hip_hinge': ('standing-toe-touch-stretch', [1, 2, 3, 4], [12, 13, 14, 16], {'narrow': True, 'gaps': [(185, 262, 262, 362, 150)]}),
+    'march': ('band-hip-flexor-march', [1, 6, 3, 4], [4, 3, 6, 1], {'band': True, 'narrow': False, 'closed': 0, 'middle': 265, 'gaps': [(200, 50, 296, 222, 12), (200, 222, 285, 240, 12)]}),
+    'hip_hinge': ('standing-toe-touch-stretch', [1, 2, 3, 4], [12, 13, 14, 16], {'gaps': [(185, 262, 262, 362, 150)]}),
     'superman_pull': ('prone-y-t-w-raise', [4, 5, 13, 14, 15], [15, 14, 13, 5, 4], {'made': 'pull'}),
     'chair_single_squat': ('pistol-squat', [1, 2, 3, 4], [12, 13, 14, 16], {'made': 'chair_squat'}),
     'lunge_knee_drive': ('forward-lunge', [6, 7, 8, 10, 17], [17, 10, 8, 7, 6], {'made': 'knee_drive'}),
@@ -91,31 +94,31 @@ MOVES = {
     'wall_sit': ('wall-sit', [6], [6], {'made': 'wall_sit'}),
     'wide_squat': ('bodyweight-sumo-squat', run(1, 7), run(9, 14), {'made': 'wide_squat'}),
     'single_leg_reach': ('bodyweight-single-leg-deadlift', run(1, 6), run(8, 14), {}),
-    'bridge_march': ('glute-bridge-march', [5, 6, 7], [7, 6, 8], {'hole': 60, 'shadow': .3, 'other': ([10, 13, 12], [12, 13, 14])}),
+    'bridge_march': ('glute-bridge-march', [5, 6, 7], [7, 6, 8], {'hole': 60, 'shadow': .3, 'closed': 0, 'other': ([10, 13, 12], [12, 13, 14])}),
     'still_lunge': ('split-squat', run(1, 6), run(8, 13), {'hole': NONE}),
     'side_lunge': ('lateral-lunge', run(1, 5), run(5, 8), {'other': (run(9, 13), run(13, 16))}),
     'cossack_squat': ('cossack-squat', run(1, 4), run(4, 8), {'hole': NONE, 'other': (run(9, 12), run(12, 16))}),
     'side_leg_raise': ('standing-hip-abduction', run(1, 8), run(9, 15), {'made': 'side_leg'}),
-    'calf_raise': ('bodyweight-standing-calf-raise', [1, 2, 3, 5, 7, 8], run(9, 14), {}),
+    'calf_raise': ('bodyweight-standing-calf-raise', [1, 2, 3, 5, 7, 8], run(9, 14), {'solid': [(226, 328, 256, 364)]}),
     'wall_push_up': ('wall-push-up', run(1, 7), run(8, 14), {'hole': 60}),
     'knee_push_up': ('kneeling-push-up', run(1, 7), run(8, 14), {}),
     'floor_dip': ('floor-triceps-dip', run(1, 7), run(8, 14), {'shadow': .15, 'line': True}),
-    'archer_push_up': ('archer-push-up', run(2, 7), run(7, 11), {}),
+    'archer_push_up': ('archer-push-up', run(2, 7), run(7, 11), {'solid': [(150, 150, 242, 262)]}),
     'doorway_row': ('bodyweight-standing-row', run(1, 7), run(8, 15), {'made': 'doorway_row'}),
     'wall_slide': ('wall-slide', run(1, 5), run(8, 12), {'made': 'wall_slide'}),
-    'elbow_press': ('supine-elbow-press', run(1, 8), run(9, 15), {'shadow': .3, 'line': True}),
-    'y_raise': ('prone-y-raise', run(1, 7), run(8, 14), {}),
-    'knee_side_plank': ('kneeling-side-plank', run(1, 6), run(8, 14), {'narrow': True, 'floor': 60, 'faint': True}),
-    'side_plank': ('side-plank', run(1, 4), run(5, 8), {'shadow': .2, 'line': True}),
+    'elbow_press': ('supine-elbow-press', run(1, 8), run(9, 15), {'shadow': .3, 'line': True, 'floor': 110, 'shade': [(225, 305, 290, 335)]}),
+    'y_raise': ('prone-y-raise', run(1, 7), run(8, 14), {'floor': 110, 'shade': [(30, 195, 300, 384), (300, 225, 384, 384)]}),
+    'knee_side_plank': ('kneeling-side-plank', run(1, 6), run(8, 14), {'floor': 60, 'faint': True}),
+    'side_plank': ('side-plank', run(1, 4), run(5, 8), {'narrow': False, 'shadow': .2, 'floor': 115, 'shade': [(0, 300, 416, 384), (440, 322, 500, 384)], 'gaps': [(92, 286, 135, 300, 8, 8), (161, 256, 182, 270, 8, 8)]}),
     'mountain_climber': ('mountain-climber', [1, 2, 3, 4], [5, 6, 7, 8], {'hole': NONE, 'other': (run(8, 12), run(13, 16))}),
     'bicycle_crunch': ('bicycle-crunch', run(1, 5), run(5, 8), {'other': (run(9, 12), run(12, 16))}),
     # The cool-down. The figure eases into each stretch and stays there.
     'quad_stretch': ('standing-quad-stretch', [1, 2, 3, 4, 5, 6, 8], [8, 6, 5, 4, 3, 2, 1], {'hole': 60}),
     'hamstring_stretch': ('standing-hamstring-stretch', [1, 2, 3, 4, 5, 6, 8], [8, 6, 5, 4, 3, 2, 1], {'hole': 60}),
     'glute_stretch': ('seated-figure-four-stretch', [4, 5, 6, 7, 8], [8, 7, 6, 5, 4], {'gaps': [(206, 330, 234, 366, 3, 60), (255, 135, 335, 212, 20, 6), (262, 240, 300, 345, 15, 6)]}),
-    'chest_stretch': ('standing-chest-stretch', [1, 2, 3, 5, 6, 7, 8], [8, 7, 6, 5, 3, 2, 1], {'hole': 60, 'narrow': True}),
+    'chest_stretch': ('standing-chest-stretch', [1, 2, 3, 5, 6, 7, 8], [8, 7, 6, 5, 3, 2, 1], {'hole': 60}),
     'back_stretch': ('upper-back-stretch', [1, 2, 3, 4, 6, 7, 8], [8, 7, 6, 4, 3, 2, 1], {'hole': 60, 'gaps': [(238, 262, 266, 356, 20, 5)]}),
-    'shoulder_stretch': ('cross-body-shoulder-stretch', [1, 2, 3, 4, 5], [5, 4, 3, 2, 1], {'hole': 60, 'shadow': .15, 'gaps': [(206, 130, 230, 215, 12, 5), (284, 130, 308, 172, 12, 5)]}),
+    'shoulder_stretch': ('cross-body-shoulder-stretch', [1, 2, 3, 4, 5], [5, 4, 3, 2, 1], {'hole': 60, 'shadow': .15, 'solid': [(305, 120, 360, 212)], 'gaps': [(206, 130, 230, 215, 12, 5), (284, 130, 308, 172, 12, 5)]}),
     'triceps_stretch': ('overhead-triceps-stretch', [1, 2, 3, 4, 5], [5, 4, 3, 2, 1], {'hole': 60, 'gaps': [(208, 120, 232, 225, 20, 5), (286, 120, 308, 225, 20, 5), (220, 0, 300, 85, 20, 5), (240, 205, 276, 250, 20, 5)]}),
 }
 SAME = {'pause_squat': 'air_squat', 'standing_hinge': 'hip_hinge', 'standing_march': 'march'}  # moves that share a sheet
@@ -192,7 +195,25 @@ def without_band(rgb, frame):
     return red_thighs(np.clip(out, 0, 255).astype(np.uint8), frame)
 
 
-def cut_out(rgb, hole=250, shadow=0, line=False, narrow=False, floor=0, faint=False, gaps=()):
+def closed_gaps(rgb, light, spread, paper, clear, rim, solid):
+    """White areas with a dark outline all round, such as between an arm and the body. The soles of the shoes are white
+    too, but they are at the figure's edge: rim is how much of an area's outline may be close to the cleared paper."""
+    dark = cv2.erode(rgb.max(axis=2), np.ones((7, 7), np.uint8)) < 125
+    outside = cv2.dilate(clear, np.ones((13, 13), np.uint8)) > 0
+    white = ((light > paper - 14) & (spread < 14) & (clear == 0)).astype(np.uint8)
+    for left, top, right, bottom in solid:
+        white[top:bottom, left:right] = 0
+    deep, found = cv2.distanceTransform(white, cv2.DIST_L2, 5), np.zeros_like(white)
+    n, labels, size = parts(white)
+    for i in (i for i in range(1, n) if size[i] >= 40):
+        area = labels == i
+        edge = (cv2.dilate(area.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~area
+        if deep[area].max() >= 2 and (light[area] > paper - 6).mean() > .4 and dark[edge].mean() >= .75 and outside[edge].mean() <= rim:
+            found[area] = 1
+    return found
+
+
+def cut_out(rgb, hole=250, shadow=0, line=False, narrow=True, floor=0, shade=(), faint=False, closed=.25, solid=(), gaps=()):
     """Clears the paper around the figure and in the gaps between limbs, and keeps white parts of the figure."""
     light, spread = rgb.astype(np.float32).mean(axis=2), rgb.max(axis=2).astype(int) - rgb.min(axis=2)
     border = np.concatenate([light[0], light[:, 0], light[:, -1]])
@@ -211,13 +232,19 @@ def cut_out(rgb, hole=250, shadow=0, line=False, narrow=False, floor=0, faint=Fa
         _, labels, _ = parts(pale)
         clear = clear | cv2.dilate(np.isin(labels, list(set(labels[clear > 0]) - {0})).astype(np.uint8), square) & (light > paper - 60)
     if narrow:
-        _, labels, _ = parts((light > paper - 12) & (spread < 12) | (clear > 0))
+        open_to = (light > paper - 12) & (spread < 12)
+        for left, top, right, bottom in solid:
+            open_to[top:bottom, left:right] = False
+        _, labels, _ = parts(open_to | (clear > 0))
         clear = np.isin(labels, list(set(labels[clear > 0]) - {0})).astype(np.uint8)
     if floor:
-        grey = (light > floor) & (spread < 16)
-        grey[:np.where((clear == 0).sum(axis=1) > 3)[0][-1] - 26] = False
-        _, labels, _ = parts(grey | (clear > 0))
+        grey, near = (light > floor) & (spread < 16), np.zeros_like(clear, bool)
+        for left, top, right, bottom in shade or [(0, np.where((clear == 0).sum(axis=1) > 3)[0][-1] - 26, None, None)]:
+            near[top:bottom, left:right] = True
+        _, labels, _ = parts(grey & near | (clear > 0))
         clear = np.isin(labels, list(set(labels[clear > 0]) - {0})).astype(np.uint8)
+    if closed:
+        clear |= closed_gaps(rgb, light, spread, paper, clear, closed, solid)
     for left, top, right, bottom, smallest, *close in gaps:
         n, labels, size = parts((light > paper - (close[0] if close else 14)) & (spread < 14))
         found = np.isin(labels, [i for i in range(1, n) if size[i] > smallest])
