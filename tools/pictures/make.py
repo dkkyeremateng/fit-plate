@@ -26,6 +26,8 @@ def run(a, b):
 # hole: smallest gap between limbs to clear, in dots (NONE: the figure
 # has white parts that look like gaps). shadow: the source draws a soft shadow on the floor, which goes too (how much of
 # the figure's height to look in, from the floor).
+# floor: the shadow is a darker grey, and the figure has a black outline to stop at (the darkest grey to clear).
+# faint: the outline is missing in places, so pale skin meets the paper there.
 # line: the source draws a line along the floor. band: the source has a band round the feet (see without_band).
 # narrow: clear thin gaps that open to the outside. gaps: clear closed ones too:
 # left, top, right and bottom of a box, and the smallest gap to clear in it, and how close to the paper's
@@ -103,7 +105,7 @@ MOVES = {
     'wall_slide': ('wall-slide', run(1, 5), run(8, 12), {'made': 'wall_slide'}),
     'elbow_press': ('supine-elbow-press', run(1, 8), run(9, 15), {'shadow': .3, 'line': True}),
     'y_raise': ('prone-y-raise', run(1, 7), run(8, 14), {}),
-    'knee_side_plank': ('kneeling-side-plank', run(1, 6), run(8, 14), {'shadow': .15, 'line': True}),
+    'knee_side_plank': ('kneeling-side-plank', run(1, 6), run(8, 14), {'narrow': True, 'floor': 60, 'faint': True}),
     'side_plank': ('side-plank', run(1, 4), run(5, 8), {'shadow': .2, 'line': True}),
     'mountain_climber': ('mountain-climber', [1, 2, 3, 4], [5, 6, 7, 8], {'hole': NONE, 'other': (run(8, 12), run(13, 16))}),
     'bicycle_crunch': ('bicycle-crunch', run(1, 5), run(5, 8), {'other': (run(9, 12), run(12, 16))}),
@@ -190,7 +192,7 @@ def without_band(rgb, frame):
     return red_thighs(np.clip(out, 0, 255).astype(np.uint8), frame)
 
 
-def cut_out(rgb, hole=250, shadow=0, line=False, narrow=False, gaps=()):
+def cut_out(rgb, hole=250, shadow=0, line=False, narrow=False, floor=0, faint=False, gaps=()):
     """Clears the paper around the figure and in the gaps between limbs, and keeps white parts of the figure."""
     light, spread = rgb.astype(np.float32).mean(axis=2), rgb.max(axis=2).astype(int) - rgb.min(axis=2)
     border = np.concatenate([light[0], light[:, 0], light[:, -1]])
@@ -211,6 +213,11 @@ def cut_out(rgb, hole=250, shadow=0, line=False, narrow=False, gaps=()):
     if narrow:
         _, labels, _ = parts((light > paper - 12) & (spread < 12) | (clear > 0))
         clear = np.isin(labels, list(set(labels[clear > 0]) - {0})).astype(np.uint8)
+    if floor:
+        grey = (light > floor) & (spread < 16)
+        grey[:np.where((clear == 0).sum(axis=1) > 3)[0][-1] - 26] = False
+        _, labels, _ = parts(grey | (clear > 0))
+        clear = np.isin(labels, list(set(labels[clear > 0]) - {0})).astype(np.uint8)
     for left, top, right, bottom, smallest, *close in gaps:
         n, labels, size = parts((light > paper - (close[0] if close else 14)) & (spread < 14))
         found = np.isin(labels, [i for i in range(1, n) if size[i] > smallest])
@@ -223,7 +230,10 @@ def cut_out(rgb, hole=250, shadow=0, line=False, narrow=False, gaps=()):
     edge = cv2.dilate(clear.astype(np.uint8), around).astype(bool) & ~clear
     edge |= cv2.dilate((edge & (light > paper - 70) & (spread < 20)).astype(np.uint8), around).astype(bool) & ~clear
     alpha = np.where(clear, 0, 1.0)
-    alpha = np.where(edge, np.clip((paper - 2 - light) / 130, 0, 1), alpha)
+    dark = 130
+    if faint:  # measured against the darkest dot close by, which is the outline where there is one
+        dark = np.clip(paper - 2 - cv2.erode(light, np.ones((5, 5), np.uint8)), 20, 130)
+    alpha = np.where(edge, np.clip((paper - 2 - light) / dark, 0, 1), alpha)
     colour = rgb.astype(np.float32)
     if line:
         alpha[floor_line(alpha)] = 0

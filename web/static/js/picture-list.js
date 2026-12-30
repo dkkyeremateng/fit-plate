@@ -67,7 +67,7 @@ export const PICTURES = {
   wall_slide: {"sheet": "wall_slide.d69d501f.webp", "still": "wall_slide-still.1e6d767a.webp", "w": 237, "h": 379, "go": [0, 1, 2, 3, 4], "back": [5, 6, 7, 8, 9]},
   elbow_press: {"sheet": "elbow_press.efbeeeb4.webp", "still": "elbow_press-still.0c9716f8.webp", "w": 486, "h": 208, "go": [0, 1, 2, 3, 4, 5, 6, 7], "back": [8, 9, 10, 11, 12, 13, 14]},
   y_raise: {"sheet": "y_raise.fe76ad63.webp", "still": "y_raise-still.f7ebc784.webp", "w": 483, "h": 194, "go": [0, 1, 2, 3, 4, 5, 6], "back": [7, 8, 9, 10, 11, 12, 13]},
-  knee_side_plank: {"sheet": "knee_side_plank.b0d49245.webp", "still": "knee_side_plank-still.caaa7f00.webp", "w": 466, "h": 302, "go": [0, 1, 2, 3, 4, 5], "back": [6, 7, 8, 9, 10, 11, 12]},
+  knee_side_plank: {"sheet": "knee_side_plank.4a42a03c.webp", "still": "knee_side_plank-still.1bb3f921.webp", "w": 466, "h": 300, "go": [0, 1, 2, 3, 4, 5], "back": [6, 7, 8, 9, 10, 11, 12]},
   side_plank: {"sheet": "side_plank.9468ff6e.webp", "still": "side_plank-still.c290b48f.webp", "w": 472, "h": 266, "go": [0, 1, 2, 3], "back": [4, 5, 6, 7]},
   mountain_climber: {"sheet": "mountain_climber.89b5852d.webp", "still": "mountain_climber-still.0d26f071.webp", "w": 478, "h": 282, "go": [0, 1, 2, 3], "back": [4, 5, 6, 7], "other": {"go": [7, 8, 9, 10, 11], "back": [12, 13, 14, 15]}},
   bicycle_crunch: {"sheet": "bicycle_crunch.41735d1d.webp", "still": "bicycle_crunch-still.b4a1423b.webp", "w": 493, "h": 213, "go": [0, 1, 2, 3, 4], "back": [4, 5, 6, 7], "other": {"go": [8, 9, 10, 11], "back": [11, 12, 13, 14, 15]}},
