@@ -249,7 +249,7 @@ actions.feel = (id, p, how) => {
   render();
 };
 actions.demoVariant = (id, variant) => { Object.assign(demoClock(id), { variant, sec: 0, fresh: true }); render(); redrawWatch(); };
-actions.watchExercise = id => watch(exercises(), id);
+actions.watchExercise = id => watch(exercises(), id, { swap: true });
 actions.watchHarder = id => { const { harder, options } = exercise(id).slot; watch([{ ...known(harder), ...options.find(o => o.exercise_id === harder) }], harder); };
 
 /* ---------------------- Answers that need the API ---------------------- */

@@ -32,24 +32,34 @@ export function makeDraft(label, mode = wantedMode()) {
     rows: {}, felt: {}, turn: state.me.id, open: null
   };
 }
+// Swaps made before starting. They stay until that workout is finished, also after closing the app.
+function withSwaps(draft) {
+  for (const slot of draft.slots) {
+    const use = state.choices.swaps[draft.label]?.[slot.planned_id];
+    if (slot.options.some(o => o.exercise_id === use) && !draft.slots.some(s => s.use === use)) slot.use = use;
+  }
+  return draft;
+}
+// Changes what fills a place in the workout. `always` is when the API has it too.
+export function swapIn(slot, use, always) {
+  slot.use = use;
+  const { label } = workout(), swaps = state.choices.swaps[label] ||= {};
+  if (always || use === slot.was) delete swaps[slot.planned_id];
+  else if (!underWay()) swaps[slot.planned_id] = use;
+  save();
+}
 let preview = null, previewOf = [];
 // The workout under way, or the one that is due as it would start.
 export function workout() {
   if (state.draft) return state.draft;
   const key = [state.training[wantedMode()], view.label || nextLabel(), wantedMode()];
   if (!preview || key.some((x, i) => x !== previewOf[i])) {
-    const before = preview;
-    preview = makeDraft(key[1]);
+    preview = withSwaps(makeDraft(key[1]));
     previewOf = key;
-    // Fetching the workouts again keeps a swap made before starting.
-    if (before?.label === preview.label) for (const slot of preview.slots) {
-      const was = before.slots.find(s => s.planned_id === slot.planned_id && s.use !== s.was);
-      if (was && slot.options.some(o => o.exercise_id === was.use) && !preview.slots.some(s => s.use === was.use)) slot.use = was.use;
-    }
   }
   return preview;
 }
-export const newPlan = () => { preview = null; view.label = null; };
+export const newPlan = () => { preview = null; view.label = null; state.choices.swaps = {}; save(); };
 
 /* ---- Exercises ---- */
 export const known = id => state.catalogue.exercises.find(e => e.id === id) || { id, name: id.replaceAll('_', ' '), equipment: [], unit: 'reps', per_side: '', is_bodyweight: true, rep_min: 1, rep_max: 1, rest_sec: 60, default_sets: 3, tip: '' };
@@ -86,7 +96,12 @@ export const hasLeft = (ex, p) => nextRow(ex, p) >= 0;
 export const isDone = ex => lifters().every(p => !hasLeft(ex, p));
 export const allRows = () => exercises().flatMap(ex => lifters().flatMap(p => setsOf(ex, p)));
 export const feltOf = (ex, p) => workout().felt[ex.id]?.[p];
-export const canSwap = ex => ex.slot.options.length > 1 && !lifters().some(p => setsOf(ex, p).some(r => r.done));
+// What could take its place: the planned one, and others that aren't in the workout yet.
+export const swapsFor = ex => {
+  const taken = workout().slots.map(s => s.use);
+  return ex.slot.options.filter(o => o.exercise_id !== ex.id && (o.exercise_id === ex.slot.planned_id || !taken.includes(o.exercise_id)));
+};
+export const canSwap = ex => swapsFor(ex).length > 0 && !lifters().some(p => setsOf(ex, p).some(r => r.done));
 export const underWay = () => !!state.draft;
 
 // The open exercise: the one tapped, otherwise the first unfinished one.
@@ -205,7 +220,7 @@ export function start() {
 export function rebuild() {
   if (!state.draft) return;
   const { id, started_at, label, short } = state.draft;
-  state.draft = { ...makeDraft(label), id, started_at, short, touched: Date.now() };
+  state.draft = { ...withSwaps(makeDraft(label)), id, started_at, short, touched: Date.now() };
   save();
 }
 export function finish() {
@@ -220,6 +235,7 @@ export function finish() {
     state.done = { id: d.id, label: d.label, mode: d.mode, name: d.name, performed_on: dayOf(at), exercises: body.exercises, new_bests: bests };
     carryOver();
   }
+  delete state.choices.swaps[d.label];
   state.stale = true;
   state.draft = null;
   Object.assign(view, { label: null, again: false, setup: false, short: null });

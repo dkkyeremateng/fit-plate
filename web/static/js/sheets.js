@@ -7,18 +7,16 @@ import { BREAKS, breaks } from './pace.js';
 import { thumb } from './demos.js';
 import { hush } from './sound.js';
 import { guide } from './follow.js';
-import { changed, current, exercise, exercises, isShared, known, pairs, together, topOf, underWay, workout } from './session.js';
+import { changed, current, exercise, exercises, isShared, known, pairs, swapIn, swapsFor, together, topOf, underWay, workout } from './session.js';
 import { app } from './hub.js';
 
 /* ---- Swap ---- */
 let swapping = null; // { id, always }
 function swapHTML() {
-  const ex = exercise(swapping.id), taken = workout().slots.map(s => s.use);
-  const options = ex.slot.options.filter(o => o.exercise_id === ex.slot.planned_id || !taken.includes(o.exercise_id)).filter(o => o.exercise_id !== ex.id);
   return `
     ${choice('How long', [[false, 'This workout'], [true, 'Every time']], swapping.always, v => act('swapAlways', v), 'page')}
     ${swapping.always && !sub.online ? '<p class="note">Changing it every time needs a connection.</p>' : ''}
-    <div class="stack" style="gap:8px">${options.map(o => `<button type="button" ${act('swapTo', o.exercise_id)} class="pick">${thumb(o.exercise_id)}<span class="grow"><span class="b">${esc(known(o.exercise_id).name)}</span><br><span class="sm muted">${esc(o.reason)}</span></span></button>`).join('')}</div>
+    <div class="stack" style="gap:8px">${swapsFor(exercise(swapping.id)).map(o => `<button type="button" ${act('swapTo', o.exercise_id)} class="pick">${thumb(o.exercise_id)}<span class="grow"><span class="b">${esc(known(o.exercise_id).name)}</span><br><span class="sm muted">${esc(o.reason)}</span></span></button>`).join('')}</div>
     <p class="sm muted">${together() ? 'This changes the exercise for both of you. ' : ''}If something hurts, stop. A swap is not a treatment for an injury.</p>`;
 }
 actions.openSwap = id => {
@@ -34,10 +32,11 @@ actions.swapTo = async use => {
       state.stale = true;
     } catch (error) { return toast(why(error)); }
   }
-  slot.use = use;
+  swapIn(slot, use, swapping.always);
   if (underWay()) workout().open = use;
   changed();
   closeSheet('swap');
+  closeSheet('watch'); // the demo it was opened from
   app.render();
   toast(`Swapped to ${known(use).name}`);
   if (state.stale) sync();

@@ -104,6 +104,59 @@ test('swapping an exercise just for today', async ({ ama, open }) => {
   await expect(page.getByRole('button', { name: /^Dumbbell Goblet Squat/ })).toBeVisible();
 });
 
+test('swapping an exercise before starting, from its demo', async ({ ama, open }) => {
+  const page = await open(ama), row = name => page.getByRole('button', { name: new RegExp(`^${name}`) });
+  const demo = name => page.getByRole('dialog', { name }), swap = page.getByRole('dialog', { name: 'Swap exercise' });
+  await row('Dumbbell Goblet Squat').click();
+  await demo('Dumbbell Goblet Squat').getByRole('button', { name: 'Swap exercise' }).click();
+  await page.goBack(); // Back and Cancel return to the demo
+  await expect(swap).toBeHidden();
+  await demo('Dumbbell Goblet Squat').getByRole('button', { name: 'Swap exercise' }).click();
+  await swap.getByRole('button', { name: /^Dumbbell Glute Bridge/ }).click();
+  await says(page, 'Swapped to Dumbbell Glute Bridge');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(row('Dumbbell Goblet Squat')).toBeHidden();
+  // It is still there after closing the app, and after starting and leaving.
+  await page.reload();
+  await expect(row('Dumbbell Glute Bridge')).toBeVisible();
+  await tap(page, 'Start workout');
+  await expect(page.getByText('Swapped in for Dumbbell Goblet Squat')).toBeVisible();
+  await tap(page, 'Leave workout');
+  await expect(row('Dumbbell Glute Bridge')).toBeVisible();
+  // Once done, the planned one is back for the next time.
+  await tap(page, 'Start workout');
+  await everySet(page);
+  await next(page, 'Finish workout');
+  await says(page, 'Workout saved');
+  await expect.poll(async () => (await ama.history())[0]?.exercises[0].exercise_id).toBe('glute_bridge');
+  await tap(page, 'Train again today');
+  await page.getByRole('button', { name: /^Do .* instead$/ }).click();
+  await expect(row('Dumbbell Goblet Squat')).toBeVisible();
+});
+
+test('swapping an exercise every time, and back to the planned one', async ({ ama, open }) => {
+  const page = await open(ama), row = name => page.getByRole('button', { name: new RegExp(`^${name}`) });
+  const swap = page.getByRole('dialog', { name: 'Swap exercise' });
+  const change = async (from, to) => {
+    await row(from).click();
+    await tap(page, 'Swap exercise');
+    await swap.getByRole('button', { name: 'Every time' }).click();
+    await swap.getByRole('button', { name: new RegExp(`^${to}`) }).click();
+    await says(page, `Swapped to ${to}`);
+    await expect(row(to)).toBeVisible();
+  };
+  const planned = async () => (await ama.api('GET', '/v1/training')).workouts[0].exercises[0].exercise_id;
+  await change('Dumbbell Goblet Squat', 'Dumbbell Glute Bridge');
+  expect(await planned()).toBe('glute_bridge');
+  await change('Dumbbell Glute Bridge', 'Dumbbell Goblet Squat');
+  expect(await planned()).toBe('goblet_squat');
+  // Exercises can be added and removed while changing the workouts, so there is no swapping there.
+  await tap(page, 'Change exercises');
+  await page.getByRole('dialog').getByRole('button', { name: /^Dumbbell Goblet Squat/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Never show me this' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Swap exercise' })).toBeHidden();
+});
+
 test('a day with little time', async ({ ama, open }) => {
   const page = await open(ama), choice = page.getByRole('group', { name: 'Time today' });
   await choice.getByRole('button', { name: '15 min' }).click();
