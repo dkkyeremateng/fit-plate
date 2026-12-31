@@ -12,7 +12,7 @@
 </script>
 
 {#snippet switches()}<div class="rule">{#each SHARES as [key, title, about] (key)}<SwitchRow name={title} {about} on={!!chosen()[key]} toggle={() => toggleShare(key)} />{/each}</div>
-  <p class="sm muted">Your calories, health answer, logged meals, pictures, reminders, notes, hidden exercises and how hard a set felt are never shared. You can change this at any time, and your choices don't have to match.</p>{/snippet}
+  <p class="sm muted">Your calories, health answer, reminders, notes, hidden exercises and how hard a set felt are never shared. What you logged and your pictures stay private too, unless you mark a meal as had together. You can change this at any time, and your choices don't have to match.</p>{/snippet}
 {#snippet trouble()}<p role="alert" class="err">{linking.error}</p>{/snippet}
 
 {#if partner}

@@ -46,7 +46,7 @@ export const extrasOn = (day: string) => logsOn(day).filter(l => !myTimes().some
 export const loggedCount = (day: string) => myTimes().filter(t => logged(day, t.id)).length;
 export const AMOUNTS = { half: ['About half', 0.5], all: ['All of it', 1], more: ['Extra', 1.5] } as const;
 export const logTitle = (l: MealLog) => mealOf(l.meal_id)?.short_name || l.name;
-export const logWords = (l: MealLog) => [l.amount === 'all' ? '' : AMOUNTS[l.amount][0], numbers() && l.kcal !== null ? `${l.kcal} kcal` : ''].filter(Boolean).join(', ');
+export const logWords = (l: MealLog) => [l.amount === 'all' ? '' : AMOUNTS[l.amount][0], numbers() && l.kcal !== null ? `${l.kcal} kcal` : '', l.with ? `with ${l.with}` : ''].filter(Boolean).join(', ').replace(/^with/, 'With');
 
 const pictures = $state<Record<string, string>>({}); // of logs whose picture still waits on this phone
 export function pictureUrl(log: MealLog) {

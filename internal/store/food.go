@@ -560,17 +560,23 @@ type MealLog struct {
 	Kcal     *int
 	Protein  *int
 	Carbs    *int
+	Fat      *int
 	Photo    *string // its tag. Nil means there is none
+
+	With         *string // the name of the partner they had it with, or nil
+	SharePhoto   bool    // that partner may see the picture
+	PartnerFirst bool    // the partner logged it first, so they aren't asked about this one
 }
 
-const logColumns = "l.id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, p.tag"
+const logColumns = `l.id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, p.tag, share_photo, with_answered = 2,
+	(SELECT u.name FROM partnerships k JOIN users u ON u.id = CASE k.user_a_id WHEN l.user_id THEN k.user_b_id ELSE k.user_a_id END WHERE k.id = l.with_link)`
 
 // MealLogs reads what someone ate from one day up to another, newest day first. Only ever for the person themselves.
 func (s *Store) MealLogs(ctx context.Context, userID, from, before string) ([]MealLog, error) {
 	list := []MealLog{}
 	return list, each(ctx, s.db, func(r *sql.Rows) error {
 		var l MealLog
-		err := r.Scan(&l.ID, &l.Date, &l.TimeID, &l.TimeName, &l.Planned, &l.MealID, &l.Name, &l.Amount, &l.Kcal, &l.Protein, &l.Carbs, &l.Photo)
+		err := r.Scan(&l.ID, &l.Date, &l.TimeID, &l.TimeName, &l.Planned, &l.MealID, &l.Name, &l.Amount, &l.Kcal, &l.Protein, &l.Carbs, &l.Fat, &l.Photo, &l.SharePhoto, &l.PartnerFirst, &l.With)
 		list = append(list, l)
 		return err
 	}, "SELECT "+logColumns+" FROM meal_logs l LEFT JOIN meal_photos p ON p.log_id = l.id WHERE user_id = ? AND logged_on >= ? AND logged_on < ? ORDER BY logged_on DESC, updated_at, l.id", userID, from, before)
@@ -584,8 +590,8 @@ func (s *Store) LastLogBefore(ctx context.Context, userID, before string) (strin
 }
 
 // SaveMealLog saves or changes a log. Sending it twice is the same as once. A log from another phone for the same meal
-// time is replaced: the newest answer counts. ErrTaken means the ID belongs to someone else.
-func (s *Store) SaveMealLog(ctx context.Context, userID string, l MealLog) error {
+// time is replaced: the newest answer counts. Who they had it with comes from t, not from l. ErrTaken means the ID belongs to someone else.
+func (s *Store) SaveMealLog(ctx context.Context, userID string, l MealLog, t Together) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		var owner string
 		err := tx.QueryRowContext(ctx, "SELECT user_id FROM meal_logs WHERE id = ?", l.ID).Scan(&owner)
@@ -600,11 +606,14 @@ func (s *Store) SaveMealLog(ctx context.Context, userID string, l MealLog) error
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO meal_logs (id, user_id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		_, err = tx.ExecContext(ctx, `INSERT INTO meal_logs (id, user_id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET logged_on = excluded.logged_on, time_id = excluded.time_id, time_name = excluded.time_name, planned = excluded.planned, meal_id = excluded.meal_id, name = excluded.name,
-				amount = excluded.amount, kcal = excluded.kcal, protein_g = excluded.protein_g, carbs_g = excluded.carbs_g, updated_at = excluded.updated_at`,
-			l.ID, userID, l.Date, l.TimeID, l.TimeName, l.Planned, l.MealID, l.Name, l.Amount, l.Kcal, l.Protein, l.Carbs, s.now())
-		return err
+				amount = excluded.amount, kcal = excluded.kcal, protein_g = excluded.protein_g, carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, updated_at = excluded.updated_at`,
+			l.ID, userID, l.Date, l.TimeID, l.TimeName, l.Planned, l.MealID, l.Name, l.Amount, l.Kcal, l.Protein, l.Carbs, l.Fat, s.now())
+		if err != nil {
+			return err
+		}
+		return saveTogether(ctx, tx, userID, l.ID, t)
 	})
 }
 

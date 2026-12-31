@@ -37,6 +37,35 @@ test('a phone with data from before there were meals opens as usual', async ({ a
   await expect(page.locator('.mrow-main').first()).toBeVisible({ timeout: 15_000 });
 });
 
+test('a phone with data from before meals were had together opens as usual', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  const page = await open(ama), date = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+  const lunch = { date, time_id: 'lunch', time_name: 'Lunch', planned: false, meal_id: null, name: 'Kenkey', amount: 'all', kcal: 500, protein_g: 30, carbs_g: 80 };
+  await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, lunch);
+  await page.reload();
+  await expect(page.locator('.tl.meal.done')).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  // A meal logged with the old version waits to be sent as well.
+  await page.context().setOffline(true);
+  await page.evaluate(([id, log]) => {
+    for (const key of Object.keys(localStorage).filter(k => /:(own|copies)$/.test(k))) {
+      const kept = JSON.parse(localStorage.getItem(key));
+      if (kept.notes) delete kept.notes.meals;
+      for (const l of kept.meals?.logs || []) for (const name of ['fat_g', 'with', 'share_photo', 'partner_first']) delete l[name];
+      if (kept.mealLogs) kept.mealLogs[id] = { ...log, id, time_id: 'dinner', time_name: 'Dinner', name: 'Fufu', photo: null };
+      localStorage.setItem(key, JSON.stringify(kept));
+    }
+  }, [randomUUID(), lunch]);
+  await page.reload();
+  await expect(page.locator('.tl.meal.done')).toHaveCount(2);
+  for (const name of ['Us', 'Meals']) await tab(page, name);
+  await tap(page, 'Edit your lunch log');
+  await expect(page.getByRole('switch', { name: /^Kofi had it too/ })).toHaveAttribute('aria-checked', 'false');
+  await tap(page, 'Cancel');
+  await page.context().setOffline(false);
+  await expect.poll(async () => (await ama.api('GET', '/v1/meals/logs')).logs.map(l => l.name).sort()).toEqual(['Fufu', 'Kenkey']);
+});
+
 test('a phone with data from before people chose how often they cook opens as usual', async ({ ama, open }) => {
   const page = await open(ama);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));

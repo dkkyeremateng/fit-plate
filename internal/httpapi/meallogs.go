@@ -40,7 +40,12 @@ type mealLogReply struct {
 	Kcal     *int    `json:"kcal"`
 	Protein  *int    `json:"protein_g"`
 	Carbs    *int    `json:"carbs_g"`
+	Fat      *int    `json:"fat_g"`
 	Photo    *string `json:"photo"`
+
+	With         *string `json:"with"`
+	SharePhoto   bool    `json:"share_photo"`
+	PartnerFirst bool    `json:"partner_first"`
 }
 
 func replyLogs(list []store.MealLog) []mealLogReply {
@@ -51,7 +56,8 @@ func replyLogs(list []store.MealLog) []mealLogReply {
 	return out
 }
 
-// listMealLogs reads what someone ate, a month at a time. Nobody else can ever ask for it.
+// listMealLogs reads what someone ate, a month at a time. Nobody else can ever ask for it. A partner only sees the name
+// and time of a meal marked as had together, under their notes.
 func (s *server) listMealLogs(w http.ResponseWriter, r *http.Request, u store.User) error {
 	before := r.URL.Query().Get("before")
 	if before == "" {
@@ -99,6 +105,11 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 		Kcal     *int    `json:"kcal"`
 		Protein  *int    `json:"protein_g"`
 		Carbs    *int    `json:"carbs_g"`
+		// The rest came later, so an older app leaves it out.
+		Fat         *int    `json:"fat_g"`
+		WithPartner *bool   `json:"with_partner"`
+		SharePhoto  *bool   `json:"share_photo"`
+		Offer       *string `json:"offer"`
 	}
 	if err := read(r, &in); err != nil {
 		return err
@@ -124,10 +135,17 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 	check(between(in.Kcal, mostLogKcal), "kcal", "Use 0 to 5,000 kcal.")
 	check(between(in.Protein, 500), "protein_g", "Use 0 to 500 g.")
 	check(between(in.Carbs, 1000), "carbs_g", "Use 0 to 1,000 g.")
+	check(between(in.Fat, 500), "fat_g", "Use 0 to 500 g.")
+	together := store.Together{With: in.WithPartner, SharePhoto: in.SharePhoto}
+	if in.Offer != nil {
+		offer, err := uuid.Parse(*in.Offer)
+		check(err == nil && len(*in.Offer) == 36, "offer", "Use the ID of the offer, or null.")
+		together.Offer = offer.String()
+	}
 	if len(wrong) > 0 {
 		return invalid(wrong...)
 	}
-	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs})
+	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs, Fat: in.Fat}, together)
 	if errors.Is(err, store.ErrTaken) {
 		return idTaken
 	} else if err != nil {

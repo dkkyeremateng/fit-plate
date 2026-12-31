@@ -184,8 +184,12 @@ export const putLog = (list: MealLog[], id: string, log: MealLog | null) => {
 async function sendLog(id: string, still: () => boolean) {
   const log = data.mealLogs[id];
   try {
-    if (log) { const { id: _, photo, ...body } = $state.snapshot(log); await call('PUT', `/v1/meals/logs/${id}`, body); } else await call('DELETE', `/v1/meals/logs/${id}`);
-    if (still() && data.meals) data.meals.logs = putLog(data.meals.logs, id, log && { ...log, photo: data.meals.logs.find(l => l.id === id)?.photo ?? null });
+    if (log) {
+      const { id: _, photo, partner_first, with: who, ...body } = $state.snapshot(log);
+      await call('PUT', `/v1/meals/logs/${id}`, { ...body, ...(who !== undefined && { with_partner: !!who }) });
+      if (log.offer && data.notes?.meals) data.notes.meals = data.notes.meals.filter(o => o.id !== log.offer);
+    } else await call('DELETE', `/v1/meals/logs/${id}`);
+    if (still() && data.meals) data.meals.logs = putLog(data.meals.logs, id, log && { ...log, offer: undefined, photo: data.meals.logs.find(l => l.id === id)?.photo ?? null });
   } catch (error: any) {
     if (error.later || error.status === 401 || !still()) throw error;
     toast(why(error));

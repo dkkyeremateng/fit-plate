@@ -80,6 +80,8 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("PUT /v1/partner/walks/{date}", s.partnerWalk)
 	mine("GET /v1/partner/notes", s.getNotes)
 	mine("POST /v1/partner/notes/seen", s.seeNotes)
+	mine("DELETE /v1/partner/notes/meals/{id}", s.declineMeal)
+	mine("GET /v1/partner/notes/meals/{id}/photo", s.offerPhoto)
 	mine("PUT /v1/partner/workouts/{id}/cheer", s.cheer)
 	mine("PUT /v1/workouts/{id}/share", s.shareWorkout)
 

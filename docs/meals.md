@@ -27,6 +27,8 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **Fasting** for 12, 14 or 16 hours works about as well as eating less in other ways [14]. 20 hours did no better than 18 in one trial [15], so it carries a warning and doesn't go with losing weight, low carb or keto.
 
+**Had together.** Someone can say their partner had a meal too. The partner is asked, and nothing goes in their day until they add it, with their own amount. They see the name and the time of that one meal, and its picture only if the other person shows it. Never how much they had, or any figures. The question goes when they answer, when the entry changes back or is deleted, when the link ends, or after a week.
+
 **No pressure.** Diet apps are linked with eating disorder symptoms, though not shown to cause them [16]. So there are no streaks or praise for eating less, figures can be hidden, and very low logs get a kind word instead of a well done.
 
 ## Food

@@ -1,5 +1,6 @@
-// A small well done between partners: one tap for a workout, and no message. And a workout you choose to send.
+// A small well done between partners: one tap for a workout, and no message. A workout you choose to send, and a meal you had together.
 import { call, why } from './api';
+import { allLogs } from './meals.svelte';
 import { data, save, saveCopies } from './store.svelte';
 import { news } from './partner.svelte';
 import { toast } from './ui.svelte';
@@ -17,3 +18,7 @@ export const cheer = (id: string) => later(() => call('PUT', `/v1/partner/workou
 export const shareWorkout = (id: string) => later(() => call('PUT', `/v1/workouts/${id}/share`), () => toast(`${data.partner.name} will see this workout`));
 // Everything they sent has been looked at.
 export const sawNotes = () => { const id = newShare()?.workout_id; return later(() => call('POST', '/v1/partner/notes/seen'), () => { if (id) seenIt(id); }); };
+
+// Meals they say you had together. One you logged by yourself needs no answer, also before the API knows.
+export const offers = () => data.partner ? (data.notes?.meals || []).filter(o => !allLogs().some(l => l.offer === o.id || l.date === o.date && (o.time_id && l.time_id === o.time_id ? l.with || l.meal_id && l.meal_id === o.meal_id : !(o.time_id && l.time_id) && l.with && l.meal_id && l.meal_id === o.meal_id))) : [];
+export const notNow = (id: string) => later(() => call('DELETE', `/v1/partner/notes/meals/${id}`), () => {});

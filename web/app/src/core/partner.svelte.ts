@@ -7,7 +7,7 @@ import { ask, closeSheet, isOpen, openSheet, toast } from './ui.svelte';
 export const SHARES: [string, string, string][] = [
   ['workouts', 'Workouts and walks', 'Finished workouts, bests, walks and weekly goals, including earlier ones. The shared streak needs this on for both of you.'],
   ['weight', 'Weight', 'Your weight chart, average and change, including earlier weights.'],
-  ['meals', 'Planned meals', 'The names of the meals you plan, this week and next. Never your calories, targets, eating plan or what you really had.'],
+  ['meals', 'Planned meals', 'The names of the meals you plan, this week and next. Never your calories, targets or eating plan.'],
   ['log_for_me', 'Log for me', 'They can record your sets when you train on one phone, and your walks together.']
 ];
 type Shares = Record<string, boolean>;

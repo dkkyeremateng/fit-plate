@@ -24,12 +24,27 @@ type sentReply struct {
 	NewBests    []bestReply `json:"new_bests"`
 }
 
-type notesReply struct {
-	Cheered  []string     `json:"cheered"`
-	Shared   []string     `json:"shared"`
-	Cheers   []cheerReply `json:"cheers"`
-	Workouts []sentReply  `json:"workouts"`
+// togetherReply is a meal the partner says you had together. It leaves out how much they had and every figure.
+type togetherReply struct {
+	ID       string  `json:"id"`
+	Date     string  `json:"date"`
+	TimeID   *string `json:"time_id"`
+	TimeName string  `json:"time_name"`
+	MealID   *string `json:"meal_id"`
+	Name     string  `json:"name"`
+	Photo    *string `json:"photo"`
 }
+
+type notesReply struct {
+	Cheered  []string        `json:"cheered"`
+	Shared   []string        `json:"shared"`
+	Cheers   []cheerReply    `json:"cheers"`
+	Workouts []sentReply     `json:"workouts"`
+	Meals    []togetherReply `json:"meals"`
+}
+
+// offersFrom is the first day of the meals you are asked about: a week, like the days you can log for.
+func (s *server) offersFrom(u store.User) string { return training.AddDays(s.today(u), -6) }
 
 func (s *server) getNotes(w http.ResponseWriter, r *http.Request, u store.User) error {
 	p, err := s.sees(r, u)
@@ -40,7 +55,16 @@ func (s *server) getNotes(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
-	out := notesReply{[]string{}, []string{}, []cheerReply{}, []sentReply{}}
+	offers, err := s.store.MealOffers(r.Context(), u.ID, s.offersFrom(u))
+	if errors.Is(err, store.ErrNotFound) {
+		return noPartner // unlinked a moment ago
+	} else if err != nil {
+		return err
+	}
+	out := notesReply{[]string{}, []string{}, []cheerReply{}, []sentReply{}, []togetherReply{}}
+	for _, o := range offers {
+		out.Meals = append(out.Meals, togetherReply(o))
+	}
 	var fresh map[string][]training.NewBest
 	for _, n := range list {
 		x := n.Workout
@@ -125,4 +149,27 @@ func (s *server) seeNotes(w http.ResponseWriter, r *http.Request, u store.User) 
 		return err
 	}
 	return s.getNotes(w, r, u)
+}
+
+// declineMeal keeps a meal had together out of your day. Your partner isn't told.
+func (s *server) declineMeal(w http.ResponseWriter, r *http.Request, u store.User) error {
+	id, err := logID(r)
+	if err != nil {
+		return err
+	}
+	if err := s.store.AnswerMealOffer(r.Context(), u.ID, id); errors.Is(err, store.ErrNotFound) {
+		return noPartner
+	} else if err != nil {
+		return err
+	}
+	return s.getNotes(w, r, u)
+}
+
+func (s *server) offerPhoto(w http.ResponseWriter, r *http.Request, u store.User) error {
+	id, err := logID(r)
+	if err != nil {
+		return err
+	}
+	raw, tag, err := s.store.OfferPhoto(r.Context(), u.ID, id, s.offersFrom(u))
+	return replyPicture(w, r, raw, tag, err)
 }

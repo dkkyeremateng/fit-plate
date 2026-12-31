@@ -421,3 +421,6 @@
 .cook-row .dish { flex: none; width: 60px; } .cook-row b { display: block; overflow-wrap: anywhere; } .cook-row .sm { color: var(--ink-2); }
 .cook-card .thaw { line-height: 1.4; } .cook-card .rule + .thaw { padding-top: 12px; border-top: 1px solid var(--line); }
 .warm, .store { display: grid; gap: 8px; line-height: 1.45; }
+
+/* A meal your partner says you had together. */
+.them-meal { margin-bottom: 18px; } .them-meal .dish { width: 64px; } .them-meal.them-shout .grow { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; } .them-meal { min-width: 0; } .side-panel .them-meal { margin: 0; }

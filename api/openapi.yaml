@@ -631,7 +631,7 @@ paths:
     get:
       tags: [Partner]
       operationId: getPartnerNotes
-      summary: Cheers, and workouts sent between you
+      summary: Cheers, workouts sent between you, and meals you had together
       responses:
         '200': { $ref: '#/components/responses/PartnerNotes' }
         default: { $ref: '#/components/responses/Problem' }
@@ -642,6 +642,30 @@ paths:
       summary: Say you have looked at everything your partner sent
       responses:
         '200': { $ref: '#/components/responses/PartnerNotes' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/notes/meals/{id}:
+    parameters:
+      - $ref: '#/components/parameters/LogID'
+    delete:
+      tags: [Partner]
+      operationId: declinePartnerMeal
+      summary: Say no to adding a meal you had together to your day
+      description: |
+        Your partner isn't told. To add the meal instead, save your own log with `PUT /v1/meals/logs/{id}`, and send this ID as its `offer`.
+      responses:
+        '200': { $ref: '#/components/responses/PartnerNotes' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/notes/meals/{id}/photo:
+    parameters:
+      - $ref: '#/components/parameters/LogID'
+    get:
+      tags: [Partner]
+      operationId: getPartnerMealPhoto
+      summary: The picture of a meal you had together
+      description: Only when your partner chose to show it, and only until you answer. Send `If-None-Match` to skip the download.
+      responses:
+        '200': { description: The picture, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '304': { description: You already have it }
         default: { $ref: '#/components/responses/Problem' }
   /v1/partner/workouts/{id}/cheer:
     parameters:
@@ -1392,7 +1416,7 @@ paths:
       tags: [Meals]
       operationId: listMealLogs
       summary: What you had, a month at a time
-      description: Private. A partner never gets any of it.
+      description: Private. A partner only gets the name and time of a meal you had together, and its picture if you say so. See `PUT /v1/meals/logs/{id}`.
       parameters:
         - { name: before, in: query, description: '`next_before` from the page before.', schema: { type: string, format: date } }
       responses:
@@ -1417,6 +1441,7 @@ paths:
       description: |
         Make the ID on the phone, so sending twice is harmless. Send the figures you showed. They stay as they are when a recipe changes later.
         There is one log for each meal time of a day, so a new one takes the place of the old.
+        With `with_partner`, your partner is asked if the meal goes in their day too. Without a partner it is ignored.
       requestBody:
         required: true
         content:
@@ -1436,6 +1461,10 @@ paths:
                 kcal: { type: integer, nullable: true, minimum: 0, maximum: 5000 }
                 protein_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
                 carbs_g: { type: integer, nullable: true, minimum: 0, maximum: 1000 }
+                fat_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
+                with_partner: { type: boolean, description: You had it together. Leave it out to keep what was there. }
+                share_photo: { type: boolean, description: Your partner may see the picture of a meal you had together. Leave it out to keep what was there. }
+                offer: { type: string, nullable: true, description: The ID from the partner's notes that this log answers. They aren't asked again. }
       responses:
         '204': { description: Saved }
         default: { $ref: '#/components/responses/Problem' }
@@ -1977,7 +2006,7 @@ components:
         application/json:
           schema:
             type: object
-            required: [cheered, shared, cheers, workouts]
+            required: [cheered, shared, cheers, workouts, meals]
             properties:
               cheered: { type: array, items: { type: string }, description: Workouts of your partner that you cheered. }
               shared: { type: array, items: { type: string }, description: Your workouts that you sent. }
@@ -2004,6 +2033,20 @@ components:
                     performed_on: { type: string, format: date }
                     sets: { type: integer }
                     new_bests: { type: array, items: { $ref: '#/components/schemas/BestSet' } }
+              meals:
+                type: array
+                description: Meals of the last 7 days your partner says you had together, and you haven't added or said no to. Never how much they had, or any figures.
+                items:
+                  type: object
+                  required: [id, date, time_id, time_name, meal_id, name, photo]
+                  properties:
+                    id: { $ref: '#/components/schemas/ID' }
+                    date: { type: string, format: date }
+                    time_id: { type: string, nullable: true }
+                    time_name: { type: string }
+                    meal_id: { type: string, nullable: true, description: It may be a meal of their own that you can't see. Use the name then. }
+                    name: { type: string }
+                    photo: { type: string, nullable: true, description: Null unless they chose to show the picture. }
     Problem:
       description: Something was wrong. `code` is fixed, so apps can rely on it; the text may change.
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
@@ -3024,7 +3067,7 @@ components:
         grams: { type: integer, description: 'The protein it has, or the most carbs it may have.' }
     MealLog:
       type: object
-      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, photo]
+      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, with, share_photo, partner_first]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         date: { type: string, format: date }
@@ -3037,7 +3080,11 @@ components:
         kcal: { type: integer, nullable: true }
         protein_g: { type: integer, nullable: true }
         carbs_g: { type: integer, nullable: true }
+        fat_g: { type: integer, nullable: true }
         photo: { type: string, nullable: true, description: Changes with every new picture. }
+        with: { type: string, nullable: true, description: The name of the partner you had it with. }
+        share_photo: { type: boolean, description: That partner may see the picture. }
+        partner_first: { type: boolean, description: "It answered your partner's `offer`, so they aren't asked about it." }
     Meals:
       type: object
       required: [today, settings, numbers, day, carb_limit_g, check_in, kitchen, weeks, pots, sizes, logs, own]

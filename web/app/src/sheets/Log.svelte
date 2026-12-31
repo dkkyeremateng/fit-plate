@@ -1,15 +1,17 @@
 <script lang="ts" module>
-  // What you had: the planned meal or something else, how much of it, and a picture if you like. Only you see it.
+  // What you had: the planned meal or something else, how much of it, and a picture if you like. Only you see it, apart from the name of a meal you had with your partner.
   import { mealOf, type Meal } from '../core/food.svelte';
   import { fullName, logged, myTimes, pictureUrl, planned } from '../core/meals.svelte';
   import { shrink } from '../core/photos';
-  import { today } from '../core/store.svelte';
-  import type { MealLog, Plate } from '../core/types';
+  import { data, today } from '../core/store.svelte';
+  import type { MealLog, MealOffer, Plate } from '../core/types';
   import { openSheet, toast } from '../core/ui.svelte';
+  import { lower } from '../core/words';
   // What one whole portion holds.
-  interface Base { meal_id: string | null; name: string; kcal: number | null; protein_g: number | null; carbs_g: number | null }
+  interface Base { meal_id: string | null; name: string; kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null }
   interface Draft {
-    old: MealLog | null; date: string; time_id: string | null; time_name: string; plan: Base | null; what: 'plan' | 'other'; was: Base | null; meal_id: string; name: string; kcal: number | null;
+    old: MealLog | null; date: string; time_id: string | null; time_name: string; plan: Base | null; what: 'plan' | 'other'; was: Base | null; meal_id: string; name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null;
+    who: string; together: boolean; show: boolean; offer: MealOffer | null; extra: string; // who: the partner it can be with. show: they may see the picture
     amount: MealLog['amount']; picture: Blob | null | undefined; url: string; wrong: string; busy: boolean;
   }
   const open = $state<{ now: Draft | null }>({ now: null });
@@ -19,18 +21,30 @@
     if (old) return editLog(old);
     begin(null, day, time, time ? myTimes().find(t => t.id === time)?.name || 'Meal' : 'Extra');
   }
+  // A meal your partner says you had together. The amount and the figures are your own.
+  export function openOffer(offer: MealOffer) {
+    const mine = myTimes().find(t => t.id === offer.time_id), taken = !!mine && !!logged(offer.date, mine.id), time = taken ? undefined : mine;
+    begin(null, offer.date, time?.id || null, time?.name || 'Extra', offer);
+    const now = open.now!;
+    if (taken) now.extra = `You already logged ${lower(mine.name)}, so this goes in as something extra.`;
+    if (offer.photo) fetch(`/v1/partner/notes/meals/${offer.id}/photo?v=${offer.photo}`).then(async answer => {
+      const picture = answer.ok && await shrink(await answer.blob());
+      if (picture && open.now === now && now.picture === undefined) Object.assign(now, { picture, url: URL.createObjectURL(picture) });
+    }).catch(error => console.warn('Their picture could not be fetched', error));
+  }
   // Nothing, when some food values of the meal aren't known.
-  const figures = (meal: Meal, plate: Plate) => meal.unknown ? { kcal: null, protein_g: null, carbs_g: null } : { kcal: plate.kcal, protein_g: plate.protein_g, carbs_g: plate.carbs_g };
+  const figures = (meal: Meal, plate: Plate) => meal.unknown ? { kcal: null, protein_g: null, carbs_g: null, fat_g: null } : { kcal: plate.kcal, protein_g: plate.protein_g, carbs_g: plate.carbs_g, fat_g: plate.fat_g };
   export const editLog = (log: MealLog) => begin(log, log.date, log.time_id, log.time_name);
-  function begin(old: MealLog | null, date: string, time_id: string | null, time_name: string) {
-    const whole = (n: number | null) => n === null ? null : n / BY[old!.amount];
-    const was = old && { meal_id: old.meal_id, name: old.name, kcal: whole(old.kcal), protein_g: whole(old.protein_g), carbs_g: whole(old.carbs_g) };
+  function begin(old: MealLog | null, date: string, time_id: string | null, time_name: string, offer: MealOffer | null = null) {
+    const whole = (n?: number | null) => n === null || n === undefined ? null : n / BY[old!.amount];
+    const was = old && { meal_id: old.meal_id, name: old.name, kcal: whole(old.kcal), protein_g: whole(old.protein_g), carbs_g: whole(old.carbs_g), fat_g: whole(old.fat_g) };
     const now = time_id ? planned(date, time_id) : undefined, meal = mealOf(now?.meal_id);
     const plan = old?.planned ? was : meal && now?.plate ? { meal_id: meal.id, name: fullName(meal, now.plate.side), ...figures(meal, now.plate) } : null;
-    const other = old && !old.planned;
+    const from = offer || (old && !old.planned ? old : null), other = !!from && !(offer && plan?.meal_id && plan.meal_id === offer.meal_id), listed = mealOf(from?.meal_id)?.id || '', typed = old && other && !listed ? old : null;
     open.now = {
-      old, date, time_id, time_name, plan, was, what: other || !plan ? 'other' : 'plan', meal_id: other && mealOf(old.meal_id) ? old.meal_id! : '', name: other && !mealOf(old.meal_id) ? old.name : '',
-      kcal: other && !mealOf(old.meal_id) ? old.kcal : null, amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false
+      old, date, time_id, time_name, plan, was, what: other || !plan ? 'other' : 'plan', meal_id: other ? listed : '', name: other && !listed ? from!.name.slice(0, 60) : '',
+      kcal: typed?.kcal ?? null, protein: typed?.protein_g ?? null, carbs: typed?.carbs_g ?? null, fat: typed?.fat_g ?? null,
+      who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false
     };
     openSheet('log', { title: time_name === 'Extra' ? 'Something else you had' : time_name, close: 'Cancel', onClose() { if (open.now?.picture) URL.revokeObjectURL(open.now.url); open.now = null; } });
   }
@@ -43,7 +57,8 @@
   import { ask, closeSheet } from '../core/ui.svelte';
   import Choice from '../parts/Choice.svelte';
   import Radio from '../parts/Radio.svelte';
-  const d = $derived(open.now), quiet = $derived(!numbers());
+  import SwitchRow from '../parts/SwitchRow.svelte';
+  const d = $derived(open.now), quiet = $derived(!numbers()), first = $derived(!!d && (!!d.offer || !!d.old?.partner_first)); // first: they logged it before you
   const list = $derived([...library()!.meals].sort((a, b) => a.short_name.localeCompare(b.short_name)));
   const days = $derived(d ? [...new Set([...Array(7).keys()].map(n => addDays(today(), -n)).concat(d.date))].sort().reverse() : []);
   async function add(event: Event & { currentTarget: HTMLInputElement }) {
@@ -73,7 +88,8 @@
     }
     if (!d.name.trim()) return 'Say what you had, or choose a meal from the list.';
     if (d.kcal !== null && !(d.kcal >= 0 && d.kcal <= 5000)) return 'Enter calories between 0 and 5000, or leave it empty.';
-    return { meal_id: null, name: d.name.trim(), kcal: d.kcal, protein_g: null, carbs_g: null };
+    for (const [n, most, words] of [[d.protein, 500, 'protein'], [d.carbs, 1000, 'carbs'], [d.fat, 500, 'fat']] as [number | null, number, string][]) if (n !== null && !(n >= 0 && n <= most)) return `Enter ${words} between 0 and ${most} g, or leave it empty.`;
+    return { meal_id: null, name: d.name.trim(), kcal: d.kcal, protein_g: d.protein, carbs_g: d.carbs, fat_g: d.fat };
   }
   async function keep(event: SubmitEvent) {
     event.preventDefault();
@@ -84,20 +100,24 @@
     const amount = whole.meal_id ? d.amount : 'all', hide = settings().health_condition === true, part = (n: number | null, near = 1) => n === null || hide ? null : Math.round(n * BY[amount] / near) * near;
     Object.assign(d, { busy: true, wrong: '' });
     const log: MealLog = { id: d.old?.id || crypto.randomUUID(), date: d.date, time_id: d.time_id, time_name: d.time_name, planned: d.what === 'plan', meal_id: whole.meal_id, name: whole.name, amount,
-      kcal: part(whole.kcal, whole.meal_id ? 10 : 1), protein_g: part(whole.protein_g), carbs_g: part(whole.carbs_g), photo: d.old?.photo ?? null };
+      kcal: part(whole.kcal, whole.meal_id ? 10 : 1), protein_g: part(whole.protein_g), carbs_g: part(whole.carbs_g), fat_g: part(whole.fat_g), photo: d.old?.photo ?? null,
+      with: d.together && d.who || null, share_photo: d.together && d.show, partner_first: d.old?.partner_first || !!d.offer, ...(d.offer && { offer: d.offer.id }) };
     try { await saveLog(log, $state.snapshot(d.picture) as Blob | null | undefined); } catch (error) {
       console.error('A meal could not be kept', error);
       Object.assign(d, { busy: false, wrong: "The picture couldn't be kept on this phone. Remove it to save the meal without one." });
       return;
     }
-    toast(d.old ? 'Entry updated' : d.time_id ? `${d.time_name} logged` : 'Meal logged');
+    toast(d.old ? 'Entry updated' : `${d.time_id ? d.time_name : 'Meal'} logged${log.with ? ` with ${log.with}` : ''}`);
     closeSheet('log');
   }
   const remove = () => ask({ title: 'Delete this entry?', body: d!.url ? 'The meal and its picture are removed for good.' : 'The meal is removed from what you logged.', yes: 'Delete', no: 'Keep it', danger: true, onYes() { removeLog(d!.old!.id); closeSheet('log'); toast('Entry deleted'); } });
 </script>
 
+{#snippet grams(name: string, most: number, get: () => number | null, set: (n: number | null) => void)}<label class="field-l">{name}<input type="number" inputmode="decimal" min="0" max={most} step="any" autocomplete="off" bind:value={get, set} class="input" /></label>{/snippet}
+
 {#if d}<form onsubmit={keep} novalidate class="stack">
   {#if d.time_id || d.old}<p class="muted">{niceDay(d.date)}</p>{:else}<label class="field-l">Which day<select bind:value={d.date} class="input">{#each days as day (day)}<option value={day}>{niceDay(day)}</option>{/each}</select></label>{/if}
+  {#if d.extra}<p class="note info">{d.extra}</p>{/if}
   <section class="slab"><h3>What did you have?</h3>
     {#if d.plan}<div role="radiogroup" aria-label="What you had" class="rule">
       <Radio name={d.plan.name} about={quiet || d.plan.kcal === null ? 'The planned meal' : `The planned meal, ${Math.round(d.plan.kcal / 10) * 10} kcal`} on={d.what === 'plan'} pick={() => { d.what = 'plan'; }} />
@@ -105,12 +125,16 @@
     {#if d.what === 'other'}
       <label class="field-l">A meal from the list<select bind:value={d.meal_id} class="input"><option value="">Not on the list</option>{#each list as m (m.id)}<option value={m.id}>{m.short_name}</option>{/each}</select></label>
       {#if !d.meal_id}<label class="field-l">What was it?<input bind:value={d.name} maxlength="60" autocomplete="off" placeholder="Jollof and chicken, for example" class="input" /></label>
-        {#if !quiet}<label class="field-l">Calories, if you know them<input type="number" inputmode="numeric" min="0" max="5000" autocomplete="off" bind:value={d.kcal} class="input" /></label>{/if}{/if}{/if}
+        {#if !quiet}<label class="field-l">Calories, if you know them<input type="number" inputmode="numeric" min="0" max="5000" autocomplete="off" bind:value={d.kcal} class="input" /></label>
+          <div class="three">{@render grams('Protein', 500, () => d.protein, n => { d.protein = n; })}{@render grams('Carbs', 1000, () => d.carbs, n => { d.carbs = n; })}{@render grams('Fat', 500, () => d.fat, n => { d.fat = n; })}</div>
+          <p class="sm muted">In grams, for example from the packet. Leave empty what you don't know.</p>{/if}{/if}{/if}
     {#if d.what === 'plan' || d.meal_id}<div class="stack" style="gap:8px"><p class="b">How much of it?</p><Choice label="How much" options={Object.entries(AMOUNTS).map(([key, [words]]) => [key as MealLog['amount'], words])} value={d.amount} pick={v => { d.amount = v; }} /></div>{/if}</section>
+  {#if d.who}<section class="slab"><SwitchRow name="{d.who} had it too" about={first ? `They logged it first, so they have it in their day.` : `They can add it to their own day with one tap. They see the meal and the time, not how much you had or your calories.`} on={d.together} toggle={() => { d.together = !d.together; }} /></section>{/if}
   <section class="slab"><h3>Picture</h3>
     {#if d.url}<img src={d.url} alt="What you had" class="log-photo" />{/if}
     <div class={{ pair: !!d.url }}><label class="btn {d.url ? 'quiet' : 'soft'} file"><input type="file" accept="image/*" onchange={add} />{d.url ? 'Change picture' : 'Add a picture'}</label>{#if d.url}<button type="button" onclick={drop} class="btn quiet">Remove picture</button>{/if}</div>
-    <p class="sm muted">Optional. Only you can see your pictures, and they come with you to a new phone. The app doesn't guess calories from them.</p></section>
+    {#if d.url && d.together && !first}<SwitchRow name="Show {d.who} this picture" about="They can keep it with their own entry." on={d.show} toggle={() => { d.show = !d.show; }} />{/if}
+    <p class="sm muted">Optional. Only you can see your pictures{d.together && !first ? ', unless you show one here' : ''}, and they come with you to a new phone. The app doesn't guess calories from them.</p></section>
   <p role="alert" class="err">{d.wrong}</p>
   <button type="submit" disabled={d.busy} class="btn big">{d.old ? 'Save changes' : 'Save'}</button>
   {#if d.old}<button type="button" onclick={remove} class="btn danger">Delete this entry</button>{/if}
