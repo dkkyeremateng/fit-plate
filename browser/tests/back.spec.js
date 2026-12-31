@@ -33,3 +33,17 @@ test('the installed Android app asks before it closes', async ({ ama, open }, { 
   await back(page);
   await expect(question(page)).toContainText('Close FitPlate?');
 });
+
+test('a wrong count of steps after a reload never leaves the app', async ({ ama, open }) => {
+  const page = await open(ama);
+  await page.evaluate(() => history.replaceState({ steps: 1 }, '')); // what a reload in the middle of opening something can leave
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(page.url()).toContain('127.0.0.1');
+  await tap(page, 'Your account');
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+  await back(page);
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+});

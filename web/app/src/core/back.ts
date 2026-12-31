@@ -9,12 +9,26 @@ export function backChanged() {
   waiting = true;
   setTimeout(() => { waiting = false; settle(); });
 }
+// A page that reloads just as something opens can end up lower in the history than its steps say. Counting back from there would
+// leave the app, so where the browser can name its own pages, go to the right one by name. It only names pages of this app.
+function goBack(extra: number) {
+  const { navigation } = window as any, at = navigation?.currentEntry?.index;
+  if (!(at >= 0)) return history.go(-extra);
+  if (at === 0) { // nothing of ours is below, so only the count was wrong
+    history.replaceState({ steps: layers() }, '');
+    clearTimeout(moving);
+    moving = 0;
+    return;
+  }
+  const { committed, finished } = navigation.traverseTo(navigation.entries()[Math.max(0, at - extra)].key);
+  for (const done of [committed, finished]) done.catch(() => {}); // something else moved first, and that says so itself
+}
 function settle() {
   if (moving) return; // carries on when the browser has moved
   const extra = steps() - layers();
   if (extra > 0) {
     moving = setTimeout(() => { moving = 0; }, 1000); // in case it never says so
-    history.go(-extra);
+    goBack(extra);
   } else for (let n = steps() + 1; n <= layers(); n++) history.pushState({ steps: n }, '');
 }
 export function startBack(count: () => number, close: () => void) {
