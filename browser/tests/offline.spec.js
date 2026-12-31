@@ -37,6 +37,35 @@ test('a phone with data from before there were meals opens as usual', async ({ a
   await expect(page.locator('.mrow-main').first()).toBeVisible({ timeout: 15_000 });
 });
 
+test('a phone with data from before people chose how often they cook opens as usual', async ({ ama, open }) => {
+  const page = await open(ama);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await page.evaluate(() => {
+    const food = JSON.parse(localStorage.getItem('fitplate:food'));
+    for (const m of food.meals) for (const name of ['ahead', 'freezes', 'side_ahead']) delete m[name];
+    localStorage.setItem('fitplate:food', JSON.stringify(food));
+    for (const key of Object.keys(localStorage).filter(k => k.endsWith(':copies'))) {
+      const { meals } = JSON.parse(localStorage.getItem(key)), kept = JSON.parse(localStorage.getItem(key));
+      delete meals.pots;
+      delete meals.kitchen.cooking;
+      for (const w of meals.weeks) for (const d of w.days) for (const m of d.meals) delete m.cook_on;
+      localStorage.setItem(key, JSON.stringify({ ...kept, meals }));
+    }
+  });
+  await page.context().setOffline(true);
+  await page.reload();
+  for (const name of ['Market', 'You', 'Meals']) await tab(page, name);
+  await page.locator('.mrow-main').nth(1).click();
+  await tap(page, 'Cook');
+  await expect(page.getByRole('heading', { name: 'For one serving' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await tap(page, 'Swap lunch');
+  await expect(page.getByRole('button', { name: 'Pick one for me' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^How often you cook/ }).click();
+  await expect(page.getByRole('radio', { name: /^Every day/ })).toBeChecked();
+});
+
 test('a phone with data from before people could add their own food opens as usual', async ({ ama, open }) => {
   const page = await open(ama);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));

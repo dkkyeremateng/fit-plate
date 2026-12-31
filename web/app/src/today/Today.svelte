@@ -3,6 +3,7 @@
   import { eatingHours, lowWeight, ready } from '../core/meals.svelte';
   import { today } from '../core/store.svelte';
   import { wide } from '../core/wide.svelte';
+  import CookCard from '../meals/CookCard.svelte';
   import Detail from '../meals/Detail.svelte';
   import FastBlock from '../meals/FastBlock.svelte';
   import FastCard from '../meals/FastCard.svelte';
@@ -30,13 +31,13 @@
   <div class="week-view"><Calendar now={next} {sel} />
     <aside class="side-panel" aria-label="Details">{#if advice}<Suits {advice} />{/if}
       <section class="panel-card" data-tone={toneOf(sel.kind)}>{#key JSON.stringify(sel)}{#if sel.kind === 'meal'}<Detail day={sel.day} time={sel.time} />{:else if sel.kind === 'fast' && eatingHours()}<FastBlock />{:else}<WorkoutBlock />{/if}{/key}</section>
-      <AnyTime /><PartnerLine /></aside></div>
+      <CookCard {day} /><AnyTime /><PartnerLine /></aside></div>
 {:else}
   <div class="zone forest"><Strip /></div>
   <div class="day-view">
     <div class="day-line">{#if advice}<Suits {advice} />{/if}{#if here && low}<FastCard />{/if}{#if here && !next && ready()}<DayDone {items} />{/if}
       {#key day}<Line {day} />{/key}
       {#if !here}<button type="button" onclick={() => seeDay(today())} class="btn quiet">Back to today</button>{/if}</div>
-    <div class="day-side">{#if here}<AnyTime />{/if}<PartnerLine /></div>
+    <div class="day-side"><CookCard {day} />{#if here}<AnyTime />{/if}<PartnerLine /></div>
   </div>
 {/if}

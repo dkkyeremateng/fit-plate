@@ -1,8 +1,9 @@
 <script lang="ts">
   // The market list: a walk past the stalls. What is ticked goes to the basket at the end.
   import { tick, untrack } from 'svelte';
+  import { flipFreezer } from '../core/cooking.svelte';
   import { foodOf, library } from '../core/food.svelte';
-  import { addThing, BIG, change, changing, groupsOf, isBig, isRaw, longDay, look, shopFor, shopping, shortDay, STALLS, stays, storeWords, untickAll, untickWeekly, type Shown } from '../core/market.svelte';
+  import { addThing, BIG, changing, groupsOf, isBig, isRaw, longDay, look, shopFor, shopping, shortDay, STALLS, stays, storeWords, untickAll, untickWeekly, type Shown } from '../core/market.svelte';
   import { data, save, sub, today } from '../core/store.svelte';
   import { ask } from '../core/ui.svelte';
   import { wide } from '../core/wide.svelte';
@@ -70,7 +71,7 @@
       <p class="sm b shop-count" role="status">{got.length} of {rows.length} in your basket</p>{/if}</div>
   <div class="page-in">
     {#if list}
-      {#if big || rows.some(isRaw)}<div class="freezer"><SwitchRow name="We have a freezer" about={big ? `Buy fish and meat for ${big.weeks} too` : 'Buy fish and meat once, and freeze some'} on={data.market.has_freezer} toggle={() => change('PATCH', '', { has_freezer: !data.market!.has_freezer })} disabled={changing.busy} /></div>{/if}
+      {#if big || rows.some(isRaw)}<div class="freezer"><SwitchRow name="We have a freezer" about={big ? `Buy fish and meat for ${big.weeks} too` : 'Buy fish and meat once, and freeze some'} on={data.market.has_freezer} toggle={flipFreezer} disabled={changing.busy} /></div>{/if}
       {#if !rows.length}<div class="empty"><p>{list.covered.length ? 'Nothing to buy. Your bigger shop covers it all.' : 'Nothing to buy. There are no meals planned for these days.'}</p></div>{/if}
       <div class="stalls">{#each stalls.filter(s => s.left.length) as s (s.colour)}{const left = $derived(s.left.filter(r => !r.done).length)}
         <section class={['stall', s.colour, { shut: shut(s.colour) }]} id="stall-{s.colour}">{@render head(s.colour, s.title, left ? `${left} to buy` : 'All done')}

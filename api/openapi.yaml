@@ -1383,6 +1383,7 @@ paths:
               additionalProperties: false
               properties:
                 meal_id: { type: string, nullable: true, description: Null picks something else that suits everyone who eats it. }
+                whole_pot: { type: boolean, description: 'Change every meal from today on that comes out of the same pot, not only this one.' }
       responses:
         '200': { $ref: '#/components/responses/Meals' }
         default: { $ref: '#/components/responses/Problem' }
@@ -1610,6 +1611,28 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Market' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/cooking:
+    put:
+      tags: [Meals]
+      operationId: setCooking
+      summary: Say how often you cook lunch and dinner
+      description: |
+        One pot then feeds more than one day, from the fridge or the freezer. Lunches and dinners from `from` on get planned again. What is cooked
+        already gets eaten first. It counts for everyone in the kitchen. Breakfast and snacks are always made fresh.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [every]
+              properties:
+                every: { type: integer, enum: [1, 2, 3, 7], description: 'Days from one cooking day to the next. 7 needs a freezer, and otherwise fails with `no_freezer`.' }
+                from: { type: string, format: date, nullable: true, description: 'The first cooking day, today at the earliest and within `every` days. Today when left out.' }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/kitchen/ask:
     put:
       tags: [Meals]
@@ -1631,7 +1654,7 @@ paths:
       operationId: joinKitchen
       summary: Share the kitchen of your partner, who asked
       description: |
-        Their plan and market list become the ones for both, and yours go. Foods and meals that either of you added are there for both. Say before they join what the other can see: the planned meals, how much of each
+        Their plan, cooking days and market list become the ones for both, and yours go. Foods and meals that either of you added are there for both. Say before they join what the other can see: the planned meals, how much of each
         side the other one gets, and whether a meal suits them. Never calories, targets, health answers or logs.
       responses:
         '200': { $ref: '#/components/responses/Meals' }
@@ -2130,7 +2153,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, too_many, in_a_meal, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, no_freezer, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, too_many, in_a_meal, server_error]
         title: { type: string }
         fields:
           type: array
@@ -2929,6 +2952,9 @@ components:
         vegetarian: { type: boolean }
         only_chosen: { type: boolean, description: Never planned by itself. Not everyone eats it. }
         minutes: { type: integer }
+        ahead: { type: integer, enum: [2, 3], description: 'How many days a pot of it feeds from the fridge, counting the day you cook it. Left out: eat it fresh.' }
+        freezes: { type: boolean, description: What is left can go in the freezer. }
+        side_ahead: { type: boolean, description: 'Its side cooks with it, and keeps as long. Any other side is made fresh.' }
         oil: { type: string }
         tip: { type: string }
         veg: { type: string }
@@ -3008,7 +3034,7 @@ components:
         photo: { type: string, nullable: true, description: Changes with every new picture. }
     Meals:
       type: object
-      required: [today, settings, numbers, day, carb_limit_g, check_in, kitchen, weeks, sizes, logs, own]
+      required: [today, settings, numbers, day, carb_limit_g, check_in, kitchen, weeks, pots, sizes, logs, own]
       properties:
         today: { type: string, format: date }
         settings:
@@ -3049,8 +3075,17 @@ components:
             see: { type: string, nullable: true, enum: [fast_loss, unplanned_loss, null], description: Something a clinician should look at. Show it in every state. }
         kitchen:
           type: object
-          required: [shared, ask, times]
+          required: [shared, ask, times, cooking]
           properties:
+            cooking:
+              type: object
+              description: How often lunch and dinner get cooked.
+              required: [every, from, next, has_freezer]
+              properties:
+                every: { type: integer, enum: [1, 2, 3, 7] }
+                from: { type: string, format: date, nullable: true, description: The first cooking day. Null when you cook every day. }
+                next: { type: string, format: date, nullable: true, description: 'The next cooking day, which can be today.' }
+                has_freezer: { type: boolean }
             shared: { type: boolean, description: You plan together with your partner. }
             ask: { type: string, nullable: true, enum: [me, partner, null], description: Who asked to share a kitchen. }
             times:
@@ -3087,8 +3122,9 @@ components:
                       description: Nothing for days before the first plan.
                       items:
                         type: object
-                        required: [time_id, meal_id, plate, partner_plate, misfit]
+                        required: [time_id, meal_id, plate, partner_plate, misfit, cook_on]
                         properties:
+                          cook_on: { type: string, format: date, nullable: true, description: 'The earlier day it is cooked. Null: on the day itself.' }
                           time_id: { type: string }
                           meal_id: { type: string, nullable: true, description: Null when nothing in the app fits. }
                           plate: { $ref: '#/components/schemas/Plate' }
@@ -3102,6 +3138,25 @@ components:
                               amount: { type: number }
                               scale: { type: number }
                           misfit: { $ref: '#/components/schemas/Misfit' }
+        pots:
+          type: array
+          description: 'Every pot that feeds more than the meal it is cooked for, from last week on. The last one can feed days after next week.'
+          items:
+            type: object
+            required: [meal_id, cook_on, scale, uses]
+            properties:
+              meal_id: { type: string }
+              cook_on: { type: string, format: date }
+              scale: { type: number, description: 'Servings in the pot, for everyone together. A recipe is for two.' }
+              uses:
+                type: array
+                items:
+                  type: object
+                  required: [date, time_id, from]
+                  properties:
+                    date: { type: string, format: date }
+                    time_id: { type: string }
+                    from: { type: string, enum: [fresh, fridge, freezer] }
         sizes:
           type: object
           description: 'Every meal in the library and your own, sized for each kind of meal time it suits.'
@@ -3246,3 +3301,4 @@ components:
         minutes: { type: integer, minimum: 1, maximum: 1440 }
         planned: { type: boolean, description: The app may put it in their weeks. It never does that while some food values aren't known. }
         look: { type: string, description: The meal in the library whose drawing it has. }
+        ahead: { type: integer, enum: [0, 2, 3], description: '2: it keeps in the fridge until the next day. 3: for three days, or in the freezer. 0 or left out: eat it fresh.' }

@@ -8,8 +8,9 @@ export const picked = $state<{ now: Picked | null; view: 'plate' | 'cook' }>({ n
 const TONE = { meal: 'tang', library: 'tang', fast: 'night', workout: 'sky' };
 export const toneOf = (kind: Picked['kind']) => TONE[kind];
 export const isPicked = (x: Picked) => { const now = picked.now; return !!now && JSON.stringify(now) === JSON.stringify(x); };
-export function openBlock(what: Picked, title: string) {
+// `still`: on a phone the page under it stays on the day it shows.
+export function openBlock(what: Picked, title: string, still = false) {
   picked.now = what;
-  if (what.kind === 'meal') seeMealDay(what.day);
+  if (what.kind === 'meal' && (wide.current || !still)) seeMealDay(what.day);
   if (!wide.current) openSheet('block', { title, tone: TONE[what.kind], onClose() { picked.now = null; } });
 }

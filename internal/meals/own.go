@@ -42,8 +42,9 @@ type OwnMeal struct {
 	Side    string   `json:"side,omitempty"`
 	Steps   []string `json:"steps"`
 	Minutes int      `json:"minutes"`
-	Planned bool     `json:"planned"`        // the app may put it in their weeks
-	Look    string   `json:"look,omitempty"` // the meal in the app whose drawing it has
+	Planned bool     `json:"planned"`         // the app may put it in their weeks
+	Look    string   `json:"look,omitempty"`  // the meal in the app whose drawing it has
+	Ahead   int      `json:"ahead,omitempty"` // 0: only fresh, 2: until the next day, 3: three days or from the freezer
 }
 
 // Own is everything a kitchen added.
@@ -152,7 +153,7 @@ func (l *Library) ownFood(f OwnFood) Food {
 }
 
 func (l *Library) ownMeal(m OwnMeal, animal map[string]bool) Meal {
-	out := Meal{ID: m.ID, Name: m.Name, ShortName: m.Name, Suits: []string{m.Suits}, Side: m.Side, Minutes: m.Minutes, Steps: m.Steps, Vegetarian: true, OnlyChosen: !m.Planned, Ingredients: []Amount{}}
+	out := Meal{ID: m.ID, Name: m.Name, ShortName: m.Name, Suits: []string{m.Suits}, Side: m.Side, Minutes: m.Minutes, Ahead: m.Ahead, Freezes: m.Ahead == 3, Steps: m.Steps, Vegetarian: true, OnlyChosen: !m.Planned, Ingredients: []Amount{}}
 	for _, i := range m.Foods {
 		f, ok := l.FindFood(i.Food)
 		if !ok { // gone with a new release
@@ -299,6 +300,7 @@ func (l *Library) CheckMeal(m *OwnMeal) (wrong []Wrong) {
 	m.Steps = steps
 	check(len(steps) <= mostSteps && letters <= mostLetters, "steps", "Use at most 40 steps and 3,000 letters.")
 	check(m.Minutes >= 1 && m.Minutes <= 24*60, "minutes", "Say how many minutes it takes to make.")
+	check(slices.Contains([]int{0, 2, 3}, m.Ahead), "ahead", "Use 0 for only fresh, 2 for until the next day, or 3 for three days or the freezer.")
 	_, ok = BuiltIn().Find(cmp.Or(m.Look, BuiltIn().Meals[0].ID))
 	check(ok, "look", "Use a meal that comes with the app.")
 	return wrong

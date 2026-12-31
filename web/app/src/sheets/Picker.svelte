@@ -1,10 +1,11 @@
 <script lang="ts" module>
+  import { canChangePot } from '../core/cooking.svelte';
   import { dayName, kitchenTimes, pickMeal, planned, shared } from '../core/meals.svelte';
   import { lower } from '../core/words';
   import { closeSheet, openSheet } from '../core/ui.svelte';
-  const at = $state({ day: '', time: '' });
+  const at = $state({ day: '', time: '', pot: false }); // pot: change every meal that comes out of it
   export function openPicker(day: string, time: string) {
-    Object.assign(at, { day, time });
+    Object.assign(at, { day, time, pot: !!canChangePot(day, time) });
     openSheet('picker', { title: `${dayName(day)}, ${lower(kitchenTimes().find(t => t.id === time)?.name || 'meal')}` });
   }
 </script>
@@ -15,13 +16,16 @@
   import { bestFirst, found } from '../meals/find';
   import MealCard from '../meals/MealCard.svelte';
   import { openOwn } from '../meals/own.svelte';
+  import Choice from '../parts/Choice.svelte';
   import Find from '../parts/Find.svelte';
   let typed = $state('');
+  const pot = $derived(canChangePot(at.day, at.time));
   const size = $derived(kitchenTimes().find(t => t.id === at.time)?.size || 'main'), now = $derived(planned(at.day, at.time)?.meal_id);
   const list = $derived(found(bestFirst(), typed)), right = $derived(list.filter(m => m.suits.includes(size))), rest = $derived(list.filter(m => !m.suits.includes(size)));
-  async function use(meal: string | null) { if (await pickMeal(at.day, at.time, meal)) closeSheet('picker'); }
+  async function use(meal: string | null) { if (await pickMeal(at.day, at.time, meal, !!pot && at.pot)) closeSheet('picker'); }
 </script>
 
+{#if pot}<Choice label="What to change" options={[[true, `All ${pot.uses.length} from this pot`], [false, 'Only this meal']]} value={at.pot} pick={v => { at.pot = v; }} look="page" />{/if}
 <button type="button" onclick={() => use(null)} disabled={changing.busy} class="btn">Pick one for me</button>
 {#if shared()}<p class="sm muted">This changes the meal for you and {data.partner?.name}.</p>{/if}
 <button type="button" onclick={() => openOwn('meal', null, use)} disabled={changing.busy} class="btn quiet">Add your own meal</button>

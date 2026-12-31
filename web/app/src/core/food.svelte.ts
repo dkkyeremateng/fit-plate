@@ -21,6 +21,7 @@ export interface Meal {
   id: string; name: string; short_name: string; suits: Size[]; side: string; minutes: number; oil: string; tip: string; veg: string; protein: string;
   only_chosen?: boolean; ingredients: Amount[]; steps: string[]; own?: boolean;
   shared?: boolean; look?: string; // someone added it, and it was checked for everyone. look: the meal of ours whose drawing it has
+  ahead?: number; freezes?: boolean; side_ahead?: boolean; // days it lasts in the fridge with the day it is cooked, if it can be frozen, and if its side cooks with it
   unknown?: string[]; // foods in it whose values nobody knows, so its figures are too low
 }
 export interface EatingPlan { id: string; name: string; about: string; carbs_g: number; vegetarian: boolean; health_check: boolean; under_65: boolean }

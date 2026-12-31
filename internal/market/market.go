@@ -102,13 +102,14 @@ type Market struct {
 	Today   string
 	Eaters  []meals.Eater
 	Plan    meals.Days // from last week to the next
+	Cooked  meals.Days // the day a planned meal is cooked, where that is another day
 	needs   map[string]map[string]float64
 	inPlan  map[string]bool // every food in the meals from this week on
 }
 
 // New puts what a kitchen remembers next to what it plans to eat.
-func New(l *meals.Library, state State, today string, eaters []meals.Eater, plan meals.Days) *Market {
-	m := &Market{Library: l, State: state, Today: today, Eaters: eaters, Plan: plan, needs: map[string]map[string]float64{}}
+func New(l *meals.Library, state State, today string, eaters []meals.Eater, plan, cooked meals.Days) *Market {
+	m := &Market{Library: l, State: state, Today: today, Eaters: eaters, Plan: plan, Cooked: cooked, needs: map[string]map[string]float64{}}
 	if m.Weeks == nil {
 		m.Weeks = map[string]map[string]Tick{}
 	}
@@ -257,12 +258,18 @@ func (m *Market) elsewhere(list string) map[string]bool {
 
 /* ---- What the plan needs ---- */
 
+// day is what the cooking of one day takes.
 func (m *Market) day(date string) map[string]float64 {
 	if m.needs[date] == nil {
-		m.needs[date] = meals.Needs(m.Library, m.Eaters, m.Plan[date])
-		maps.DeleteFunc(m.needs[date], func(id string, _ float64) bool { f, _ := m.Library.FindFood(id); return m.fromPack(f) })
+		m.needs[date] = m.cooks(date, m.Cooked)
 	}
 	return m.needs[date]
+}
+
+func (m *Market) cooks(date string, cooked meals.Days) map[string]float64 {
+	needs := meals.Needs(m.Library, m.Eaters, m.Plan, cooked, date)
+	maps.DeleteFunc(needs, func(id string, _ float64) bool { f, _ := m.Library.FindFood(id); return m.fromPack(f) })
+	return needs
 }
 
 // fromPack says if a meal takes something out of a packet that is bought now and then, like sugar. Then the meals of a
@@ -289,17 +296,19 @@ func datesTo(from, to string) (list []string) {
 }
 
 // usual is a usual week from a Monday on: the middle of that week and the one after. Days nobody planned, before someone
-// started, don't count.
+// started, don't count. It goes by what is eaten, because some of the pots were cooked before or feed days after.
 func (m *Market) usual(monday string) map[string]float64 {
-	var days []string
+	all, days := map[string]float64{}, 0.0
 	for _, date := range datesTo(monday, training.AddDays(monday, 13)) {
 		if len(m.Plan[date]) > 0 {
-			days = append(days, date)
+			days++
+			for id, n := range m.cooks(date, nil) {
+				all[id] += n
+			}
 		}
 	}
-	all := m.sum(days)
 	for id := range all {
-		all[id] *= 7 / float64(len(days))
+		all[id] *= 7 / days
 	}
 	return all
 }

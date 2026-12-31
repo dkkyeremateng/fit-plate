@@ -1,10 +1,11 @@
 <script lang="ts">
   // One meal: what goes on your plate, and how to cook it. With a day and a time it is the planned one, without them it is from the library.
+  import { count, fromWords, lastFrom, lowerDay, onThe, potOf, potSize, sideInPot } from '../core/cooking.svelte';
   import { amountOf, foodOf, mealOf, potUnit, sideOf, withUnit } from '../core/food.svelte';
   import { canSwap, dayName, fullName, kitchenTimes, leftWords, logged, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, plateFor, unknownIn } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import type { Dished } from '../core/types';
-  import { lower } from '../core/words';
+  import { lower, plural } from '../core/words';
   import Choice from '../parts/Choice.svelte';
   import Dish from '../parts/Dish.svelte';
   import FoodPic from '../parts/FoodPic.svelte';
@@ -21,9 +22,15 @@
   const log = $derived(day ? logged(day, time) : undefined), photo = $derived(log && pictureUrl(log)), name = $derived(data.partner?.name || ''), canLog = $derived(!!slot?.me && day <= today());
   const plates = $derived([...(mine ? [{ who: 'You', plate: mine as Dished }] : []), ...(plan?.partner_plate ? [{ who: name, plate: plan.partner_plate }] : [])]), ours = $derived(plates.length > 1), first = $derived(plates[0]);
   const sides = $derived([...new Set(plates.map(p => p.plate.side))].map(sideOf).filter(x => !!x)), pot = $derived(plates.reduce((sum, p) => sum + p.plate.scale, 0) / 2), sameSide = $derived(sides.length < 2);
+  // Cooked once for more meals: the amounts are for the whole pot, and its own side may cook with it.
+  const batch = $derived(day ? potOf(day, time) : undefined), from = $derived(day ? fromWords(day, time) : ''), cooked = $derived(!!batch && batch.cook_on < today());
+  const withPot = $derived(meal?.side_ahead ? sides.filter(s => s.id === meal.side) : []), fresh = $derived(batch ? sides.filter(s => !withPot.includes(s)) : []);
+  const servings = $derived(batch ? batch.scale / 2 : pot), hasFood = (...ids: string[]) => !!meal?.ingredients.some(i => ids.includes(i.food));
+  const frozen = $derived(batch ? count(batch, 'freezer') : 0), chilled = $derived(batch && lastFrom(batch, 'fridge'));
   const amount = (p: Dished) => { const side = sideOf(p.side); return side ? withUnit(p.amount, side.unit) : `${withUnit(p.amount, ['serving', 'servings'])}`; };
+  const sideNow = (id: string) => plates.filter(p => p.plate.side === id).reduce((sum, p) => sum + p.plate.amount, 0);
   const foodName = (id: string) => foodOf(id)?.name || id, much = (id: string, n: number) => amountOf(id, n, potUnit(foodOf(id))), unknown = $derived(unknownIn(meal)), known = $derived(numbers() && !unknown);
-  const problem = $derived(day ? plan?.misfit : data.meals?.sizes[id]?.misfit), oily = $derived(!ours && !!meal?.ingredients.some(i => /_oil$|shea_butter/.test(i.food)));
+  const problem = $derived(day ? plan?.misfit : data.meals?.sizes[id]?.misfit), oily = $derived(!batch && !ours && !!meal?.ingredients.some(i => /_oil$|shea_butter/.test(i.food)));
 </script>
 
 {#snippet portion(who: string, plate: Dished)}<div class="portion"><p class="sm">{ours ? who : who === 'You' ? 'Your portion' : who}{sameSide ? '' : `, ${sideOf(plate.side)?.short || 'no starch'}`}</p><p class="fig">{amount(plate)}</p></div>{/snippet}
@@ -35,7 +42,7 @@
 {:else}
   <section class="meal-top">{#if photo}<img src={photo} alt="Your picture of {log!.name}" class="log-photo" />{:else}<Dish id={meal.id} look="huge" />{/if}
     <div class="mt-words">{#if day}<p class="at">{dayName(day)}, {lower(slot!.name)}{mine ? '' : ` for ${name}`}</p>{/if}<h2>{fullName(meal, first.plate.side)}</h2>
-      <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal on your plate, {' '}{/if}{leftWords(meal.minutes)} to make</p></div>
+      <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal on your plate,{' '}{/if}{#if from}{from}{:else}{leftWords(meal.minutes)} to make{/if}</p></div>
     {#if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{/if}
   </section>
   {#if problem && (mine || !day)}<p class="note">{misfitWords(problem)}</p>{/if}
@@ -55,12 +62,23 @@
           {#if sideOf(first.plate.side)}{@render row(sideOf(first.plate.side)!.takes[0].food, sideOf(first.plate.side)!.name, amount(first.plate))}{/if}</ul></div>
       {/if}
     {:else}
-      {#if meal.oil}<div class="note"><p class="b">Oil watch</p><p>{meal.oil}.{oily ? ' That is for a pot of two, so use half.' : ''}</p></div>{/if}
-      <div><h3>{ours ? 'For both of you' : 'For one serving'}</h3>
-        <ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), much(i.food, i.amount * pot))}{/each}
-          {#each sides as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(plates.filter(p => p.plate.side === side.id).reduce((sum, p) => sum + p.plate.amount, 0), side.unit))}{/each}</ul></div>
+      {#if batch && from}<div class="warm"><h3>Warm it up</h3>
+        <p>{cooked ? 'You cooked' : 'You cook'} this {onThe(batch.cook_on)}.{from.includes('freezer') ? ' Move it from the freezer to the fridge the evening before. If you forgot, warm it from frozen in a pot with a little water.' : ''} Take out only what you eat now, and warm it until it steams all through. Do that once.</p>
+        {#each fresh as side (side.id)}<p class="side-how"><b>{side.name}, fresh:</b> {withUnit(sideNow(side.id), side.unit)}. {side.how}</p>{/each}</div>{/if}
+      {#if meal.oil}<div class="note"><p class="b">Oil watch</p><p>{meal.oil}.{oily ? ' That is for a pot of two, so use half.' : batch ? ' That is for a pot of two. The list below has the right amount for this one.' : ''}</p></div>{/if}
+      <div><h3>{batch ? `The whole pot: ${potSize(batch)}${ours ? ' for both of you' : ''}` : ours ? 'For both of you' : 'For one serving'}</h3>
+        <ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), much(i.food, i.amount * servings))}{/each}
+          {#if batch}{#each withPot as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(Math.round(sideInPot(batch, side.id) * 4) / 4, side.unit))}{/each}{/if}
+          {#each batch ? [] : sides as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(sideNow(side.id), side.unit))}{/each}</ul></div>
+      {#if batch && !from && fresh.length}<div><h3>Fresh for this meal</h3><ul class="rule">{#each fresh as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(sideNow(side.id), side.unit))}{/each}</ul></div>{/if}
       <div class="recipe-steps"><h3>How to make it</h3>{#if meal.steps.length}<ol>{#each meal.steps as step, i (i)}<li><p>{step}</p></li>{/each}</ol>{:else}<p class="muted">No steps yet. You can add them under "Change this meal".</p>{/if}
-        {#each sides as side (side.id)}<p class="side-how"><b>{side.name}:</b> {side.how}</p>{/each}</div>
+        {#each batch && from ? withPot : sides as side (side.id)}<p class="side-how"><b>{side.name}:</b> {side.how}</p>{/each}</div>
+      {#if batch}<div class="store"><h3>Keep the rest</h3><ul class="says">
+        <li>A bigger pot takes longer to cook. {hasFood('eggs') && !withPot.length ? 'Boil the eggs on the day you eat them.' : ''}</li>
+        <li>Share the rest into small boxes with a lid. Let them cool, and put them away within {withPot.some(s => s.takes.some(t => t.food === 'rice')) ? '1 hour, because of the rice' : '2 hours'}.</li>
+        {#if chilled}<li>In the fridge: what you eat by {lowerDay(chilled)}.</li>{/if}
+        {#if frozen}<li>In the freezer: {plural(frozen, 'meal')}, each in its own box.</li>{/if}
+        {#if hasFood('lettuce', 'cucumber', 'avocado')}<li>Cut the salad when you eat. It doesn't keep.</li>{/if}</ul></div>{/if}
     {/if}
     {#if meal.tip}<p class="note info"><b>Tip:</b> {meal.tip}</p>{/if}
     {#if meal.shared}<p class="sm muted">Someone who uses the app added this meal. It was checked before everyone got it.</p>{/if}

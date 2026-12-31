@@ -1,10 +1,11 @@
 <script lang="ts">
   // The whole week, a column for each day. On a phone a column opens its day. On a computer every meal opens by itself.
+  import { fromWords } from '../core/cooking.svelte';
   import { mealOf } from '../core/food.svelte';
   import { canSwap, kitchenTimes, logged, loggedCount, logTitle, mealDay, myTimes, planned, seeMealDay, weekShown } from '../core/meals.svelte';
   import { DAY_NAMES } from '../core/progress.svelte';
   import { data, today } from '../core/store.svelte';
-  import { lower } from '../core/words';
+  import { lower, upper } from '../core/words';
   import Dish from '../parts/Dish.svelte';
   import Icon from '../parts/Icon.svelte';
   import LogPic from '../parts/LogPic.svelte';
@@ -28,7 +29,7 @@
       <button type="button" onclick={() => seeMealDay(day)} aria-pressed={day === mealDay()} class="b-head"><span class="wd">{DAY_NAMES[i]}</span><b class="dn">{+day.slice(8)}</b></button>
       {#each all as t (t.id)}
         {const log = $derived(t.me ? logged(day, t.id) : undefined)}{const meal = $derived(mealIn(day, t.id))}{const on = $derived(sel?.kind === 'meal' && sel.day === day && sel.time === t.id)}
-        <div class={['b-cell', { done: !!log, on }]}><button type="button" onclick={() => openBlock({ kind: 'meal', day, time: t.id }, t.name)} aria-pressed={on} class="b-main">{#if log}<LogPic {log} />{:else}<Dish id={meal?.id} />{/if}<b>{log ? logTitle(log) : meal?.short_name || 'Nothing planned'}</b>{#if !t.me}<span class="sm">Just {data.partner?.name}</span>{/if}</button>
+        <div class={['b-cell', { done: !!log, on }]}><button type="button" onclick={() => openBlock({ kind: 'meal', day, time: t.id }, t.name)} aria-pressed={on} class="b-main">{#if log}<LogPic {log} />{:else}<Dish id={meal?.id} />{/if}<b>{log ? logTitle(log) : meal?.short_name || 'Nothing planned'}</b>{#if !t.me}<span class="sm">Just {data.partner?.name}</span>{/if}{#if !log && fromWords(day, t.id)}<span class="sm">{upper(fromWords(day, t.id))}</span>{/if}</button>
           <span class="b-do">{#if log}<button type="button" onclick={() => openLog(day, t.id)} class="chip ok"><Icon name="check" heavy={3.2} />Logged</button>{:else}
             {#if t.me && day <= today() && day === mealDay()}<button type="button" onclick={() => openLog(day, t.id)} aria-label="Log {lower(t.name)}" class="chip">Log</button>{/if}
             {#if canSwap(day)}<button type="button" onclick={() => openPicker(day, t.id)} aria-label="Swap {DAY_NAMES[i]} {lower(t.name)}" class="chip round"><Icon name="swap" /></button>{/if}{/if}</span></div>{/each}

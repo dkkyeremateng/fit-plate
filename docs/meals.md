@@ -38,6 +38,25 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **The licence of the FAO table** allows non-commercial use when FAO is named as the source, as the app does under Your account. Ask copyright@fao.org before charging money for anything.
 
+## Cooking ahead
+
+A kitchen says how often it cooks lunch and dinner: every day, every 2 or 3 days, or once a week with a freezer. In `pots.go`. How long each meal keeps is `ahead`, `freezes` and `side_ahead` in `library.json`.
+
+| Meal | Here | Published advice |
+| :--- | :--- | :--- |
+| Soups and stews in the fridge | The cooking day and the next two | 48 hours in the UK [20], 3 to 4 days in the US [21] |
+| Rice cooked in the pot, such as jollof and waakye | Until the next day, never frozen | 24 hours [22] |
+| Grilled fish, eggs, kenkey with fish, koobi and domedo | Made fresh | A choice for taste and safety |
+| Banku, plain rice, yam and other sides | Made fresh | A choice for taste and safety |
+
+- The app says to cool a pot within 2 hours [20] and rice within 1 hour [22], and to warm food once, until it steams all through [20].
+- After 4 hours without power, leftovers in the fridge are thrown away [23].
+- A frozen soup or stew can go straight from the freezer into the pot, when nobody moved it to the fridge the evening before [24].
+- Lunch and dinner come out of different pots. For a week that makes four, taking turns.
+- Calories, foods to avoid and the carb limit count for every meal, also out of a pot. With keto that can mean one pot and one quick meal a day.
+- What is cooked already stays in the plan when someone changes how often they cook, unless it wouldn't keep.
+- Which meals freeze well is a judgement. A cook hasn't checked it.
+
 ## Sources
 
 1. [Mifflin 1990](https://doi.org/10.1093/ajcn/51.2.241) (abstract)
@@ -59,6 +78,11 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 17. Vincent, A. et al. 2020. [FAO/INFOODS Food Composition Table for Western Africa (2019)](https://openknowledge.fao.org/handle/20.500.14283/ca7779b). Rome, FAO
 18. [FAO and WHO, priority allergens](https://openknowledge.fao.org/3/cb9070en/cb9070en.pdf)
 19. [UK government, 14 allergens](https://www.gov.uk/government/publications/food-allergy-and-intolerance-advice-for-consumers/food-allergy-and-intolerance-advice-for-consumers)
+20. [UK government, how to chill, freeze and defrost food safely](https://www.gov.uk/government/publications/how-to-chill-freeze-and-defrost-food-safely)
+21. [University of Nebraska-Lincoln, leftovers](https://food.unl.edu/article/leftover-food-safety)
+22. [UK government, home food fact checker](https://www.gov.uk/government/publications/home-food-fact-checker)
+23. [CDC, food after an emergency](https://www.cdc.gov/food-safety/foods/keep-food-safe-after-emergency.html)
+24. [US Department of Agriculture, leftovers and food safety](https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/leftovers-and-food-safety) (search extract only)
 
 ## What people add themselves
 

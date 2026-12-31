@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"fitplate/internal/market"
+	"fitplate/internal/meals"
 )
 
 func readMarket(ctx context.Context, q querier, t *Table) (*market.Market, error) {
@@ -18,7 +19,7 @@ func readMarket(ctx context.Context, q querier, t *Table) (*market.Market, error
 	} else if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
-	return market.New(t.Library, state, t.Today, t.Eaters(), t.Plan), err
+	return market.New(t.Library, state, t.Today, t.Eaters(), t.Plan, t.Cooked), err
 }
 
 // Market reads the market lists of someone's kitchen, moved on to this week.
@@ -59,7 +60,17 @@ func (s *Store) changeMarket(ctx context.Context, userID, today string, change f
 		if err := change(m); err != nil {
 			return err
 		}
-		return saveMarket(ctx, tx, kitchen, m)
+		if err := saveMarket(ctx, tx, kitchen, m); err != nil || m.Freezer || t.Cooking.Every != meals.Weekly {
+			return err
+		}
+		// Without a freezer nobody can cook for a whole week.
+		t.Freezer = false
+		t.SetCooking(meals.Cooking{Every: 3, From: today})
+		if err := t.save(ctx, tx); err != nil {
+			return err
+		}
+		m, err = readMarket(ctx, tx, t)
+		return err
 	})
 }
 

@@ -45,7 +45,10 @@ export interface Notes { cheered: string[]; shared: string[]; cheers: { workout_
 export interface Plate { side: string | null; amount: number; scale: number; kcal: number; protein_g: number; fat_g: number; carbs_g: number }
 export type Dished = Pick<Plate, 'side' | 'amount' | 'scale'>;
 export interface Misfit { why: 'avoided' | 'meat' | 'starch' | 'protein' | 'carbs' | 'unknown'; foods?: string[]; grams?: number }
-export interface Planned { time_id: string; meal_id: string | null; plate: Plate | null; partner_plate: Dished | null; misfit: Misfit | null }
+export interface Planned { time_id: string; meal_id: string | null; plate: Plate | null; partner_plate: Dished | null; misfit: Misfit | null; cook_on?: string | null }
+// A pot that feeds more than the meal it is cooked for. scale: servings in it, for everyone together.
+export interface Use { date: string; time_id: string; from: 'fresh' | 'fridge' | 'freezer' }
+export interface Pot { meal_id: string; cook_on: string; scale: number; uses: Use[] }
 export interface MealLog { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null }
 export interface MealSettings {
   health_condition: boolean | null; sex: string | null; birth_year: number | null; height_cm: number | null; activity: string | null; weight_goal: string; kcal_target: number | null; kcal_by_hand: boolean; kcal_floor: number;
@@ -55,7 +58,8 @@ export interface Figures { kcal: number; protein_g: number; fat_g: number; carbs
 export interface CheckIn { state: 'care' | 'none' | 'low' | 'waiting' | 'data' | 'ready'; due_on: string | null; recent_days: number; earlier_days: number; weekly_kg: number; from_kcal: number; to_kcal: number; why: string | null; see: string | null }
 export interface Meals {
   today: string; settings: MealSettings; numbers: boolean; day: Figures | null; carb_limit_g: number | null; check_in: CheckIn;
-  kitchen: { shared: boolean; ask: 'me' | 'partner' | null; times: (MealTime & { me: boolean; partner: boolean })[] };
+  kitchen: { shared: boolean; ask: 'me' | 'partner' | null; times: (MealTime & { me: boolean; partner: boolean })[]; cooking?: { every: number; from: string | null; next: string | null; has_freezer: boolean } };
+  pots?: Pot[]; // like cooking, not in an answer kept from before there was a choice
   weeks: { monday: string; misfits: number; days: { date: string; meals: Planned[] }[] }[];
   sizes: Record<string, { plates: Record<string, Plate>; misfit: Misfit | null; suits_partner: boolean | null }>; logs: MealLog[];
   own?: Own; // not in an answer kept from before people could add their own
@@ -65,7 +69,7 @@ export interface TheirMeals { today: string; days: { date: string; meals: { time
 export interface TypedFood {
   name: string; category: string; count: string; raw?: string; has: string[]; like?: string; packet?: { kcal: number; protein: number; fat: number; carbs: number }; grams?: number; keep?: Keeping;
 }
-export interface TypedMeal { name: string; suits: Size; serves: number; foods: Amount[]; side?: string; steps: string[]; minutes: number; planned: boolean; look?: string }
+export interface TypedMeal { name: string; suits: Size; serves: number; foods: Amount[]; side?: string; steps: string[]; minutes: number; planned: boolean; look?: string; ahead?: number }
 // The last time someone here asked to add it for everyone.
 export interface Asked { state: 'waiting' | 'added' | 'refused' | 'removed'; mine: boolean; asked_on: string; answered_on: string | null; reason: string | null }
 export interface Own { foods: { food: Food; typed: TypedFood; request?: Asked | null }[]; meals: { meal: Meal; typed: TypedMeal; photo: string | null; request?: Asked | null }[] }

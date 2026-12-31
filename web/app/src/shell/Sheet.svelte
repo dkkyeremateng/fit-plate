@@ -12,6 +12,7 @@
   import Care from '../sheets/Care.svelte';
   import Block from '../sheets/Block.svelte';
   import Breaks from '../sheets/Breaks.svelte';
+  import Cooking from '../sheets/Cooking.svelte';
   import Diary from '../sheets/Diary.svelte';
   import Edit from '../sheets/Edit.svelte';
   import GearSheet from '../sheets/GearSheet.svelte';
@@ -37,7 +38,7 @@
     account: [Account, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
     add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
     basics: [Basics, 'tang'], keep: [Keep, 'tang'],
-    block: [Block], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], log: [Log, 'tang'], own: [OwnSheet, 'tang'], picker: [Picker, 'tang'],
+    block: [Block], cooking: [Cooking, 'tang'], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], log: [Log, 'tang'], own: [OwnSheet, 'tang'], picker: [Picker, 'tang'],
     partner: [Partner, 'berry'], plus: [Plus], weights: [Weights]
   };
 </script>

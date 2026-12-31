@@ -17,7 +17,7 @@ import { openBlock, picked } from './picked.svelte';
 
 type Typed = number | null | undefined; // what a box for a number holds
 export interface MealDraft {
-  name: string; suits: Size; serves: Typed; foods: { food: string; amount: Typed }[]; side: string; steps: string; minutes: Typed; planned: boolean; look: string;
+  name: string; suits: Size; serves: Typed; foods: { food: string; amount: Typed }[]; side: string; steps: string; minutes: Typed; planned: boolean; look: string; ahead: number;
   picture?: Blob | null; url: string; // a new picture, or null to take it away
 }
 export interface FoodDraft {
@@ -43,9 +43,9 @@ const WEIGHS: Record<string, number> = { tbsp: 15, tsp: 5 };
 
 /* ---- The pages ---- */
 export function draftMeal(id: string | null, old: TypedMeal | undefined = ownThings().meals.find(x => x.meal.id === id)?.typed): MealDraft {
-  if (!old) return { name: '', suits: 'main', serves: 2, foods: [], side: '', steps: '', minutes: null, planned: true, look: '', url: '' };
-  const { name, suits, serves, foods, side = '', steps, minutes, planned, look = '' } = $state.snapshot(old);
-  return { name, suits, serves, foods, side, steps: steps.join('\n'), minutes, planned, look, url: photoOf(id) };
+  if (!old) return { name: '', suits: 'main', serves: 2, foods: [], side: '', steps: '', minutes: null, planned: true, look: '', ahead: 0, url: '' };
+  const { name, suits, serves, foods, side = '', steps, minutes, planned, look = '', ahead = 0 } = $state.snapshot(old);
+  return { name, suits, serves, foods, side, steps: steps.join('\n'), minutes, planned, look, ahead, url: photoOf(id) };
 }
 export function draftFood(id: string | null, name: string, typed: TypedFood | undefined = ownThings().foods.find(x => x.food.id === id)?.typed): FoodDraft {
   const old = $state.snapshot(typed), blank = { kcal: null, protein: null, fat: null, carbs: null };
@@ -157,7 +157,7 @@ export const takeBack = (p: MealPage | FoodPage) => change('DELETE', `/v1/kitche
 export function copyMeal(m: Meal) {
   const side = sideOf(m.side), foods: Amount[] = m.ingredients.map(i => ({ food: i.food, amount: +i.amount.toFixed(2) }));
   for (const t of side?.in_pot ? side.takes : []) { const had = foods.find(f => f.food === t.food); if (had) had.amount += t.amount * 2; else foods.push({ food: t.food, amount: t.amount * 2 }); }
-  open(mealPage(null, { ...draftMeal(null), name: `${m.short_name}, ${shared() ? 'our' : 'my'} way`.slice(0, 50), suits: m.suits[0], foods, side: side && !side.in_pot ? side.id : '', steps: m.steps.join('\n'), minutes: m.minutes, look: m.id }, true));
+  open(mealPage(null, { ...draftMeal(null), name: `${m.short_name}, ${shared() ? 'our' : 'my'} way`.slice(0, 50), suits: m.suits[0], foods, side: side && !side.in_pot ? side.id : '', steps: m.steps.join('\n'), minutes: m.minutes, look: m.id, ahead: m.freezes ? 3 : m.ahead ? 2 : 0 }, true));
 }
 export async function takeFood(p: MealPage, food: string) {
   p.d.foods.push({ food, amount: null });
@@ -201,7 +201,7 @@ export function dropPicture(p: MealPage) {
 }
 export function mealBody(p: MealPage) {
   const d = $state.snapshot(p.d) as MealDraft, steps = d.steps.split('\n').map(s => s.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
-  return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }) };
+  return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }), ...(d.ahead && d.suits === 'main' && { ahead: d.ahead }) };
 }
 // An amount that is missing is said next to its food.
 export function mealSpot(p: MealPage, field: string) { const low = p.d.foods.findIndex(f => !((f.amount || 0) > 0)); return field === 'foods' && low >= 0 ? `a${low}` : field; }

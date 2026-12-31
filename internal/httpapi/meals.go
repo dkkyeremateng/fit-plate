@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -146,6 +147,7 @@ type plannedMeal struct {
 	Plate   *plateReply   `json:"plate"`
 	Partner *potReply     `json:"partner_plate"`
 	Misfit  *meals.Misfit `json:"misfit"`
+	CookOn  *string       `json:"cook_on"` // nil: on the day itself
 }
 
 type plannedDay struct {
@@ -169,6 +171,48 @@ type kitchenReply struct {
 	Shared bool          `json:"shared"`
 	Ask    *string       `json:"ask"` // who asked to share one: me or partner
 	Times  []kitchenTime `json:"times"`
+
+	Cooking cookingReply `json:"cooking"`
+}
+
+type cookingReply struct {
+	Every   int     `json:"every"`
+	From    *string `json:"from"` // the first cooking day
+	Next    *string `json:"next"` // and the next one from today on
+	Freezer bool    `json:"has_freezer"`
+}
+
+// batchReply is a pot that feeds more than the meal it is cooked for.
+type batchReply struct {
+	MealID string     `json:"meal_id"`
+	CookOn string     `json:"cook_on"`
+	Scale  float64    `json:"scale"` // servings in the pot, for everyone together
+	Uses   []useReply `json:"uses"`
+}
+
+type useReply struct {
+	Date   string `json:"date"`
+	TimeID string `json:"time_id"`
+	From   string `json:"from"` // fresh, fridge or freezer
+}
+
+func replyPots(t *store.Table) []batchReply {
+	out := []batchReply{}
+	for _, p := range meals.Pots(t.Library, t.Eaters(), t.Plan, t.Cooked) {
+		m, _ := t.Library.Find(p.MealID)
+		pot := batchReply{p.MealID, p.On, p.Scale, []useReply{}}
+		for _, x := range p.Uses {
+			from := "freezer"
+			if x.Date == p.On {
+				from = "fresh"
+			} else if meals.Fresh(m, p.On, x.Date) {
+				from = "fridge"
+			}
+			pot.Uses = append(pot.Uses, useReply{x.Date, x.Time, from})
+		}
+		out = append(out, pot)
+	}
+	return out
 }
 
 type checkInReply struct {
@@ -198,6 +242,7 @@ type mealsReply struct {
 	CheckIn  checkInReply         `json:"check_in"`
 	Kitchen  kitchenReply         `json:"kitchen"`
 	Weeks    []mealWeek           `json:"weeks"`
+	Pots     []batchReply         `json:"pots"`
 	Sizes    map[string]sizeReply `json:"sizes"`
 	Logs     []mealLogReply       `json:"logs"`
 	Own      ownReply             `json:"own"`
@@ -277,6 +322,8 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 		}
 		out.Kitchen.Ask = orNil(ask)
 	}
+	out.Kitchen.Cooking = cookingReply{t.Cooking.Every, orNil(t.Cooking.From), orNil(t.Cooking.Next(t.Today)), t.Freezer}
+	out.Pots = replyPots(t)
 	times := meals.KitchenTimes(t.Eaters())
 	for _, x := range times {
 		eats := func(id string) bool {
@@ -296,7 +343,7 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 				if !ok {
 					continue
 				}
-				meal := plannedMeal{TimeID: x.ID, MealID: orNil(id)}
+				meal := plannedMeal{TimeID: x.ID, MealID: orNil(id), CookOn: orNil(t.Cooked[date][x.ID])}
 				if m, ok := t.Library.Find(id); ok {
 					if plate, ok := mine[x.ID]; ok {
 						meal.Plate, meal.Misfit = replyPlate(plate), replyMisfit(me.Misfit(m))
@@ -794,7 +841,8 @@ func (s *server) planWeek(w http.ResponseWriter, r *http.Request, u store.User) 
 // pickMeal puts a meal in the plan. Without one the app picks something else that fits.
 func (s *server) pickMeal(w http.ResponseWriter, r *http.Request, u store.User) error {
 	var in struct {
-		MealID *string `json:"meal_id"`
+		MealID   *string `json:"meal_id"`
+		WholePot bool    `json:"whole_pot"` // also everywhere else this pot feeds
 	}
 	if err := read(r, &in); err != nil {
 		return err
@@ -809,14 +857,61 @@ func (s *server) pickMeal(w http.ResponseWriter, r *http.Request, u store.User) 
 			if _, ok := t.Library.Find(*in.MealID); !ok {
 				return nil, invalid(fieldError{"meal_id", "Use a meal from the library or your own."})
 			}
-			t.Plan[day][time] = *in.MealID
+		}
+		uses, lasts := [][2]string{{day, time}}, 0
+		if on, all := t.Pot(day, time); in.WholePot {
+			if uses = all; on >= t.Today {
+				lasts = training.DaysBetween(on, uses[len(uses)-1][0])
+			}
+		}
+		put := func(id string) {
+			for _, x := range uses {
+				t.Plan[x[0]][x[1]] = id
+			}
+		}
+		if in.MealID != nil {
+			put(*in.MealID)
 			return nil, nil
 		}
-		id := meals.Pick(t.Order(training.Monday(day), meals.KeepAll), day, time, rand.IntN(1000))
+		id := meals.Pick(t.Order(training.Monday(day), meals.KeepAll), day, time, lasts, rand.IntN(1000))
 		if id == "" {
 			return nil, problem{Status: http.StatusConflict, Code: "nothing_else", Title: "Nothing else in the app fits this meal."}
 		}
-		t.Plan[day][time] = id
+		put(id)
+		return nil, nil
+	})
+	if err != nil {
+		return err
+	}
+	return s.replyMeals(w, r, u, t)
+}
+
+// setCooking says how often lunch and dinner get cooked, and from which day.
+func (s *server) setCooking(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		Every int     `json:"every"`
+		From  *string `json:"from"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	today := s.today(u)
+	if !slices.Contains([]int{1, 2, 3, meals.Weekly}, in.Every) {
+		return invalid(fieldError{"every", "Use 1, 2, 3 or 7 days."})
+	}
+	c := meals.Cooking{Every: in.Every, From: value(in.From)}
+	if c.Every == 1 {
+		c.From = ""
+	} else if c.From = cmp.Or(c.From, today); !slices.Contains(meals.Week(today), c.From) || c.From > training.AddDays(today, c.Every-1) {
+		return invalid(fieldError{"from", "Use a day from today to the last one before you would cook again."})
+	}
+	t, err := s.store.ChangeTable(r.Context(), u.ID, today, func(t *store.Table) (*store.Checked, error) {
+		if c.Every == meals.Weekly && !t.Freezer {
+			return nil, problem{Status: http.StatusConflict, Code: "no_freezer", Title: "Cooking for a whole week needs a freezer. Say you have one first."}
+		}
+		if c != t.Cooking {
+			t.SetCooking(c)
+		}
 		return nil, nil
 	})
 	if err != nil {

@@ -118,6 +118,9 @@ type Meal struct {
 	Vegetarian  bool     `json:"vegetarian,omitempty"`
 	OnlyChosen  bool     `json:"only_chosen,omitempty"` // never planned by itself: not everyone eats it or can find it
 	Minutes     int      `json:"minutes"`
+	Ahead       int      `json:"ahead,omitempty"`      // how many days a pot of it feeds from the fridge, counting the day it is cooked. 0 is only fresh
+	Freezes     bool     `json:"freezes,omitempty"`    // and what is left can go in the freezer
+	SideAhead   bool     `json:"side_ahead,omitempty"` // its own side cooks with it and keeps as long
 	Oil         string   `json:"oil"`
 	Tip         string   `json:"tip"`
 	Veg         string   `json:"veg"`     // the veg half of the plate, in words

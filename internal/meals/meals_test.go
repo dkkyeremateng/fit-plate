@@ -286,7 +286,7 @@ func TestPick(t *testing.T) {
 	e := eater("a", 2000, FirstTimes())
 	week := Plan(Order{Library: BuiltIn(), Monday: monday, Today: monday, Eaters: []Eater{e}, Leads: "a"})
 	for roll := range 40 {
-		id := Pick(Order{Library: BuiltIn(), Now: week, Eaters: []Eater{e}, Leads: "a"}, monday, "dinner", roll)
+		id := Pick(Order{Library: BuiltIn(), Now: week, Eaters: []Eater{e}, Leads: "a"}, monday, "dinner", 0, roll)
 		m, ok := BuiltIn().Find(id)
 		if !ok || id == week[monday]["dinner"] || !m.suits(Main) || slices.Contains(slices.Collect(maps.Values(week[monday])), id) {
 			t.Fatalf("picked %q", id)

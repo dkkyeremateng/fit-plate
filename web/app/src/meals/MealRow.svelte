@@ -1,7 +1,8 @@
 <script lang="ts">
   // One meal of the chosen day: tap it for the plate and the recipe, or log and swap right here.
+  import { toMake } from '../core/cooking.svelte';
   import { mealOf } from '../core/food.svelte';
-  import { canSwap, kcalWords, leftWords, logged, logTitle, logWords, planned, shared } from '../core/meals.svelte';
+  import { canSwap, kcalWords, logged, logTitle, logWords, planned, shared } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import { lower, upper } from '../core/words';
   import Dish from '../parts/Dish.svelte';
@@ -13,7 +14,7 @@
   let { day, time }: { day: string; time: { id: string; name: string; me: boolean; partner: boolean } } = $props();
   const plan = $derived(planned(day, time.id)), meal = $derived(mealOf(plan?.meal_id)), log = $derived(time.me ? logged(day, time.id) : undefined);
   const who = $derived(!time.me ? `, just ${data.partner?.name}` : shared() && !time.partner ? ', just you' : '');
-  const line = $derived(log ? [log.planned ? 'Logged' : 'You had this instead', lower(logWords(log))].filter(Boolean).join(', ') : meal ? upper([kcalWords(plan?.plate, meal), leftWords(meal.minutes)].filter(Boolean).join(', ')) : '');
+  const line = $derived(log ? [log.planned ? 'Logged' : 'You had this instead', lower(logWords(log))].filter(Boolean).join(', ') : meal ? upper([kcalWords(plan?.plate, meal), toMake(meal, day, time.id)].filter(Boolean).join(', ')) : '');
 </script>
 
 <li class={['mrow', { done: !!log }]}>

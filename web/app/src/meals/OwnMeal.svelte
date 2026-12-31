@@ -13,6 +13,7 @@
   import { addMeal, goNewFood, goReason, newIn } from './review.svelte';
   import { addPicture, dropFood, dropPicture, forWhom, goFood, joinsBasics, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealPage } from './own.svelte';
   let { p }: { p: MealPage } = $props();
+  const AHEAD: [number, string][] = [[0, 'No'], [2, 'For the next day'], [3, 'For 3 days']];
   const WHEN: [Size, string][] = [['breakfast', 'Breakfast'], ['main', 'Lunch or dinner'], ['snack', 'Snack']];
   let typed = $state(''), drawings = $state(false);
   const d = $derived(p.d), check = $derived(p.check), side = $derived(sideOf(d.side)), look = $derived(d.look || lookFor(d.foods as { food: string; amount: number }[], d.side)), basics = $derived(joinsBasics(d)), unknown = $derived(unknownFoods(d)), share = $derived(shareOf(d));
@@ -48,7 +49,9 @@
     <p class="sm muted">{side ? `The app works out how much ${side.short} each person needs. Don't add it to the pot too.` : 'Choose one if everybody takes their own amount, like banku or rice.'}</p></section>
   <section class="own-part"><h3>How you make it</h3>
     <label class="field-l">Steps<textarea bind:value={d.steps} data-field="steps" rows="6" maxlength="3000" placeholder="Put each step on its own line" aria-invalid={p.wrong?.field === 'steps'} class="input"></textarea></label>{@render err('steps')}
-    <Number label="Minutes to make" bind:value={d.minutes} field="minutes" wrong={p.wrong} whole /></section>
+    <Number label="Minutes to make" bind:value={d.minutes} field="minutes" wrong={p.wrong} whole />
+    {#if d.suits === 'main'}<p class="b">Can you cook it ahead?</p><Choice label="Can you cook it ahead" options={AHEAD} value={d.ahead} pick={v => { d.ahead = v; }} look="page" />
+      <p class="sm muted">{d.ahead === 3 ? 'Soups, stews and beans keep for 3 days in the fridge, or in the freezer.' : d.ahead ? 'For anything with rice cooked in it. Eat it the next day.' : 'Choose this for grilled fish, fried eggs and anything else that is only good fresh.'}</p>{/if}</section>
   <section class="own-part"><h3>Picture</h3>
     <div class="own-pic">{#if d.url}<span class="dish photo own-look"><img src={d.url} alt="Your dish" /></span>{:else}<Dish id={look} look="own-look" />{/if}
       <div class="own-part grow">{#if !check}<label class="btn quiet file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} data-field="picture" />{d.url ? 'Change the photo' : 'Use a photo'}</label>{/if}

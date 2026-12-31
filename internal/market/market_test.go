@@ -57,7 +57,7 @@ func kitchen(t *testing.T, s State, today string) *Market {
 		t.Fatal(err)
 	}
 	eater := meals.Eater{ID: "ama", Kcal: 4500, Times: []meals.Time{meals.UsualTimes()[2], meals.UsualTimes()[4]}}
-	m := New(meals.BuiltIn(), back, today, []meals.Eater{eater}, planned(5))
+	m := New(meals.BuiltIn(), back, today, []meals.Eater{eater}, planned(5), nil)
 	m.MoveOn()
 	return m
 }
@@ -269,7 +269,7 @@ func TestBiggerShop(t *testing.T) {
 	for i := range 14 {
 		m.Plan[training.AddDays(mon, i)] = map[string]string{"lunch": chicken, "dinner": chicken}
 	}
-	m = New(m.Library, m.State, mon, m.Eaters, m.Plan)
+	m = New(m.Library, m.State, mon, m.Eaters, m.Plan, m.Cooked)
 	if got := m.list(ThisWeek); got.Short != Month {
 		t.Errorf("not enough rice: %q", got.Short)
 	}
@@ -345,7 +345,7 @@ func TestMovingOnNeverAsksForMore(t *testing.T) {
 	for i := 14; i < 21; i++ {
 		m.Plan[training.AddDays(mon, i)] = map[string]string{"lunch": chicken, "dinner": beans}
 	}
-	next := New(m.Library, m.State, nextMon, m.Eaters, m.Plan)
+	next := New(m.Library, m.State, nextMon, m.Eaters, m.Plan, m.Cooked)
 	next.MoveOn()
 	for _, r := range next.list(Month).Rows {
 		if r.ID == "rice" && (!r.Done() || r.Amount <= 9.75) || r.ID == "beans" && (r.Done() || r.Bought != 3) {

@@ -2,8 +2,11 @@ package meals
 
 import (
 	"cmp"
+	"maps"
 	"math"
 	"slices"
+
+	"fitplate/internal/training"
 )
 
 // EatingPlan is a way of eating. Zero means there is no such limit.
@@ -287,21 +290,34 @@ func (e Eater) Day(l *Library, planned map[string]string) map[string]Plate {
 	return out
 }
 
-// Needs is what one day takes from the market for everyone who eats: food to amount, before any rounding.
-func Needs(l *Library, eaters []Eater, planned map[string]string) map[string]float64 {
+// Needs is what cooking on one day takes from the market for everyone who eats: food to amount, before any rounding. A pot
+// for more days is counted on the day it is cooked, and what is made fresh beside it on the day it is eaten.
+func Needs(l *Library, eaters []Eater, plan, cooked Days, on string) map[string]float64 {
 	need := map[string]float64{}
-	for _, e := range eaters {
-		day := e.Day(l, planned)
-		for _, t := range e.Times {
-			plate, ok := day[t.ID]
-			if !ok {
-				continue
-			}
-			for _, i := range l.meal[plate.MealID].Ingredients { // recipes are for two servings
-				need[i.Food] += i.Amount / 2 * plate.Scale
-			}
-			for _, i := range l.side[plate.Side].Takes {
-				need[i.Food] += i.Amount * plate.Amount
+	for n := range Weekly {
+		day := training.AddDays(on, n)
+		if n > 0 && !slices.Contains(slices.Collect(maps.Values(cooked[day])), on) {
+			continue
+		}
+		for _, e := range eaters {
+			plates := e.Day(l, plan[day])
+			for _, t := range e.Times {
+				plate, ok := plates[t.ID]
+				if !ok {
+					continue
+				}
+				m, side := l.meal[plate.MealID], l.side[plate.Side]
+				inPot := cmp.Or(cooked[day][t.ID], day) == on
+				if inPot {
+					for _, i := range m.Ingredients { // recipes are for two servings
+						need[i.Food] += i.Amount / 2 * plate.Scale
+					}
+				}
+				if ahead := m.SideAhead && m.Side == plate.Side; ahead && inPot || !ahead && n == 0 {
+					for _, i := range side.Takes {
+						need[i.Food] += i.Amount * plate.Amount
+					}
+				}
 			}
 		}
 	}

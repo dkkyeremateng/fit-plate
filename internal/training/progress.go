@@ -22,6 +22,13 @@ func AddDays(day string, n int) string {
 	return t.AddDate(0, 0, n).Format(time.DateOnly)
 }
 
+// DaysBetween counts the days from one day to a later one.
+func DaysBetween(from, to string) int {
+	a, _ := time.Parse(time.DateOnly, from) // days are checked when they come in
+	b, _ := time.Parse(time.DateOnly, to)
+	return int(b.Sub(a).Hours() / 24)
+}
+
 // Monday is the first day of the week a day is in.
 func Monday(day string) string {
 	t, _ := time.Parse(time.DateOnly, day)

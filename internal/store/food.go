@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -58,8 +59,13 @@ type Table struct {
 	Me      FoodProfile
 	Partner *FoodProfile // only in a shared kitchen
 	Today   string
-	Plan    meals.Days     // from last week to next week
+	Plan    meals.Days     // from last week to next week, and on to the end of the last pot
 	Turns   map[string]int // by Monday
+	Cooking meals.Cooking
+	Cooked  meals.Days // the day a planned meal is cooked, where that is another day. It goes with was
+	Freezer bool       // there is one to cook for a week with
+
+	was meals.Days // the plan as it was read
 }
 
 // Eaters lists everyone in the kitchen, whoever asks first.
@@ -88,12 +94,104 @@ func (t *Table) week(monday string) meals.Days {
 
 // Order is what planning a week takes.
 func (t *Table) Order(monday string, keep meals.Keep) meals.Order {
-	return meals.Order{Library: t.Library, Monday: monday, Today: t.Today, Now: t.week(monday), Before: t.week(training.AddDays(monday, -7)), Eaters: t.Eaters(), Leads: t.Me.UserID, Keep: keep, Turn: t.Turns[monday], Seed: t.Kitchen}
+	return meals.Order{Library: t.Library, Monday: monday, Today: t.Today, Now: t.week(monday), Before: t.week(training.AddDays(monday, -7)), Eaters: t.Eaters(), Leads: t.Me.UserID, Keep: keep, Turn: t.Turns[monday], Seed: t.Kitchen,
+		Cooking: t.Cooking, Cooked: t.Cooked, Was: t.was}
 }
 
 // Replan plans a week again and puts it in place.
 func (t *Table) Replan(monday string, keep meals.Keep) {
+	old := t.week(monday)
 	maps.Copy(t.Plan, meals.Plan(t.Order(monday, keep)))
+	// The first days of the next week may have come out of a pot that is gone now.
+	in := func(plan meals.Days, on, time, meal string) bool {
+		return slices.ContainsFunc(meals.Week(monday), func(day string) bool {
+			return day >= on && plan[day][time] == meal && (day == on || t.Cooked[day][time] == on)
+		})
+	}
+	for _, day := range meals.Week(training.AddDays(monday, 7)) {
+		for time, meal := range t.Plan[day] {
+			if on := t.Cooked[day][time]; on >= t.Today && on < training.AddDays(monday, 7) && in(old, on, time, meal) && !in(t.Plan, on, time, meal) {
+				delete(t.Plan[day], time)
+				t.forget(day, time)
+			}
+		}
+	}
+}
+
+// forget is for a meal that leaves the plan. When the same one is planned there again, it is not from the old pot.
+func (t *Table) forget(day, time string) {
+	if _, ok := t.was[day][time]; ok {
+		t.was[day][time] = "gone" // no meal has this ID
+	}
+}
+
+// Pot lists every planned meal from today on that comes out of the same pot as this one, and the day it is cooked.
+func (t *Table) Pot(day, time string) (on string, uses [][2]string) {
+	cooked := func(day, time string) string { return cmp.Or(t.Cooked[day][time], day) }
+	on = cooked(day, time)
+	mains := meals.Mains(t.Eaters())
+	if !slices.Contains(mains, time) {
+		return on, [][2]string{{day, time}}
+	}
+	for _, d := range slices.Sorted(maps.Keys(t.Plan)) {
+		for _, x := range mains {
+			if d >= t.Today && t.Plan[d][x] == t.Plan[day][time] && cooked(d, x) == on {
+				uses = append(uses, [2]string{d, x})
+			}
+		}
+	}
+	return on, uses
+}
+
+// SetCooking changes how often the kitchen cooks, and plans lunches and dinners from there on again. What is cooked already gets eaten.
+func (t *Table) SetCooking(c meals.Cooking) {
+	from := c.From
+	if t.Cooking = c; from == "" {
+		from = t.Today
+	}
+	for day, all := range t.Plan {
+		for _, time := range meals.Mains(t.Eaters()) {
+			meal, ok := all[time]
+			if !ok || day < from {
+				continue
+			}
+			m, _ := t.Library.Find(meal)
+			leaves := day > from || c.Every > 1 && !c.Lasts(m, c.Every-1) // the food for the first day may be there already
+			if on := t.Cooked[day][time]; on != "" && on < t.Today {
+				leaves = !t.Freezer && !meals.Fresh(m, on, day)
+			}
+			if leaves {
+				delete(all, time)
+				t.forget(day, time)
+			}
+		}
+	}
+	t.settle()
+}
+
+// settle makes the plan whole after a change: what is empty gets planned, and every pot gets the days it feeds.
+func (t *Table) settle() {
+	// A meal time nobody has any more leaves the days to come.
+	times := meals.KitchenTimes(t.Eaters())
+	for day, all := range t.Plan {
+		maps.DeleteFunc(all, func(id, _ string) bool {
+			return day >= t.Today && !slices.ContainsFunc(times, func(x meals.KitchenTime) bool { return x.ID == id })
+		})
+	}
+	if t.gaps() {
+		t.fill()
+	}
+	// The last pot of next week may feed some days after it, so the market list has enough for all of it.
+	after := training.AddDays(t.Mondays()[1], 7)
+	maps.DeleteFunc(t.Plan, func(day string, _ map[string]string) bool { return day >= after })
+	if end := t.Cooking.End(training.AddDays(after, -1)); end >= after {
+		for day, all := range meals.Plan(t.Order(after, meals.KeepAll)) {
+			if day <= end {
+				maps.DeleteFunc(all, func(id, _ string) bool { return !slices.Contains(meals.Mains(t.Eaters()), id) })
+				t.Plan[day] = all
+			}
+		}
+	}
 }
 
 // gaps says if a day still to come has a meal time without an answer.
@@ -161,8 +259,12 @@ func (s *Store) kitchenOf(ctx context.Context, tx *sql.Tx, userID string) (strin
 }
 
 func (s *Store) readTable(ctx context.Context, q querier, userID, kitchen, today string) (*Table, error) {
-	t := &Table{Kitchen: kitchen, Today: today, Plan: meals.Days{}, Turns: map[string]int{}}
-	var err error
+	t := &Table{Kitchen: kitchen, Today: today, Plan: meals.Days{}, Turns: map[string]int{}, Cooked: meals.Days{}, was: meals.Days{}}
+	err := q.QueryRowContext(ctx, "SELECT cook_every, coalesce(cook_from, ''), coalesce((SELECT json_extract(state, '$.freezer') FROM kitchen_markets WHERE kitchen_id = k.id), 0) FROM kitchens k WHERE id = ?", kitchen).
+		Scan(&t.Cooking.Every, &t.Cooking.From, &t.Freezer)
+	if err != nil {
+		return nil, err
+	}
 	if t.Me, err = readProfile(ctx, q, userID); err != nil {
 		return nil, err
 	}
@@ -183,16 +285,19 @@ func (s *Store) readTable(ctx context.Context, q querier, userID, kitchen, today
 	from := training.AddDays(training.Monday(today), -7)
 	err = each(ctx, q, func(r *sql.Rows) error {
 		var day, time string
-		var meal *string
-		err := r.Scan(&day, &time, &meal)
+		var meal, cooked *string
+		err := r.Scan(&day, &time, &meal, &cooked)
 		if t.Plan[day] == nil {
-			t.Plan[day] = map[string]string{}
+			t.Plan[day], t.was[day], t.Cooked[day] = map[string]string{}, map[string]string{}, map[string]string{}
 		}
 		if t.Plan[day][time] = ""; meal != nil {
 			t.Plan[day][time] = *meal
 		}
+		if t.was[day][time] = t.Plan[day][time]; cooked != nil {
+			t.Cooked[day][time] = *cooked
+		}
 		return err
-	}, "SELECT on_date, time_id, meal_id FROM planned_meals WHERE kitchen_id = ? AND on_date >= ?", kitchen, from)
+	}, "SELECT on_date, time_id, meal_id, cooked_on FROM planned_meals WHERE kitchen_id = ? AND on_date >= ?", kitchen, from)
 	if err != nil {
 		return nil, err
 	}
@@ -205,22 +310,30 @@ func (s *Store) readTable(ctx context.Context, q querier, userID, kitchen, today
 	}, "SELECT monday, turn FROM kitchen_weeks WHERE kitchen_id = ? AND monday >= ?", kitchen, from)
 }
 
-func (t *Table) save(ctx context.Context, tx *sql.Tx, was meals.Days) error {
+// save works out the cooking days and saves the plan with them.
+func (t *Table) save(ctx context.Context, tx *sql.Tx) error {
+	orNull := func(text string) *string {
+		if text == "" {
+			return nil
+		}
+		return &text
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE kitchens SET cook_every = ?, cook_from = ? WHERE id = ?", t.Cooking.Every, orNull(t.Cooking.From), t.Kitchen); err != nil {
+		return err
+	}
+	cooked := t.Cooking.Link(t.Library, t.Eaters(), t.Today, t.Plan, t.was, t.Cooked)
 	for day, all := range t.Plan {
 		for time, meal := range all {
-			if old, ok := was[day][time]; ok && old == meal {
+			on := cooked[day][time]
+			if old, ok := t.was[day][time]; ok && old == meal && t.Cooked[day][time] == on {
 				continue
 			}
-			var id *string
-			if meal != "" {
-				id = &meal
-			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO planned_meals (kitchen_id, on_date, time_id, meal_id) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET meal_id = excluded.meal_id", t.Kitchen, day, time, id); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO planned_meals (kitchen_id, on_date, time_id, meal_id, cooked_on) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET meal_id = excluded.meal_id, cooked_on = excluded.cooked_on", t.Kitchen, day, time, orNull(meal), orNull(on)); err != nil {
 				return err
 			}
 		}
 	}
-	for day, all := range was {
+	for day, all := range t.was {
 		for time := range all {
 			if _, ok := t.Plan[day][time]; !ok {
 				if _, err := tx.ExecContext(ctx, "DELETE FROM planned_meals WHERE kitchen_id = ? AND on_date = ? AND time_id = ?", t.Kitchen, day, time); err != nil {
@@ -233,6 +346,10 @@ func (t *Table) save(ctx context.Context, tx *sql.Tx, was meals.Days) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO kitchen_weeks (kitchen_id, monday, turn) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET turn = excluded.turn", t.Kitchen, monday, turn); err != nil {
 			return err
 		}
+	}
+	t.Cooked, t.was = cooked, meals.Days{}
+	for day, all := range t.Plan {
+		t.was[day] = maps.Clone(all)
 	}
 	return nil
 }
@@ -274,10 +391,6 @@ func (s *Store) changeTable(ctx context.Context, userID, today string, change fu
 		if t, err = s.readTable(ctx, tx, userID, kitchen, today); err != nil {
 			return err
 		}
-		was := meals.Days{}
-		for day, all := range t.Plan {
-			was[day] = maps.Clone(all)
-		}
 		checked, err := change(tx, t)
 		if err != nil {
 			return err
@@ -287,20 +400,11 @@ func (s *Store) changeTable(ctx context.Context, userID, today string, change fu
 				return err
 			}
 		}
-		// A meal time nobody has any more leaves the days to come.
-		times := meals.KitchenTimes(t.Eaters())
-		for day, all := range t.Plan {
-			maps.DeleteFunc(all, func(id, _ string) bool {
-				return day >= today && !slices.ContainsFunc(times, func(x meals.KitchenTime) bool { return x.ID == id })
-			})
-		}
-		if t.gaps() {
-			t.fill()
-		}
+		t.settle()
 		if err := saveProfile(ctx, tx, t.Me); err != nil {
 			return err
 		}
-		return t.save(ctx, tx, was)
+		return t.save(ctx, tx)
 	})
 }
 
@@ -424,11 +528,14 @@ func (s *Store) leaveKitchen(ctx context.Context, tx *sql.Tx, userID string) err
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO planned_meals (kitchen_id, on_date, time_id, meal_id) SELECT ?, on_date, time_id, meal_id FROM planned_meals WHERE kitchen_id = ?", own, old)
+	_, err = tx.ExecContext(ctx, "INSERT INTO planned_meals (kitchen_id, on_date, time_id, meal_id, cooked_on) SELECT ?, on_date, time_id, meal_id, cooked_on FROM planned_meals WHERE kitchen_id = ?", own, old)
 	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO kitchen_weeks (kitchen_id, monday, turn) SELECT ?, monday, turn FROM kitchen_weeks WHERE kitchen_id = ?", own, old); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE kitchens SET (cook_every, cook_from) = (SELECT cook_every, cook_from FROM kitchens WHERE id = ?) WHERE id = ?", old, own); err != nil {
 		return err
 	}
 	if err := copyOwn(ctx, tx, old, own); err != nil {
