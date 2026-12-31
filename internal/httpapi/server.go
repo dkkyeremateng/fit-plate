@@ -114,6 +114,8 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("GET /v1/progress", s.getProgress)
 	mine("PUT /v1/weights/{date}", s.setWeight)
 	mine("DELETE /v1/weights/{date}", s.change(removeWeight))
+	mine("PUT /v1/waists/{date}", s.setWaist)
+	mine("DELETE /v1/waists/{date}", s.change(removeWaist))
 	mine("PUT /v1/walks/{date}", s.change(setWalk))
 	mine("DELETE /v1/walks/{date}", s.change(removeWalk))
 	mine("GET /v1/recovery", s.getRecovery)

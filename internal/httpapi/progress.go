@@ -26,6 +26,15 @@ type weightReply struct {
 	Days    []dayWeightReply `json:"days"`
 }
 
+type dayWaistReply struct {
+	On string  `json:"logged_on"`
+	Cm float64 `json:"waist_cm"`
+}
+
+type waistReply struct {
+	Days []dayWaistReply `json:"days"`
+}
+
 type strengthReply struct {
 	On    string  `json:"performed_on"`
 	Value float64 `json:"value"`
@@ -61,6 +70,15 @@ func (s *server) weights(r *http.Request, u store.User) (*weightReply, error) {
 		out.Days = append(out.Days, dayWeightReply{w.Date, w.Kg, w.Average})
 	}
 	return out, nil
+}
+
+func (s *server) waists(r *http.Request, u store.User) (*waistReply, error) {
+	list, err := s.store.Waists(r.Context(), u.ID, training.AddDays(s.today(u), -progressDays))
+	out := &waistReply{Days: []dayWaistReply{}}
+	for _, w := range list {
+		out.Days = append(out.Days, dayWaistReply{w.Date, w.Cm})
+	}
+	return out, err
 }
 
 func (s *server) activity(r *http.Request, u store.User) (*activityReply, error) {
@@ -115,11 +133,15 @@ func (s *server) getProgress(w http.ResponseWriter, r *http.Request, u store.Use
 	if err != nil {
 		return err
 	}
+	waist, err := s.waists(r, u)
+	if err != nil {
+		return err
+	}
 	activity, err := s.activity(r, u)
 	if err != nil {
 		return err
 	}
-	return reply(w, map[string]any{"weight": weight, "activity": activity})
+	return reply(w, map[string]any{"weight": weight, "waist": waist, "activity": activity})
 }
 
 // day reads the day in an address: today, or one in the last two years.
@@ -151,6 +173,26 @@ func (s *server) setWeight(w http.ResponseWriter, r *http.Request, u store.User)
 	return noContent(w)
 }
 
+func (s *server) setWaist(w http.ResponseWriter, r *http.Request, u store.User) error {
+	day, err := s.day(r, u)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Cm *float64 `json:"waist_cm"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	if in.Cm == nil || *in.Cm < 40 || *in.Cm > 200 {
+		return invalid(fieldError{"waist_cm", "Use a waist from 40 to 200 cm."})
+	}
+	if err := s.store.SetWaist(r.Context(), u.ID, day, math.Round(*in.Cm*10)/10); err != nil {
+		return err
+	}
+	return noContent(w)
+}
+
 // change runs one saved change to a day.
 func (s *server) change(save func(*store.Store, *http.Request, store.User, string) error) userHandler {
 	return func(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -167,6 +209,10 @@ func (s *server) change(save func(*store.Store, *http.Request, store.User, strin
 
 func removeWeight(st *store.Store, r *http.Request, u store.User, day string) error {
 	return st.RemoveWeight(r.Context(), u.ID, day)
+}
+
+func removeWaist(st *store.Store, r *http.Request, u store.User, day string) error {
+	return st.RemoveWaist(r.Context(), u.ID, day)
 }
 
 func setWalk(st *store.Store, r *http.Request, u store.User, day string) error {

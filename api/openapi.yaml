@@ -622,11 +622,14 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [weight, activity, streak]
+                required: [weight, waist, activity, streak]
                 properties:
                   weight:
                     nullable: true
                     allOf: [{ $ref: '#/components/schemas/WeightProgress' }]
+                  waist:
+                    nullable: true
+                    allOf: [{ $ref: '#/components/schemas/WaistProgress' }]
                   activity:
                     nullable: true
                     allOf: [{ $ref: '#/components/schemas/ActivityProgress' }]
@@ -1156,9 +1159,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [weight, activity]
+                required: [weight, waist, activity]
                 properties:
                   weight: { $ref: '#/components/schemas/WeightProgress' }
+                  waist: { $ref: '#/components/schemas/WaistProgress' }
                   activity: { $ref: '#/components/schemas/ActivityProgress' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/weights/{date}:
@@ -1186,6 +1190,34 @@ paths:
       tags: [Progress]
       operationId: removeWeight
       summary: Remove your weight for a day
+      responses:
+        '204': { description: 'Removed, or there was none' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/waists/{date}:
+    parameters:
+      - $ref: '#/components/parameters/Date'
+    put:
+      tags: [Progress]
+      operationId: setWaist
+      summary: Save your waist measurement for a day
+      description: Optional, and private unless you share it. One a day, rounded to 0.1 cm. A new one takes the place of the one before.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [waist_cm]
+              additionalProperties: false
+              properties:
+                waist_cm: { type: number, minimum: 40, maximum: 200 }
+      responses:
+        '204': { description: Saved }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Progress]
+      operationId: removeWaist
+      summary: Remove your waist measurement for a day
       responses:
         '204': { description: 'Removed, or there was none' }
         default: { $ref: '#/components/responses/Problem' }
@@ -2204,10 +2236,11 @@ components:
                   shares:
                     type: object
                     description: What they let you see.
-                    required: [workouts, weight, meals]
+                    required: [workouts, weight, waist, meals]
                     properties:
                       workouts: { type: boolean }
                       weight: { type: boolean }
+                      waist: { type: boolean }
                       meals: { type: boolean }
               sharing:
                 description: What you share. Null when you aren't linked, or haven't chosen yet. Then your partner sees nothing, so ask.
@@ -2256,6 +2289,7 @@ components:
       properties:
         workouts: { type: boolean, description: 'Finished workouts, bests, walks and weekly goals, including earlier ones.' }
         weight: { type: boolean, description: 'Every weight, the average and the change, including earlier ones.' }
+        waist: { type: boolean, default: false, description: 'Every waist measurement, including earlier ones. Always in answers.' }
         meals: { type: boolean, default: false, description: 'The names of the meals planned for this week and the next. Never portions, targets or what you had. Always in answers.' }
         log_for_me: { type: boolean, description: Your partner can record your sets when you train on one phone. }
     Sore:
@@ -2269,6 +2303,19 @@ components:
       properties:
         workouts: { type: integer }
         walks: { type: integer }
+    WaistProgress:
+      type: object
+      required: [days]
+      properties:
+        days:
+          type: array
+          description: Oldest first.
+          items:
+            type: object
+            required: [logged_on, waist_cm]
+            properties:
+              logged_on: { type: string, format: date }
+              waist_cm: { type: number }
     WeightProgress:
       type: object
       required: [average_kg, change_kg, days]

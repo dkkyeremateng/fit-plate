@@ -94,11 +94,12 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 
 **Muscles worked:** each exercise in the catalogue says what one set counts for. Add these up over the finished sets of a week.
 
-**Progress:** `GET /v1/progress` has the weights of the last year, this week's goals, walks, workout days and a chart for each lift.
+**Progress:** `GET /v1/progress` has the weights and waist measurements of the last year, this week's goals, walks, workout days and a chart for each lift.
 
-1. Save a weight with `PUT /v1/weights/{date}` and a walk with `PUT /v1/walks/{date}`. `DELETE` takes them back. Each day holds one of each, so sending twice is harmless.
+1. Save a weight with `PUT /v1/weights/{date}`, a waist with `PUT /v1/waists/{date}` and a walk with `PUT /v1/walks/{date}`. `DELETE` takes them back. Each day holds one of each, so sending twice is harmless.
 2. Offline, keep only the newest value for each day and send it later. Days follow the time zone on the account.
 3. The average is for the last seven days. Show a change from the week before only when both weeks have three weights, as `WeightTrend` in `internal/training/progress.go` does.
+4. The waist is optional and changes slowly, so compare the newest with one from at least four weeks before. A partner sees it only with its own switch, `waist`, which is off until someone turns it on. How to measure comes from the [British Heart Foundation](https://www.bhf.org.uk/informationsupport/heart-matters-magazine/medical/measuring-your-waist), and "under half your height" from the [NHS](https://www.nhs.uk/conditions/obesity/diagnosis/), for a BMI under 35. The app only shows that to an adult who gave their height and birth year and answered no to the health question, and never about a partner. Those last limits are ours.
 
 **Recovery:** `GET /v1/recovery` has the last two weeks of sleep, soreness, gentle sessions and rest days. Only the person themselves can get it, so never show any of it to a partner.
 

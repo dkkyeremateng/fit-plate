@@ -12,17 +12,18 @@
   import FoodWeek from './FoodWeek.svelte';
   import Past from './Past.svelte';
   import SixWeeks from './SixWeeks.svelte';
+  import Waist from './Waist.svelte';
   import Weight from './Weight.svelte';
   import WeekCheck from './WeekCheck.svelte';
   import WeekCard from './Week.svelte';
   let { mine }: { mine: boolean } = $props();
-  const week = $derived(mine ? myDays() : theirDays()), weight = $derived(mine ? myDays()?.weight : data.theirs?.progress?.weight?.days), name = $derived(data.partner?.name);
+  const week = $derived(mine ? myDays() : theirDays()), weight = $derived(mine ? myDays()?.weight : data.theirs?.progress?.weight?.days), waist = $derived(mine ? myDays()?.waist : data.theirs?.progress?.waist?.days), name = $derived(data.partner?.name);
 </script>
 
-<div class="us-cols {mine ? '' : `theirs has-${week ? 2 + (weight ? 1 : 0) : 1}`}">
+<div class="us-cols {mine ? '' : `theirs has-${week ? 2 + (weight || waist ? 1 : 0) : 1}`}">
   {#if !mine && !data.theirs?.progress}<div class="empty"><Icon name="heart" /><p>Go online to see {name}'s progress.</p></div>
-  {:else if !week && !weight}<div class="empty"><Icon name="heart" /><p>{mine ? 'Getting your progress.' : `${name} isn't sharing workouts or weight with you.`}</p></div>{/if}
-  {#if weight}<div class="stack"><Weight list={weight} {mine} />{#if mine && ready() && !wide.current}<WeekCheck /><FoodWeek />{/if}</div>{/if}
+  {:else if !week && !weight && !waist}<div class="empty"><Icon name="heart" /><p>{mine ? 'Getting your progress.' : `${name} isn't sharing workouts, weight or waist with you.`}</p></div>{/if}
+  {#if weight || waist}<div class="stack">{#if weight}<Weight list={weight} {mine} />{/if}{#if waist}<Waist list={waist} {mine} />{/if}{#if mine && ready() && !wide.current}<WeekCheck /><FoodWeek />{/if}</div>{/if}
   {#if week}<div class="stack"><WeekCard {week} {mine} /><SixWeeks {week} />{#if mine || data.theirs.workouts}<Past {mine} count={week.workouts} />{/if}</div>{/if}
   {#if mine || week?.lifts.length}<div class="stack">{#if mine && ready() && wide.current}<WeekCheck /><FoodWeek />{/if}{#if week}<Bests lifts={week.lifts} />{/if}
     {#if mine}<section class="slab"><div class="go-rows">{#if !data.partner}<GoRow name="Partner and sharing" icon="heart" colour="var(--berry-soft)" go={openPartner} />{/if}<GoRow name="Settings and reminders" icon="sliders" colour="var(--lime)" go={openAccount} /></div></section>{/if}</div>{/if}

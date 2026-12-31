@@ -1,4 +1,4 @@
-// Weights and walks. They are saved on the phone first, so they work without a connection.
+// Weights, waist and walks. They are saved on the phone first, so they work without a connection.
 import { data, addDays, dayWords, today, weekOf } from './store.svelte';
 import { changeDay, withDays } from './sync.svelte';
 import { openSheet, toast } from './ui.svelte';
@@ -38,6 +38,31 @@ export const weightsOf = $state({ mine: true });
 export function openWeights(mine: boolean) {
   weightsOf.mine = mine;
   openSheet('weights', { title: mine ? 'All weights' : `${data.partner.name}'s weights`, close: 'Done' });
+}
+
+/* ---- Waist ---- Optional. Too slow for averages, so each measurement stands for itself. */
+export interface Waist { logged_on: string; waist_cm: number }
+// How the newest compares with the last one from at least four weeks before it. Anything closer is mostly how the tape sat.
+export function waistChange(list: Waist[]) {
+  const now = list.at(-1), before = now && list.findLast(w => w.logged_on <= addDays(now.logged_on, -28));
+  return now && before ? { cm: Math.round((now.waist_cm - before.waist_cm) * 10) / 10, since: before.logged_on } : null;
+}
+export function saveWaist(day: string, typed: number | null | undefined) {
+  const cm = Math.round(+(typed || 0) * 10) / 10;
+  if (!day || day > today() || day < addDays(today(), -700)) return 'Choose today or a day in the last two years.';
+  if (!(cm >= 40 && cm <= 200)) return 'Use a waist from 40 to 200 cm.';
+  changeDay('waists', day, cm);
+  toast(`Saved ${cm.toFixed(1)} cm`);
+  return '';
+}
+export function removeWaist(day: string) {
+  changeDay('waists', day, null);
+  toast(`Removed your waist for ${shortDay(day)}`);
+}
+export const waistOf = $state({ mine: true });
+export function openWaist(mine: boolean) {
+  waistOf.mine = mine;
+  openSheet('waist', { title: mine ? 'Your waist' : `${data.partner.name}'s waist`, close: 'Done' });
 }
 
 /* ---- Walks and the week ---- */

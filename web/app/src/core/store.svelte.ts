@@ -26,7 +26,7 @@ const empty = (): Data => ({
   done: null,                          // the workout just finished, until the API has it
   earlier: [],                         // ones finished before that, while the API still hadn't got them
   mePatch: null,                       // changes to your account the API hasn't got yet
-  days: {},                            // what the API hasn't got yet: 'weights/2026-03-02' -> kg, or null to remove it. 'recovery/2026-03-02' -> only what changed
+  days: {},                            // what the API hasn't got yet: 'weights/2026-03-02' -> kg, or null to remove it. 'waists/2026-03-02' -> cm. 'recovery/2026-03-02' -> only what changed
   mealLogs: {},                        // meals you logged that the API hasn't got yet, by ID. null: remove it
   mealPics: {},                        // pictures it hasn't got yet, by the ID of their log: 'remove', or 'add:' and where core/photos.ts keeps it
   marketTicks: {},                     // ticks the API hasn't got yet: 'list/id' -> how much was bought, and when

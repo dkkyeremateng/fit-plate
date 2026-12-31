@@ -8,7 +8,7 @@
   import SwitchRow from '../parts/SwitchRow.svelte';
   const partner = $derived(data.partner), name = $derived(partner?.name || linking.from?.name), code = $derived(codeNow());
   const theirs = $derived(SHARES.filter(([key]) => linking.from?.shares[key] && key !== 'log_for_me').map(x => x[1].toLowerCase()));
-  const seen = $derived(partner ? [partner.shares?.workouts && 'workouts and walks', partner.shares?.weight && 'weight', partner.shares?.meals && 'planned meals'].filter(Boolean) as string[] : []);
+  const seen = $derived(partner ? [partner.shares?.workouts && 'workouts and walks', partner.shares?.weight && 'weight', partner.shares?.waist && 'waist measurement', partner.shares?.meals && 'planned meals'].filter(Boolean) as string[] : []);
 </script>
 
 {#snippet switches()}<div class="rule">{#each SHARES as [key, title, about] (key)}<SwitchRow name={title} {about} on={!!chosen()[key]} toggle={() => toggleShare(key)} />{/each}</div>

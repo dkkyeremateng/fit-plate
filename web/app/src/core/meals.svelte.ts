@@ -204,6 +204,14 @@ export function lowWeight() {
   return !!cm && !!kg && kg / (cm / 100) ** 2 < 18.5;
 }
 
+// Half their height in cm, for the common guide about the waist. It is for adults with a BMI under 35, and not for anyone with a health condition
+// or a pregnancy, so it stays away unless all of that is known.
+export function halfHeight() {
+  if (!data.meals) return null;
+  const { height_cm: cm, birth_year: born, health_condition: care } = settings(), kg = trend(myDays()?.weight || []).kg ?? myDays()?.weight.at(-1)?.weight_kg;
+  return cm && born && kg && care === false && +today().slice(0, 4) - born > 18 && kg / (cm / 100) ** 2 < 35 ? Math.round(cm / 2) : null;
+}
+
 /* ---- Changes ---- Each answer has everything, so the page follows by itself. */
 export const changing = $state({ busy: false });
 export async function change(method: string, path: string, body?: unknown, words = ''): Promise<boolean> {

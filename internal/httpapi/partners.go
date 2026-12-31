@@ -27,6 +27,7 @@ var (
 type sharingJSON struct {
 	Workouts bool `json:"workouts"`
 	Weight   bool `json:"weight"`
+	Waist    bool `json:"waist"`
 	Meals    bool `json:"meals"`
 	LogForMe bool `json:"log_for_me"`
 }
@@ -34,7 +35,8 @@ type sharingJSON struct {
 type sharingInput struct {
 	Workouts *bool `json:"workouts"`
 	Weight   *bool `json:"weight"`
-	Meals    *bool `json:"meals"` // apps from before Meals don't send it, and then it isn't shared
+	Waist    *bool `json:"waist"` // apps from before it don't send this one or the next, and then they aren't shared
+	Meals    *bool `json:"meals"`
 	LogForMe *bool `json:"log_for_me"`
 }
 
@@ -43,13 +45,14 @@ func (in sharingInput) check() (store.Sharing, error) {
 	if in.Workouts == nil || in.Weight == nil || in.LogForMe == nil {
 		return store.Sharing{}, invalid(fieldError{"sharing", "Say yes or no for workouts, weight and log_for_me."})
 	}
-	return store.Sharing{Workouts: *in.Workouts, Weight: *in.Weight, Meals: in.Meals != nil && *in.Meals, LogForMe: *in.LogForMe}, nil
+	return store.Sharing{Workouts: *in.Workouts, Weight: *in.Weight, Waist: in.Waist != nil && *in.Waist, Meals: in.Meals != nil && *in.Meals, LogForMe: *in.LogForMe}, nil
 }
 
 func (s *server) getPartner(w http.ResponseWriter, r *http.Request, u store.User) error {
 	type shares struct {
 		Workouts bool `json:"workouts"`
 		Weight   bool `json:"weight"`
+		Waist    bool `json:"waist"`
 		Meals    bool `json:"meals"`
 	}
 	type partnerReply struct {
@@ -71,7 +74,7 @@ func (s *server) getPartner(w http.ResponseWriter, r *http.Request, u store.User
 	p, err := s.store.Partner(r.Context(), u.ID)
 	switch {
 	case err == nil:
-		out.Partner = &partnerReply{p.User.ID, p.User.Name, p.LinkedAt.In(u.Location()).Format(time.DateOnly), p.CanLogForThem, p.TheyCanLogForYou, shares{p.Theirs.Workouts, p.Theirs.Weight, p.Theirs.Meals}}
+		out.Partner = &partnerReply{p.User.ID, p.User.Name, p.LinkedAt.In(u.Location()).Format(time.DateOnly), p.CanLogForThem, p.TheyCanLogForYou, shares{p.Theirs.Workouts, p.Theirs.Weight, p.Theirs.Waist, p.Theirs.Meals}}
 		if p.Mine != nil {
 			mine := sharingJSON(*p.Mine)
 			out.Sharing = &mine
@@ -248,11 +251,17 @@ func (s *server) partnerProgress(w http.ResponseWriter, r *http.Request, u store
 	}
 	out := struct {
 		Weight   *weightReply   `json:"weight"`
+		Waist    *waistReply    `json:"waist"`
 		Activity *activityReply `json:"activity"`
 		Streak   *streakReply   `json:"streak"`
 	}{}
 	if p.Theirs.Weight {
 		if out.Weight, err = s.weights(r, p.User); err != nil {
+			return err
+		}
+	}
+	if p.Theirs.Waist {
+		if out.Waist, err = s.waists(r, p.User); err != nil {
 			return err
 		}
 	}

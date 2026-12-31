@@ -26,6 +26,7 @@
   import Plus from '../sheets/Plus.svelte';
   import Session from '../sheets/Session.svelte';
   import Swap from '../sheets/Swap.svelte';
+  import Waist from '../sheets/Waist.svelte';
   import Watch from '../sheets/Watch.svelte';
   import Weights from '../sheets/Weights.svelte';
   import Basics from '../market/Basics.svelte';
@@ -40,7 +41,7 @@
     add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
     basics: [Basics, 'tang'], keep: [Keep, 'tang'], stock: [Stock, 'tang'],
     block: [Block], cooking: [Cooking, 'tang'], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], log: [Log, 'tang'], own: [OwnSheet, 'tang'], picker: [Picker, 'tang'],
-    partner: [Partner, 'berry'], plus: [Plus], weights: [Weights]
+    partner: [Partner, 'berry'], plus: [Plus], waist: [Waist], weights: [Weights]
   };
 </script>
 

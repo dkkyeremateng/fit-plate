@@ -273,6 +273,7 @@ func TestDeletingAnAccount(t *testing.T) {
 	ama.save(open, unfinished)
 	ama.save(hers, a.finished("A", done("goblet_squat", 8, 10)))
 	ama.weigh("2026-03-02", 61.5)
+	ama.waist("2026-03-02", 80)
 	ama.walk("2026-03-02")
 	ama.want(200, "PATCH", "/v1/me/exercises/goblet_squat", obj{"note": "a private note of hers"})
 	ama.want(200, "PUT", "/v1/me/reminders", obj{"days": []int{1}, "time": "07:00"})

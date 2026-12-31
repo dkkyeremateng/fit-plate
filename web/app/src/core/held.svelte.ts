@@ -6,7 +6,7 @@ import { ask } from './ui.svelte';
 import { lower } from './words';
 
 interface Held { key: string; what: string; why: string }
-const DAYS: Record<string, string> = { weights: 'weight', walks: 'walk', recovery: 'check-in', partner: 'walk together' };
+const DAYS: Record<string, string> = { weights: 'weight', waists: 'waist measurement', walks: 'walk', recovery: 'check-in', partner: 'walk together' };
 const onDay = (day: string) => { const words = niceDay(day); return /^(Today|Yesterday)$/.test(words) ? ` from ${lower(words)}` : ` of ${words}`; };
 function whatOf(key: string) {
   const [kind, ...rest] = key.split('/'), id = rest.join('/');

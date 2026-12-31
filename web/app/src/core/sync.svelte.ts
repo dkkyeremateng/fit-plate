@@ -17,7 +17,7 @@ export const waiting = () => Object.values(data.outbox).filter(x => !x.refused);
 // What is only on this phone, in words. Empty when everything is sent.
 export function unsentWords() {
   const days = (kind: string) => Object.keys(data.days).filter(k => k.startsWith(kind)).length;
-  return listWords(([[Object.values(data.outbox).filter(x => !x.remove).length, 'workout'], [days('weights'), 'weight'], [days('walks'), 'walk'], [days('recovery'), 'check-in'], [Object.keys(data.mealLogs).length, 'meal'], [Object.keys(data.mealPics).length, 'picture'], [Object.keys(data.marketTicks).length + Object.keys(data.marketExtras).length, 'market change']] as [number, string][]).filter(x => x[0]).map(x => plural(...x)));
+  return listWords(([[Object.values(data.outbox).filter(x => !x.remove).length, 'workout'], [days('weights'), 'weight'], [days('waists'), 'waist measurement'], [days('walks'), 'walk'], [days('recovery'), 'check-in'], [Object.keys(data.mealLogs).length, 'meal'], [Object.keys(data.mealPics).length, 'picture'], [Object.keys(data.marketTicks).length + Object.keys(data.marketExtras).length, 'market change']] as [number, string][]).filter(x => x[0]).map(x => plural(...x)));
 }
 
 export function syncSoon(ms = 1200) {
@@ -128,7 +128,7 @@ async function send(key: string, still: () => boolean): Promise<void> {
   if (lost && !item.told && item.body.status === 'finished') toast(lost);
 }
 
-/* ---- Weights, walks and recovery ---- One value a day, so only the newest needs sending. */
+/* ---- Weights, waist, walks and recovery ---- One value a day, so only the newest needs sending. */
 export function changeDay(kind: string, day: string, value: number | true | null) {
   data.days[`${kind}/${day}`] = value;
   delete data.held[`days/${kind}/${day}`];
@@ -155,23 +155,26 @@ export function withRecovery(): RecoveryDay[] {
   for (const [key, change] of Object.entries(data.days)) if (key.startsWith('recovery/')) list = applyRecovery(list, key.split('/')[1], $state.snapshot(change));
   return list;
 }
-function applyDay({ weight, activity }: any, key: string, value: any) {
+function applyDay(progress: any, key: string, value: any) {
+  const { weight, activity } = progress;
   if (/^(partner|recovery)/.test(key)) return;
   const [kind, day] = key.split('/');
   if (kind === 'weights') weight.days = [...weight.days.filter(w => w.logged_on !== day), ...(value === null ? [] : [{ logged_on: day, weight_kg: value }])].sort((a, b) => a.logged_on.localeCompare(b.logged_on));
+  else if (kind === 'waists') progress.waist = { days: [...(progress.waist?.days || []).filter(w => w.logged_on !== day), ...(value === null ? [] : [{ logged_on: day, waist_cm: value }])].sort((a, b) => a.logged_on.localeCompare(b.logged_on)) };
   else activity.walk_days = [...activity.walk_days.filter(d => d !== day), ...(value === null ? [] : [day])];
 }
 // What the API sent, with what it hasn't got yet on top.
 export function withDays() {
-  const { weight, activity } = $state.snapshot(data.progress), done = justDone();
-  for (const [key, value] of Object.entries(data.days)) applyDay({ weight, activity }, key, value);
-  return { weight: weight.days as { logged_on: string; weight_kg: number }[], goals: activity.weekly_goals, walks: activity.walk_days as string[], workoutDays: [...activity.workout_days, ...done.map(w => w.performed_on)] as string[], workouts: activity.workouts_done + done.length, lifts: activity.lifts };
+  const progress = $state.snapshot(data.progress), done = justDone();
+  for (const [key, value] of Object.entries(data.days)) applyDay(progress, key, value);
+  const { weight, waist, activity } = progress; // no waist in a copy from before the app kept it
+  return { weight: weight.days as { logged_on: string; weight_kg: number }[], waist: (waist?.days || []) as { logged_on: string; waist_cm: number }[], goals: activity.weekly_goals, walks: activity.walk_days as string[], workoutDays: [...activity.workout_days, ...done.map(w => w.performed_on)] as string[], workouts: activity.workouts_done + done.length, lifts: activity.lifts };
 }
 async function sendDay(key: string, still: () => boolean) {
   const value = data.days[key], recovery = key.startsWith('recovery');
   if (data.held[`days/${key}`]) return;
   try {
-    await call(recovery ? 'PATCH' : value === null ? 'DELETE' : 'PUT', `/v1/${key}`, recovery ? value : value !== null && key.startsWith('weights') ? { weight_kg: value } : undefined);
+    await call(recovery ? 'PATCH' : value === null ? 'DELETE' : 'PUT', `/v1/${key}`, recovery ? value : value === null ? undefined : key.startsWith('weights') ? { weight_kg: value } : key.startsWith('waists') ? { waist_cm: value } : undefined);
     if (still() && recovery) data.recovery = { ...data.recovery, days: applyRecovery(data.recovery?.days || [], key.split('/')[1], $state.snapshot(value)) };
     else if (still() && data.progress) applyDay(data.progress, key, value);
   } catch (error: any) {

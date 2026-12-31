@@ -32,6 +32,36 @@ func (s *Store) RemoveWeight(ctx context.Context, userID, day string) error {
 	return err
 }
 
+// Waist is someone's waist on one day.
+type Waist struct {
+	Date string
+	Cm   float64
+}
+
+// Waists reads someone's waist measurements from a day on, oldest first.
+func (s *Store) Waists(ctx context.Context, userID, from string) ([]Waist, error) {
+	var list []Waist
+	err := each(ctx, s.db, func(r *sql.Rows) error {
+		var w Waist
+		err := r.Scan(&w.Date, &w.Cm)
+		list = append(list, w)
+		return err
+	}, "SELECT logged_date, waist_cm FROM waist_logs WHERE user_id = ? AND logged_date >= ? ORDER BY logged_date", userID, from)
+	return list, err
+}
+
+// SetWaist saves someone's waist for a day, in place of any earlier one.
+func (s *Store) SetWaist(ctx context.Context, userID, day string, cm float64) error {
+	_, err := s.db.ExecContext(ctx, "INSERT INTO waist_logs (user_id, logged_date, waist_cm) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET waist_cm = excluded.waist_cm", userID, day, cm)
+	return err
+}
+
+// RemoveWaist takes back the waist for a day, if there is one.
+func (s *Store) RemoveWaist(ctx context.Context, userID, day string) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM waist_logs WHERE user_id = ? AND logged_date = ?", userID, day)
+	return err
+}
+
 // Walks reads the days someone went for a walk, from a day on.
 func (s *Store) Walks(ctx context.Context, userID, from string) ([]string, error) {
 	return s.days(ctx, "SELECT logged_date FROM activity_logs WHERE user_id = ? AND type = 'walk' AND logged_date >= ? ORDER BY logged_date", userID, from)

@@ -13,6 +13,7 @@ import (
 type Sharing struct {
 	Workouts bool // and walks, bests and weekly goals
 	Weight   bool
+	Waist    bool
 	Meals    bool // this week's and next week's meals. Never what they logged
 	LogForMe bool // record their sets on the partner's phone
 }
@@ -62,15 +63,15 @@ func readPartner(ctx context.Context, q querier, userID string) (Partner, error)
 	return p, each(ctx, q, func(r *sql.Rows) error {
 		var who string
 		var x Sharing
-		err := r.Scan(&who, &x.Workouts, &x.Weight, &x.Meals)
+		err := r.Scan(&who, &x.Workouts, &x.Weight, &x.Waist, &x.Meals)
 		if who == userID {
 			x.LogForMe = p.TheyCanLogForYou
 			p.Mine = &x
 		} else {
-			p.Theirs.Workouts, p.Theirs.Weight, p.Theirs.Meals = x.Workouts, x.Weight, x.Meals
+			p.Theirs.Workouts, p.Theirs.Weight, p.Theirs.Waist, p.Theirs.Meals = x.Workouts, x.Weight, x.Waist, x.Meals
 		}
 		return err
-	}, "SELECT user_id, workouts, weight, meals FROM sharing_settings WHERE partnership_id = ?", p.link)
+	}, "SELECT user_id, workouts, weight, waist, meals FROM sharing_settings WHERE partnership_id = ?", p.link)
 }
 
 // Link links two people. With logForMe, each can record the other's sets when they train on one phone.
@@ -118,8 +119,8 @@ func (s *Store) allowLogging(ctx context.Context, tx *sql.Tx, link, userID strin
 }
 
 func (s *Store) setSharing(ctx context.Context, tx *sql.Tx, link, userID string, x Sharing) error {
-	if _, err := tx.ExecContext(ctx, `INSERT INTO sharing_settings (partnership_id, user_id, workouts, weight, meals) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT DO UPDATE SET workouts = excluded.workouts, weight = excluded.weight, meals = excluded.meals`, link, userID, x.Workouts, x.Weight, x.Meals); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO sharing_settings (partnership_id, user_id, workouts, weight, waist, meals) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT DO UPDATE SET workouts = excluded.workouts, weight = excluded.weight, waist = excluded.waist, meals = excluded.meals`, link, userID, x.Workouts, x.Weight, x.Waist, x.Meals); err != nil {
 		return err
 	}
 	return s.allowLogging(ctx, tx, link, userID, x.LogForMe)
@@ -176,8 +177,8 @@ func (s *Store) AddInvite(ctx context.Context, userID string, codeHash []byte, e
 		if _, err := tx.ExecContext(ctx, "DELETE FROM partner_invites WHERE from_user_id = ? OR expires_at <= ?", userID, s.now()); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO partner_invites (from_user_id, code_hash, expires_at, workouts, weight, meals, log_for_me) VALUES (?, ?, ?, ?, ?, ?, ?)",
-			userID, codeHash, expires.UnixMilli(), x.Workouts, x.Weight, x.Meals, x.LogForMe)
+		_, err := tx.ExecContext(ctx, "INSERT INTO partner_invites (from_user_id, code_hash, expires_at, workouts, weight, waist, meals, log_for_me) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			userID, codeHash, expires.UnixMilli(), x.Workouts, x.Weight, x.Waist, x.Meals, x.LogForMe)
 		return err
 	})
 }
@@ -207,8 +208,8 @@ func (s *Store) readInvite(ctx context.Context, q querier, codeHash []byte) (Inv
 	var x Invite
 	var from string
 	var expires int64
-	err := q.QueryRowContext(ctx, "SELECT from_user_id, expires_at, workouts, weight, meals, log_for_me FROM partner_invites WHERE code_hash = ? AND expires_at > ?", codeHash, s.now()).
-		Scan(&from, &expires, &x.Shares.Workouts, &x.Shares.Weight, &x.Shares.Meals, &x.Shares.LogForMe)
+	err := q.QueryRowContext(ctx, "SELECT from_user_id, expires_at, workouts, weight, waist, meals, log_for_me FROM partner_invites WHERE code_hash = ? AND expires_at > ?", codeHash, s.now()).
+		Scan(&from, &expires, &x.Shares.Workouts, &x.Shares.Weight, &x.Shares.Waist, &x.Shares.Meals, &x.Shares.LogForMe)
 	if err != nil {
 		return x, missing(err)
 	}

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -139,4 +140,60 @@ func TestStrength(t *testing.T) {
 	same(t, "days a long time later", got.list("activity", "workout_days"), []any{})
 	same(t, "the best stays", got.get("activity", "lifts", 0, "best_on"), "2026-03-04")
 	same(t, "the chart goes back a year", got.list("activity", "lifts", 0, "strength"), []any{})
+}
+
+func (p person) waist(day string, cm float64) {
+	p.t.Helper()
+	p.want(204, "PUT", "/v1/waists/"+day, obj{"waist_cm": cm})
+}
+
+func TestWaist(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-15T09:00:00Z")
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	same(t, "none at first", ama.progress().list("waist", "days"), []any{})
+	ama.waist("2026-03-15", 80)
+	ama.waist("2026-02-15", 82.04)
+	ama.waist("2026-03-15", 81.5) // a second one that day takes its place
+	same(t, "oldest first", ama.progress().list("waist", "days"), []any{obj{"logged_on": "2026-02-15", "waist_cm": 82.0}, obj{"logged_on": "2026-03-15", "waist_cm": 81.5}})
+	same(t, "someone else's", kofi.progress().list("waist", "days"), []any{})
+	ama.want(204, "DELETE", "/v1/waists/2026-03-15", nil)
+	ama.want(204, "DELETE", "/v1/waists/2026-03-15", nil)
+	same(t, "after removing one", len(ama.progress().list("waist", "days")), 1)
+	for _, cm := range []any{39.9, 200.1, nil} {
+		ama.refused(422, "invalid", "PUT", "/v1/waists/2026-03-15", obj{"waist_cm": cm}, "waist_cm")
+	}
+	ama.refused(422, "invalid", "PUT", "/v1/waists/2026-03-16", obj{"waist_cm": 80}, "date")
+}
+
+// The waist has its own switch: sharing everything else never shows it, and an app that doesn't know it can't turn it on.
+func TestSharingWaist(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	ama.waist("2026-03-02", 83.7)
+	a.link(ama, kofi, false)
+	see := func(why string, want bool) {
+		t.Helper()
+		got := kofi.want(200, "GET", "/v1/partner/progress", nil)
+		same(t, why, []any{got.get("waist") != nil, strings.Contains(string(got.Raw), "83.7"), kofi.partner().get("partner", "shares", "waist")}, []any{want, want, want})
+	}
+	see("before anyone chose", false)
+	ama.want(200, "PUT", "/v1/partner/sharing", obj{"workouts": true, "weight": true, "meals": true, "log_for_me": true}) // an older app
+	see("everything else", false)
+	same(t, "told so", ama.partner().get("sharing", "waist"), false)
+	ama.want(200, "PUT", "/v1/partner/sharing", obj{"workouts": false, "weight": false, "waist": true, "meals": false, "log_for_me": false})
+	see("only the waist", true)
+	same(t, "no weight", kofi.want(200, "GET", "/v1/partner/progress", nil).get("weight"), nil)
+	same(t, "Kofi shares nothing", ama.want(200, "GET", "/v1/partner/progress", nil).get("waist"), nil)
+	ama.want(200, "PUT", "/v1/partner/sharing", obj{"workouts": false, "weight": false, "waist": false, "meals": false, "log_for_me": false})
+	see("off again", false)
+	ama.want(200, "PUT", "/v1/partner/sharing", obj{"workouts": false, "weight": false, "waist": true, "meals": false, "log_for_me": false})
+	ama.want(204, "DELETE", "/v1/partner", nil)
+	kofi.refused(404, "not_found", "GET", "/v1/partner/progress", nil)
+
+	// It can be part of an invite too.
+	code := ama.want(200, "POST", "/v1/partner/invite", obj{"sharing": obj{"workouts": false, "weight": false, "waist": true, "log_for_me": false}}).str("code")
+	same(t, "said before accepting", kofi.want(200, "POST", "/v1/partner/invite/check", obj{"code": code}).get("shares", "waist"), true)
+	kofi.want(200, "POST", "/v1/partner/invite/accept", obj{"code": code, "sharing": share(false, false, false)})
+	see("from the invite", true)
 }

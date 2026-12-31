@@ -30,10 +30,45 @@ test('linking with a code, sharing and unlinking', async ({ ama, kofi, open }) =
   await hers.reload();
   await tab(hers, 'Us');
   await tap(hers, 'Kofi');
-  await expect(hers.getByText("Kofi isn't sharing workouts or weight with you.")).toBeVisible();
+  await expect(hers.getByText("Kofi isn't sharing workouts, weight or waist with you.")).toBeVisible();
   await tap(his, 'Unlink from Ama');
   await question(his).getByRole('button', { name: 'Unlink' }).click();
   await says(his, 'Unlinked from Ama');
+});
+
+test('a waist measurement is private until its own switch is on', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  await ama.api('PUT', '/v1/partner/sharing', { workouts: true, weight: true, meals: true, log_for_me: true });
+  const hers = await open(ama), his = await open(kofi), waist = page => card(page, 'Waist');
+  await tab(hers, 'Us');
+  await tap(hers, 'Just me');
+  await tap(hers, 'Measure your waist');
+  await expect(hers.getByRole('switch', { name: /^Share with Kofi/ })).not.toBeChecked();
+  await hers.getByLabel('Waist, cm').fill('300');
+  await hers.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(hers.getByRole('alert').filter({ hasText: 'Use a waist from 40 to 200 cm.' })).toBeVisible();
+  await hers.getByLabel('Waist, cm').fill('83,7');
+  await hers.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await says(hers, 'Saved 83.7 cm');
+  await expect.poll(async () => (await ama.api('GET', '/v1/progress')).waist.days.map(d => d.waist_cm)).toEqual([83.7]);
+  const look = async () => { await his.reload(); await tab(his, 'Us'); await tap(his, 'Ama'); await expect(card(his, 'Weight')).toBeVisible(); };
+  await look();
+  await expect(waist(his)).toHaveCount(0);
+
+  await hers.getByRole('switch', { name: /^Share with Kofi/ }).click();
+  await expect(hers.getByRole('switch', { name: /^Share with Kofi/ })).toBeChecked();
+  await look();
+  await expect(waist(his)).toContainText('83.7 cm');
+  await expect(waist(his).getByRole('button', { name: 'Add a measurement' })).toHaveCount(0);
+  await tap(his, 'All measurements');
+  await expect(his.getByRole('dialog')).toContainText('83.7');
+  await expect(his.getByRole('dialog').getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+
+  await hers.getByRole('switch', { name: /^Share with Kofi/ }).click();
+  await expect(hers.getByRole('switch', { name: /^Share with Kofi/ })).not.toBeChecked();
+  await look();
+  await expect(waist(his)).toHaveCount(0);
+  await expect(his.getByText('83.7')).toHaveCount(0);
 });
 
 test('the settings icon on the Us page opens partner and sharing', async ({ ama, kofi, server, open }) => {
