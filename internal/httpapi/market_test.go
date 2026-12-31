@@ -150,6 +150,46 @@ func TestMarketSettings(t *testing.T) {
 	ama.refused(422, "invalid", "PUT", "/v1/market/basics/vinegar", obj{}, "every_weeks")
 }
 
+func TestMarketHome(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-02T12:00:00Z")
+	ama := a.add("Ama", "Africa/Accra")
+	ama.plansOnly(14, "chicken_cabbage_stew")
+	got := ama.market()
+	same(t, "nothing at home", got.list("home"), []any{})
+	need := got.row("week", "rice")["amount"].(float64)
+	ama.tick("2026-03-02", "rice", need, "2026-03-02")
+	got = ama.want(200, "PUT", "/v1/market/home/rice", obj{"amount": 1})
+	row := got.row("week", "rice")
+	if row["amount"].(float64) >= need || row["bought"] != nil || row["home"] == nil {
+		t.Errorf("one cup at home: %v, needed %v", row, need)
+	}
+	got = ama.want(200, "PUT", "/v1/market/home/rice", obj{"enough_for": "week"})
+	same(t, "enough", got.row("week", "rice"), obj(nil))
+	same(t, "the list says why", got.marketList("week")["at_home"], []any{"rice"})
+	same(t, "how much that is", got.list("home")[0].(obj)["left"], need)
+	same(t, "not for next week", got.row("next", "rice") != nil, true)
+	got = ama.want(200, "PUT", "/v1/market/home/salt", obj{"enough_for": "month"})
+	same(t, "salt for the month", got.row("month", "salt"), obj(nil))
+	same(t, "a packet", got.list("home")[1].(obj)["pack"], true)
+
+	// A week later the plan has used the rice, and the days before are still read.
+	a.at("2026-03-09T12:00:00Z")
+	for _, x := range ama.market().list("home") {
+		if h := x.(obj); h["food_id"] == "rice" && h["left"].(float64) >= 0.25 { // rounded up to a quarter cup
+			t.Errorf("the rice is not used: %v", h)
+		}
+	}
+	got = ama.want(200, "DELETE", "/v1/market/home/salt", nil)
+	same(t, "salt again", got.row("week", "salt")["amount"], 1.0)
+
+	ama.refused(422, "invalid", "PUT", "/v1/market/home/rice", obj{}, "amount")
+	ama.refused(422, "invalid", "PUT", "/v1/market/home/rice", obj{"amount": 1, "enough_for": "week"}, "amount")
+	ama.refused(422, "invalid", "PUT", "/v1/market/home/rice", obj{"amount": -1}, "amount")
+	ama.refused(422, "invalid", "PUT", "/v1/market/home/rice", obj{"enough_for": "year"}, "enough_for")
+	ama.refused(404, "not_found", "PUT", "/v1/market/home/pizza", obj{"amount": 1})
+}
+
 func TestMarketExtras(t *testing.T) {
 	a := newApp(t)
 	a.at("2026-03-06T12:00:00Z")

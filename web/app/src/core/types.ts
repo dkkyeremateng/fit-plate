@@ -100,14 +100,17 @@ export interface MarketRow {
   id: string; name?: string; category?: string; list: string; weekly?: boolean; amount: number; before?: number; bought?: number; enough?: number; total?: number;
   buy_on?: string; cook_by?: string; keep_out?: number; keep?: Keeping & { own: boolean };
   for?: string[]; // the meals a kitchen basic is only here for
+  home?: number; // how much less it is, because they have that
 }
 export interface MarketList {
   id: 'week' | 'next' | 'two' | 'month'; tick_list: string; from: string; to: string; days: number | null; started_on: string | null; ran_out_on: string | null;
-  rows: MarketRow[]; covered: string[]; covered_by: string[]; short: string | null;
+  rows: MarketRow[]; covered: string[]; covered_by: string[]; short: string | null; at_home?: string[]; // left out, because they have enough
 }
+export interface AtHome { food_id: string; amount: number; on: string; left: number; pack: boolean }
 export interface Market {
   today: string; shared: boolean; has_freezer: boolean; shop_for?: 'week' | 'two' | 'month'; lists: MarketList[];
   keeps: { food_id: string; keep: Keeping | null; waits: boolean }[]; basics: { food_id: string; every_weeks: number; ticked: boolean; by_meal?: boolean; next_on: string | null }[];
+  home?: AtHome[]; // not in an answer from before they could count what they have
   never?: string[]; // basics they don't buy. Like by_meal, not in an answer kept from before meals could bring one
 }
 export interface MarketTick { bought: number; on: string }

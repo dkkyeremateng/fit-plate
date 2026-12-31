@@ -27,6 +27,7 @@ type Row struct {
 	Keep    meals.Keeping
 	OwnKeep bool     // someone chose it
 	For     []string // the meals it is for, when a basic is only bought because of them
+	Home    float64  // how much less it is, because they have that at home
 }
 
 // Done says if it is bought.
@@ -46,12 +47,17 @@ type List struct {
 	Covered  []string // left out, because a bigger shop has them
 	By       []string // which shops those are
 	Short    string   // the shop that needs more of something
+	Home     []string // left out, because they have enough at home
 }
 
 // Lists works out all four.
 func (m *Market) Lists() []List {
 	week, next := m.weekly(ThisWeek), m.weekly(NextWeek)
-	return []List{week, next, m.bigger(bigs[0], week), m.bigger(bigs[1], week)}
+	lists := []List{week, next, m.bigger(bigs[0], week), m.bigger(bigs[1], week)}
+	if len(m.Home) > 0 {
+		m.sayHome(lists, m.without().Lists())
+	}
+	return lists
 }
 
 // span is the days a weekly list is for. Ahead is the seven days from today, for the weekly things on a bigger list.
@@ -89,6 +95,12 @@ func (m *Market) needsFor(s span) map[string]float64 {
 			if n := m.sum(s.since(at))[id]; n > 0 {
 				needs[id] = n
 			}
+		}
+	}
+	for id, h := range m.Home {
+		// Enough for the week from the day they counted it, like something bought that day. The next days ask again after that.
+		if s.ahead && needs[id] > 0 && h.On < s.from && training.AddDays(h.On, 7) > s.from && m.sum(s.since(h.On))[id] <= 0 {
+			delete(needs, id)
 		}
 	}
 	return needs

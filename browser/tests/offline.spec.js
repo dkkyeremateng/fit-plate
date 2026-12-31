@@ -82,6 +82,8 @@ test('a phone with data from before people chose how often they cook opens as us
       delete meals.kitchen.cooking;
       delete kept.market.shop_for;
       delete kept.market.never;
+      delete kept.market.home;
+      for (const l of kept.market.lists) delete l.at_home;
       for (const b of kept.market.basics) delete b.by_meal;
       for (const w of meals.weeks) for (const d of w.days) for (const m of d.meals) delete m.cook_on;
       localStorage.setItem(key, JSON.stringify({ ...kept, meals }));

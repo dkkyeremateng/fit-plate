@@ -113,6 +113,7 @@ type State struct {
 	Keeps   map[string]*Own            `json:"keeps,omitempty"`
 	Basics  map[string]*Basic          `json:"basics,omitempty"`
 	Extras  []Extra                    `json:"extras,omitempty"`
+	Home    map[string]Home            `json:"home,omitempty"`
 }
 
 // Market is a kitchen's lists on one day.
@@ -121,15 +122,16 @@ type Market struct {
 	Library *meals.Library
 	Today   string
 	Eaters  []meals.Eater
-	Plan    meals.Days // from last week, or the start of a bigger shop, to the last week that is planned
-	Cooked  meals.Days // the day a planned meal is cooked, where that is another day
-	needs   map[string]map[string]float64
+	Plan    meals.Days                     // from last week, or the start of a bigger shop, to the last week that is planned
+	Cooked  meals.Days                     // the day a planned meal is cooked, where that is another day
+	needs   map[string]map[string]float64  // what each day takes
+	net     map[string]map[string]float64  // the same, without what they have at home
 	uses    map[string]map[string][]string // the basics of each day, with their meals
 }
 
 // New puts what a kitchen remembers next to what it plans to eat.
 func New(l *meals.Library, state State, today string, eaters []meals.Eater, plan, cooked meals.Days) *Market {
-	m := &Market{Library: l, State: state, Today: today, Eaters: eaters, Plan: plan, Cooked: cooked, needs: map[string]map[string]float64{}, uses: map[string]map[string][]string{}}
+	m := &Market{Library: l, State: state, Today: today, Eaters: eaters, Plan: plan, Cooked: cooked, needs: map[string]map[string]float64{}, net: map[string]map[string]float64{}, uses: map[string]map[string][]string{}}
 	if m.Weeks == nil {
 		m.Weeks = map[string]map[string]Tick{}
 	}
@@ -141,6 +143,9 @@ func New(l *meals.Library, state State, today string, eaters []meals.Eater, plan
 	}
 	if m.Basics == nil {
 		m.Basics = map[string]*Basic{}
+	}
+	if m.Home == nil {
+		m.Home = map[string]Home{}
 	}
 	return m
 }
@@ -243,6 +248,7 @@ func (m *Market) SetKeep(f meals.Food, keep *meals.Keeping) {
 	if m.Keeps[f.ID] = o; o.Keep == nil && (o.Was == nil || *o.Was == m.Usual(f)) {
 		delete(m.Keeps, f.ID)
 	}
+	clear(m.net)
 }
 
 /* ---- The bigger shops ---- */
@@ -303,8 +309,20 @@ func (s State) Since(today string) string {
 
 /* ---- What the plan needs ---- */
 
-// day is what the cooking of one day takes.
+// day is what has to be bought for the cooking of one day.
 func (m *Market) day(date string) map[string]float64 {
+	if len(m.Home) == 0 {
+		return m.whole(date)
+	}
+	if m.net[date] == nil {
+		m.net[date] = maps.Clone(m.whole(date))
+		m.lessHome(m.net[date], date, date, func(id, _, _ string) float64 { return m.whole(date)[id] })
+	}
+	return m.net[date]
+}
+
+// whole is what the cooking of one day takes, also what they have at home.
+func (m *Market) whole(date string) map[string]float64 {
 	if m.needs[date] == nil {
 		m.needs[date] = m.cooks(date, m.Cooked)
 	}
@@ -350,10 +368,20 @@ func (m *Market) over(from, to string) map[string]float64 {
 			planned = append(planned, date)
 		}
 	}
-	all := m.sum(planned)
-	for id := range all {
-		all[id] *= float64(len(dates)) / float64(len(planned))
+	all, scale := map[string]float64{}, float64(len(dates))/float64(len(planned))
+	for _, date := range planned {
+		for id, n := range m.whole(date) {
+			all[id] += n * scale
+		}
 	}
+	m.lessHome(all, from, to, func(id, from, to string) (n float64) {
+		for _, date := range planned {
+			if date >= from && date <= to {
+				n += m.whole(date)[id] * scale
+			}
+		}
+		return n
+	})
 	return all
 }
 
@@ -442,14 +470,20 @@ func (m *Market) SetBasic(id string, every int) {
 		m.Basics[id] = &Basic{}
 	}
 	m.Basics[id].Every = &every
-	clear(m.needs) // what comes out of a packet isn't counted
+	m.again()
 }
 
 func (m *Market) AnyBasic(id string) {
 	if b := m.Basics[id]; b != nil {
 		b.Every = nil
 	}
+	m.again()
+}
+
+// again forgets the sums, because what comes out of a packet isn't counted.
+func (m *Market) again() {
 	clear(m.needs)
+	clear(m.net)
 }
 
 // lastGot is the last time a basic was bought, apart from the tick on one list. While it is ticked there, that list
@@ -459,6 +493,7 @@ func (m *Market) lastGot(id, except string) string {
 	if b := m.Basics[id]; b != nil {
 		got = b.Got
 	}
+	got = max(got, m.Home[id].On)
 	for monday, ticks := range m.Weeks {
 		if monday != except {
 			got = max(got, ticks[id].On)
@@ -526,6 +561,7 @@ func (m *Market) boughtOn(monday, id string) string {
 // Tick remembers how much of something was bought in all. 0 takes the tick away. The list is a Monday, two or month.
 // A tick that comes too late, for a week or a shop that is over, changes nothing.
 func (m *Market) Tick(list, item string, bought float64, on string) {
+	defer clear(m.net) // how long something keeps can change with it
 	if on == "" || on > m.Today {
 		on = m.Today
 	}
@@ -611,6 +647,8 @@ func (m *Market) Forget(id string) {
 	}
 	delete(m.Keeps, id)
 	delete(m.Basics, id)
+	delete(m.Home, id)
+	m.again()
 }
 
 // HasExtra says if someone added that.
@@ -692,5 +730,10 @@ func (m *Market) MoveOn() {
 			m.Extras[i].Monday = max(x.Monday, now)
 		}
 	}
+	first := training.AddDays(now, -7)
+	if shop := m.Since(m.Today); shop != "" {
+		first = min(first, shop)
+	}
+	m.tidyHome(first)
 	m.Seen = now
 }

@@ -18,6 +18,8 @@ How the lists are made. The sums are in `internal/market`: `market.go` (what a k
 - Kitchen basics, such as salt, vinegar and tea, are on a list when a meal of those days uses them and the last pack should be finished. The row says for which meal. The same goes for a bigger list.
 - Someone can also say how often they buy one, for what they use outside their meals, or that they don't buy it. That goes first.
 - How long a pack lasts is `usual_weeks` in the library. The two weeks for a bottle of vinegar are a judgement: washing the salad for one meal takes about half of it.
+- A kitchen can say what it has at home, on the market page. The planned meals use that first, from the day it was counted, so every list only asks for the rest. Counting a food again takes the place of what was ticked for it, because that is in the kitchen too.
+- What is at home counts for as long as the food keeps there, and for a week at least. Raw fish and meat in the fridge count for 2 days. Of something that comes out of a packet, like salt, only that there is one matters: the next is due after its usual time.
 - A kitchen says how often it shops, in the food settings. Every week shows this week and the next. Every 2 weeks or every month shows only that list, because the fresh things for each week are on it. Nothing that was ticked is lost when that changes, and what people added and haven't bought moves along.
 
 ## How long food lasts

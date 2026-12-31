@@ -55,6 +55,7 @@ type marketRow struct {
 	KeepOut  *float64      `json:"keep_out,omitempty"`
 	Keep     *keepingReply `json:"keep,omitempty"`
 	For      []string      `json:"for,omitempty"`
+	Home     float64       `json:"home,omitempty"`
 }
 
 type keepingReply struct {
@@ -74,6 +75,7 @@ type marketList struct {
 	Covered  []string    `json:"covered"`
 	By       []string    `json:"covered_by"`
 	Short    *string     `json:"short"`
+	Home     []string    `json:"at_home"`
 }
 
 type keepReply struct {
@@ -90,6 +92,14 @@ type basicReply struct {
 	NextOn *string `json:"next_on"`
 }
 
+type homeReply struct {
+	FoodID string  `json:"food_id"`
+	Amount float64 `json:"amount"`
+	On     string  `json:"on"`
+	Left   float64 `json:"left"`
+	Pack   bool    `json:"pack"`
+}
+
 func replyMarket(w http.ResponseWriter, r *http.Request, m *market.Market) error {
 	out := struct {
 		Today   string       `json:"today"`
@@ -100,14 +110,15 @@ func replyMarket(w http.ResponseWriter, r *http.Request, m *market.Market) error
 		Keeps   []keepReply  `json:"keeps"`
 		Basics  []basicReply `json:"basics"`
 		Never   []string     `json:"never"`
-	}{Today: m.Today, Shared: len(m.Eaters) > 1, Freezer: m.Freezer, ShopFor: m.ShopFor(), Keeps: []keepReply{}, Basics: []basicReply{}, Never: m.Never()}
+		Home    []homeReply  `json:"home"`
+	}{Today: m.Today, Shared: len(m.Eaters) > 1, Freezer: m.Freezer, ShopFor: m.ShopFor(), Keeps: []keepReply{}, Basics: []basicReply{}, Never: m.Never(), Home: []homeReply{}}
 	for _, l := range m.Lists() {
-		list := marketList{ID: l.ID, TickList: l.TickList, From: l.From, To: l.To, Started: orNil(l.Started), RanOut: orNil(l.RanOut), Rows: []marketRow{}, Covered: append([]string{}, l.Covered...), By: append([]string{}, l.By...), Short: orNil(l.Short)}
+		list := marketList{ID: l.ID, TickList: l.TickList, From: l.From, To: l.To, Started: orNil(l.Started), RanOut: orNil(l.RanOut), Rows: []marketRow{}, Covered: append([]string{}, l.Covered...), By: append([]string{}, l.By...), Short: orNil(l.Short), Home: append([]string{}, l.Home...)}
 		if l.Days > 0 {
 			list.Days = &l.Days
 		}
 		for _, x := range l.Rows {
-			row := marketRow{ID: x.ID, List: x.List, Weekly: x.Weekly, Amount: x.Amount, Before: x.Before, Bought: x.Bought, Total: x.Total, BuyOn: x.BuyOn, CookBy: x.CookBy, KeepOut: x.KeepOut, For: x.For}
+			row := marketRow{ID: x.ID, List: x.List, Weekly: x.Weekly, Amount: x.Amount, Before: x.Before, Bought: x.Bought, Total: x.Total, BuyOn: x.BuyOn, CookBy: x.CookBy, KeepOut: x.KeepOut, For: x.For, Home: x.Home}
 			if x.Enough != x.Amount {
 				row.Enough = x.Enough
 			}
@@ -127,6 +138,9 @@ func replyMarket(w http.ResponseWriter, r *http.Request, m *market.Market) error
 		if every := m.Every(f); every > 0 {
 			out.Basics = append(out.Basics, basicReply{f.ID, every, m.IsIn(f.ID), m.ByMeal(f), orNil(m.NextBasic(f))})
 		}
+	}
+	for _, x := range m.AtHome() {
+		out.Home = append(out.Home, homeReply{x.ID, x.Amount, x.On, x.Left, x.Pack})
 	}
 	raw, err := json.Marshal(out)
 	if err != nil {
@@ -283,6 +297,44 @@ func (s *server) dropKeep(w http.ResponseWriter, r *http.Request, u store.User) 
 			return noFood
 		}
 		m.SetKeep(f, nil)
+		return nil
+	})
+}
+
+func (s *server) setHome(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		Amount    *float64 `json:"amount"`
+		EnoughFor *string  `json:"enough_for"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	if in.Amount == nil == (in.EnoughFor == nil) {
+		return invalid(fieldError{"amount", "Send how much there is, or the list there is enough for."})
+	}
+	if in.Amount != nil && (*in.Amount < 0 || *in.Amount > 1e5) {
+		return invalid(fieldError{"amount", "Use an amount from 0 to 100000."})
+	}
+	if in.EnoughFor != nil && !market.IsBig(*in.EnoughFor) && *in.EnoughFor != market.ThisWeek && *in.EnoughFor != market.NextWeek {
+		return invalid(fieldError{"enough_for", "Use week, next, two or month."})
+	}
+	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		f, ok := m.Library.FindFood(r.PathValue("food_id"))
+		if !ok {
+			return noFood
+		}
+		if in.EnoughFor != nil {
+			m.SetHome(f, m.EnoughFor(f, *in.EnoughFor))
+		} else {
+			m.SetHome(f, *in.Amount)
+		}
+		return nil
+	})
+}
+
+func (s *server) dropHome(w http.ResponseWriter, r *http.Request, u store.User) error {
+	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		m.DropHome(r.PathValue("food_id"))
 		return nil
 	})
 }

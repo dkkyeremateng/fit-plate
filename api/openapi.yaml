@@ -1634,6 +1634,36 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Market' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/market/home/{food_id}:
+    parameters: [{ $ref: '#/components/parameters/FoodID' }]
+    put:
+      tags: [Market]
+      operationId: setMarketHome
+      summary: Say how much of a food you have at home
+      description: |
+        The planned meals use it first, so the lists only ask for the rest. Fresh food only counts for as long as it keeps.
+        Send `amount`, in the unit of the food, or `enough_for` when there is enough for one of the lists. An amount of 0 is nothing.
+        What was ticked for it is part of what they have, so those ticks go.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                amount: { type: number, minimum: 0, maximum: 100000 }
+                enough_for: { type: string, enum: [week, next, two, month] }
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Market]
+      operationId: dropMarketHome
+      summary: Forget what you said you have of a food
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/market/basics/{food_id}:
     parameters: [{ $ref: '#/components/parameters/FoodID' }]
     put:
@@ -2875,6 +2905,7 @@ components:
             place: { type: string, enum: [cupboard, fridge, freezer] }
             days: { type: integer }
             own: { type: boolean, description: Someone in the kitchen chose this. }
+        home: { type: number, description: 'How much less `amount` is, because they have that at home.' }
         for: { type: array, items: { type: string }, description: 'For a kitchen basic that is only here because planned meals use it: those meals.' }
     ShopFor:
       type: string
@@ -2882,7 +2913,7 @@ components:
       description: 'How often the kitchen shops. With `week`, show the lists `week` and `next`. With `two` or `month`, show only that one: the fresh things for each week are on it.'
     Market:
       type: object
-      required: [today, shared, has_freezer, shop_for, lists, keeps, basics, never]
+      required: [today, shared, has_freezer, shop_for, lists, keeps, basics, never, home]
       properties:
         today: { type: string, format: date }
         shared: { type: boolean, description: Two people have this list. }
@@ -2893,7 +2924,7 @@ components:
           description: 'Always four: this week from today to Sunday, next week, two weeks and a month (28 days).'
           items:
             type: object
-            required: [id, tick_list, from, to, days, started_on, ran_out_on, rows, covered, covered_by, short]
+            required: [id, tick_list, from, to, days, started_on, ran_out_on, rows, covered, covered_by, short, at_home]
             properties:
               id: { type: string, enum: [week, next, two, month] }
               tick_list: { type: string, description: 'The `list` for something you add here: a Monday, two or month.' }
@@ -2906,6 +2937,7 @@ components:
               covered: { type: array, items: { type: string }, description: Foods this list leaves out because a bigger shop has them. }
               covered_by: { type: array, items: { type: string, enum: [two, month] } }
               short: { type: string, enum: [two, month, null], nullable: true, description: The bigger shop that needs more of something now. }
+              at_home: { type: array, items: { type: string }, description: Foods this list leaves out because there is enough at home. }
         keeps:
           type: array
           description: Foods someone chose another place or time for.
@@ -2936,6 +2968,18 @@ components:
               by_meal: { type: boolean, description: 'Nobody chose how often. It is only bought because a planned meal uses it.' }
               next_on: { type: string, format: date, nullable: true, description: Null when it is due. }
         never: { type: array, items: { type: string }, description: Kitchen basics they said they don't buy. }
+        home:
+          type: array
+          description: What they said they have and haven't used up. The planned meals use it from that day on.
+          items:
+            type: object
+            required: [food_id, amount, 'on', left, pack]
+            properties:
+              food_id: { type: string }
+              amount: { type: number, description: 'What they had on that day, in the unit of the food.' }
+              'on': { type: string, format: date }
+              left: { type: number, description: Before the cooking of today. }
+              pack: { type: boolean, description: 'It comes out of a packet that lasts for weeks, so only that there is one matters.' }
     LibraryFood:
       type: object
       required: [id, name, category, unit, keep]

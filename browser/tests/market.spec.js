@@ -329,3 +329,42 @@ test('on Monday without a connection, the list for next week is the one for this
   await expect(page.getByText(/^For today to Sunday/)).toBeVisible();
   await says(page, `1 of ${next.rows.length} in your basket`);
 });
+
+test('what is at home stays off the list, all of it or a part', async ({ ama, open }) => {
+  await ama.api('PATCH', '/v1/market', { shop_for: 'month' });
+  const before = (await lists(ama)).month.rows, food = await ama.api('GET', '/v1/food'), find = id => food.foods.find(f => f.id === id);
+  const once = before.filter(r => !r.weekly && find(r.id)?.bulk && r.amount > 1.5), [whole, part] = once, [a, b] = await names(ama, [whole.id, part.id]);
+  const page = await open(ama), sheet = page.getByRole('dialog'), stock = id => sheet.locator(`[data-food="${id}"]`);
+  await tab(page, 'Market');
+  await tap(page, /^What you have at home/);
+  await stock(whole.id).getByRole('button', { name: /^We have enough/ }).click();
+  await expect(stock(whole.id)).toContainText('You have ');
+  // Half of the other one, in the measure that comes first.
+  await stock(part.id).getByRole('button', { name: /^We have some/ }).click();
+  await stock(part.id).getByLabel('How much?').fill('a few');
+  await stock(part.id).getByRole('button', { name: 'Save' }).click();
+  await expect(stock(part.id).getByRole('alert')).toHaveText('Enter one number, for example 2 or 1.5.');
+  const ml = find(part.id).bulk.unit === 'ml', half = ml ? part.amount / 2 * find(part.id).bulk.size / 1000 : Math.floor(part.amount / 2 * 4) / 4;
+  await stock(part.id).getByLabel('How much?').fill(String(half));
+  await stock(part.id).getByRole('button', { name: 'Save' }).click();
+  await expect(stock(part.id)).toContainText('You have ');
+  await tap(page, 'Close');
+  await expect(page.locator('.stall').getByText(a, { exact: true })).toHaveCount(0);
+  await expect(page.locator('.shop-more').filter({ hasText: 'Enough at home' })).toContainText(a.replace(/ \(.*\)$/, ''));
+  await expect(page.locator('.stall .shop-row').filter({ has: page.getByText(b, { exact: true }) })).toContainText('You have ');
+  const { month } = await lists(ama), left = month.rows.find(r => r.id === part.id);
+  expect(left.amount).toBeLessThan(part.amount);
+  expect(left.amount + left.home).toBeCloseTo(part.amount, 1);
+  // Several, one straight after the other: all of them are saved.
+  await tap(page, /^What you have at home/);
+  const some = [];
+  for (let n = 0; n < 3; n++) { const button = sheet.getByRole('button', { name: /^We have enough/ }).nth(n); some.push(await button.getAttribute('aria-label')); }
+  for (const name of some) await sheet.getByRole('button', { name, exact: true }).click();
+  await expect.poll(async () => (await ama.api('GET', '/v1/market')).home.length).toBe(5);
+  // And back again.
+  await stock(whole.id).getByRole('button', { name: /^Change how much/ }).click();
+  await stock(whole.id).getByRole('button', { name: 'We have none' }).click();
+  await expect(stock(whole.id)).toContainText('To buy: ');
+  await tap(page, 'Close');
+  await expect(page.locator('.stall').getByText(a, { exact: true })).toBeVisible();
+});

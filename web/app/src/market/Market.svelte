@@ -7,10 +7,11 @@
   import { ask } from '../core/ui.svelte';
   import { wide } from '../core/wide.svelte';
   import { listWords, plural, reducedMotion } from '../core/words';
+  import GoRow from '../parts/GoRow.svelte';
   import Icon from '../parts/Icon.svelte';
   import Rings from '../parts/Rings.svelte';
   import Item from './Item.svelte';
-  import { openBasics, openKeep } from './keeping.svelte';
+  import { openBasics, openKeep, openStock, plainName } from './keeping.svelte';
   import Which from './Which.svelte';
   const list = $derived(library() ? shopping() : undefined), big = $derived(isBig(shopFor()) ? BIG[shopFor() as keyof typeof BIG] : null), rows = $derived(list?.rows || []), weekly = $derived(rows.filter(r => r.row.weekly));
   const shown = (some: Shown[]) => some.filter(r => !r.done || stays(r)), got = $derived(rows.filter(r => r.done)), basket = $derived(got.filter(r => !stays(r)));
@@ -20,6 +21,10 @@
     if (!big) return list.id === 'next' ? `For next week, ${longDay(list.from)} to ${longDay(list.to)}.` : list.from === list.to ? 'For today. Next week has its own list.' : `For today to Sunday ${longDay(list.to)}.`;
     return `For your meals ${list.started ? 'until' : 'from today to'} ${longDay(list.to)}. Buy what keeps once${weekly.length ? `, and the ${plural(weekly.length, 'weekly thing')} ${big.times}` : ''}.${list.started ? '' : list.ranOut ? ` Your last ${big.name} shop ran out on ${shortDay(list.ranOut)}, so buy those again.` : ` The ${big.weeks} start when you tick the first thing that keeps.`}`;
   });
+
+  // What they said they have, in a few words.
+  const have = $derived((data.market?.home || []).map(h => plainName(foodOf(h.food_id))).filter(Boolean));
+  const haveWords = $derived(have.length ? have.length > 3 ? `${have.slice(0, 2).join(', ')} and ${have.length - 2} more` : listWords(have) : 'Say what you have first, and buy only the rest');
 
   // Folding, for each list on its own.
   const foldKey = (key: string) => key === 'basket' ? key : `${shopFor()}-${key}`, shut = (key: string) => data.choices.folded[foldKey(key)] ?? key === 'basket';
@@ -69,7 +74,8 @@
       <p class="sm b shop-count" role="status">{got.length} of {rows.length} in your basket</p>{/if}</div>
   <div class="page-in">
     {#if list}
-      {#if !rows.length}<div class="empty"><p>{list.covered.length ? 'Nothing to buy. Your bigger shop covers it all.' : 'Nothing to buy. There are no meals planned for these days.'}</p></div>{/if}
+      {#if data.market.home}<div class="shop-home"><GoRow name="What you have at home" about={haveWords} icon="pot" colour="var(--lime)" go={openStock} /></div>{/if}
+      {#if !rows.length}<div class="empty"><p>{list.atHome.length && !list.covered.length ? 'Nothing to buy. You have enough at home.' : list.covered.length ? 'Nothing to buy. Your bigger shop covers it all.' : 'Nothing to buy. There are no meals planned for these days.'}</p></div>{/if}
       <div class="stalls">{#each stalls.filter(s => s.left.length) as s (s.colour)}{const left = $derived(s.left.filter(r => !r.done).length)}
         <section class={['stall', s.colour, { shut: shut(s.colour) }]} id="stall-{s.colour}">{@render head(s.colour, s.title, left ? `${left} to buy` : 'All done')}
           {#if !shut(s.colour)}<div class="stall-in">
@@ -83,6 +89,7 @@
     <div class="shop-end">
       {#if list?.covered.length}<section class="shop-more"><h3>Already in from your {listWords(list.by.map(b => BIG[b].name))} shop</h3><p class="muted">{listWords(list.covered.map(id => foodOf(id)?.name || '').filter(Boolean))}</p>
         {#if list.short}<p class="note">Your meals or portions changed, so you need more of some of these. They are on the {BIG[list.short].name} list. Change how often you shop in your food settings to see it.</p>{/if}</section>{/if}
+      {#if list?.atHome.length}<section class="shop-more"><h3>Enough at home</h3><p class="muted">{listWords(list.atHome.map(id => plainName(foodOf(id))).filter(Boolean))}</p></section>{/if}
       {#if list}<form onsubmit={add} class="shop-add"><h3>Add something else</h3>
         <div class="input-row"><input type="text" bind:value={typed} aria-label="Item to add" placeholder="Pawpaw, for example" maxlength="60" required class="input" /><button type="submit" class="btn">Add</button></div>
         <select value={category} onchange={event => { stall = event.currentTarget.value; }} aria-label="Stall" class="input">{#each STALLS as [key, title] (key)}<option value={key}>{title}</option>{/each}</select></form>{/if}

@@ -53,10 +53,13 @@ func readMarket(ctx context.Context, q querier, t *Table) (*market.Market, error
 	}
 	plan, cooked := maps.Clone(t.Plan), maps.Clone(t.Cooked)
 	from, last := state.Since(t.Today), training.AddDays(training.Monday(t.Today), -7)
+	if home := state.HomeSince(); from == "" || home != "" && home < from {
+		from = home
+	}
 	if from == "" || from >= last {
 		return market.New(t.Library, state, t.Today, t.Eaters(), plan, cooked), nil
 	}
-	// A bigger shop that is running was for its first days too.
+	// A bigger shop that is running was for its first days too, and what they had at home was used on them.
 	err = each(ctx, q, func(r *sql.Rows) error {
 		var day, time, meal, on string
 		err := r.Scan(&day, &time, &meal, &on)

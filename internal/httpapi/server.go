@@ -141,6 +141,8 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("DELETE /v1/market/extras/{id}", s.removeExtra)
 	mine("PUT /v1/market/keeps/{food_id}", s.setKeep)
 	mine("DELETE /v1/market/keeps/{food_id}", s.dropKeep)
+	mine("PUT /v1/market/home/{food_id}", s.setHome)
+	mine("DELETE /v1/market/home/{food_id}", s.dropHome)
 	mine("PUT /v1/market/basics/{food_id}", s.setBasic)
 	mine("PUT /v1/kitchen/cooking", s.setCooking)
 	mine("PUT /v1/kitchen/ask", s.askKitchen)

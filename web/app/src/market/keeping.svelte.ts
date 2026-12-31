@@ -22,4 +22,5 @@ export function seeFood(id: string | null) {
     if (!row) { document.getElementById('keep')?.scrollTo(0, 0); document.querySelector<HTMLElement>('#keep .sheet-head .link')?.focus({ preventScroll: true }); }
   });
 }
+export const openStock = () => openSheet('stock', { title: 'What you have at home', pop: true });
 export const openBasics = () => openSheet('basics', { title: 'Kitchen basics', pop: true });

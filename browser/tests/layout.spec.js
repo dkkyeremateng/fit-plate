@@ -134,6 +134,7 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await look(/^How long this lasts/);
     await look('How long your food lasts');
     await look(/^Kitchen basics$/);
+    await look(/^What you have at home/);
     await tap(page, 'Next week');
     await fits('the list for next week');
     await tap(page, 'Your food settings');

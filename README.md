@@ -126,6 +126,7 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 3. Market signal is poor. Show a tick straight away, keep it on the phone, and send all of them later in one request. Sending twice is harmless.
 4. While the list is open in a shared kitchen, ask again every few seconds with `If-None-Match`. An unchanged list answers 304 with no body.
 5. Raw fish and meat never keep longer than 2 days in the fridge, whatever someone chooses. Leave that rule alone.
+6. `PUT /v1/market/home/{food_id}` says how much is at home already, or that there is `enough_for` a list. A row then has `home`, how much less it asks for, and `at_home` on a list names what it leaves out.
 
 **Partners** link in the app, or from the command line as above. All of it needs a connection:
 

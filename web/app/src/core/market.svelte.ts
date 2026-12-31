@@ -6,7 +6,7 @@ import { addDays, data, dayWords, save, sub, today, weekOf } from './store.svelt
 import { market, marketBusy, syncSoon } from './sync.svelte';
 import { toast, toTop } from './ui.svelte';
 import { listWords, plural } from './words';
-import type { MarketList, MarketRow } from './types';
+import type { AtHome, MarketList, MarketRow } from './types';
 
 export type ListID = MarketList['id'];
 // In the order you would walk: [category, title, colour, short name].
@@ -27,7 +27,7 @@ export function shop(id: ListID) { data.choices.shopFor = id; save(); toTop(); }
 
 /* ---- The lists, with what the API hasn't got yet on top ---- */
 export interface Shown { key: string; id: string; name: string; category: string; row: MarketRow; food?: Food; bought: number; done: boolean }
-export interface Shopping { id: ListID; ticks: string; from: string; to: string; started: string | null; ranOut: string | null; rows: Shown[]; covered: string[]; by: BigID[]; short: BigID | null }
+export interface Shopping { id: ListID; ticks: string; from: string; to: string; started: string | null; ranOut: string | null; rows: Shown[]; covered: string[]; by: BigID[]; short: BigID | null; atHome: string[] }
 const tickOf = (list: string, id: string) => data.marketTicks[`${list}/${id}`];
 const lists = $derived.by((): Shopping[] => {
   const all = data.market?.lists || [], monday = weekOf(today())[0], coming = addDays(monday, 7);
@@ -51,7 +51,7 @@ const lists = $derived.by((): Shopping[] => {
       rows.push({ key: `${row.list}/${row.id}@${row.before || 0}`, id: row.id, name: food?.name || row.name!, category: food?.category || row.category!, row, food, bought, done: bought >= (row.enough ?? row.amount) });
     }
     const start = big.find(b => b.id === id)?.started || null;
-    return [{ id, ticks: l.tick_list, from: id === 'week' && l.from < today() ? today() : start || l.from, to: isBig(id) && start ? addDays(start, BIG[id].days - 1) : l.to, started: start, ranOut: start ? null : l.ran_out_on, rows, covered: [...covered], by: [...by], short: l.short as BigID | null }];
+    return [{ id, ticks: l.tick_list, from: id === 'week' && l.from < today() ? today() : start || l.from, to: isBig(id) && start ? addDays(start, BIG[id].days - 1) : l.to, started: start, ranOut: start ? null : l.ran_out_on, rows, covered: [...covered], by: [...by], short: l.short as BigID | null, atHome: l.at_home || [] }];
   });
 });
 export const shopping = (id = shopFor()) => lists.find(l => l.id === id);
@@ -125,6 +125,11 @@ const onTrip = (r: Shown) => !!r.food?.raw && r.row.keep?.place !== 'freezer';
 export function hintOf(r: Shown): string {
   const { food, row } = r, keep = row.keep;
   if (!food || !keep) return '';
+  const have = row.home && !r.done ? `You have ${homeWords(food, row.home)}` : '', rest = keepHint(r);
+  return have && rest ? `${have}. ${rest}` : have || rest;
+}
+function keepHint(r: Shown): string {
+  const food = r.food!, { row } = r, keep = row.keep!;
   const meals = (row.for || []).map(id => mealOf(id)?.short_name).filter(name => !!name) as string[];
   if (meals.length) return `For ${meals[0]}${meals.length > 1 ? ` and ${plural(meals.length - 1, 'more meal')}` : ''}`; // their names have commas of their own
   const own = keep.own ? ' (your choice)' : '';
@@ -205,6 +210,39 @@ export async function setKeep(food: Food, keep: Keeping) {
 export function setPlace(food: Food, place: Place) {
   const now = chosenKeep(food), usual = usualKeep(food), all = daysFor(food, place);
   return setKeep(food, { place, days: place === usual.place ? usual.days : place === 'freezer' ? 28 : all.includes(now.days) ? now.days : all.includes(7) ? 7 : all.at(-1)! });
+}
+
+/* ---- What they have at home ---- The planned meals use it first. A packet is just there or not. */
+const atHome = $state<Record<string, Stock>>({});
+type Stock = { amount: number } | { enough_for: ListID };
+export const isPack = (food: Food) => !!food.spoon || !!homeSaved(food.id)?.pack || (!!food.own || !!food.shared) && !!basicOf(food.id);
+const homeSaved = (id: string): AtHome | undefined => data.market?.home?.find(h => h.food_id === id);
+export const homeOf = homeSaved;
+// The ways to say how much: the food's own unit, and by weight where someone would know that. `size` is how many of its unit are in one.
+export function measuresOf(food: Food): { name: string; size: number }[] {
+  const unit = food.unit?.[1] || '', { bulk } = food;
+  if (unit === 'g') return [{ name: 'g', size: 1 }, { name: 'kg', size: 1000 }];
+  if (unit === 'tsp') return bulk?.unit === 'ml' ? [{ name: 'litres', size: 1000 / bulk.size }, { name: 'tbsp', size: 3 }] : [{ name: 'tbsp', size: 3 }];
+  return [{ name: unit, size: 1 }, ...(bulk?.unit === 'g' ? [bulk.size >= 50 ? { name: 'kg', size: 1000 / bulk.size } : { name: 'g', size: 1 / bulk.size }] : [])];
+}
+export function homeWords(food: Food, n: number) {
+  const ml = food.unit?.[0] === 'tsp' && food.bulk?.unit === 'ml' ? n * food.bulk.size : 0;
+  return ml >= 1000 ? `${+(ml / 1000).toFixed(2)} ${ml > 1000 ? 'litres' : 'litre'}` : ml >= 100 ? `${Math.round(ml / 10) * 10} ml` : amountOf(food.id, n);
+}
+// Raw fish and meat in the fridge are only good for two days, so nobody has enough for a whole list.
+export const enough = (food: Food) => !food.raw || !!data.market?.has_freezer;
+// Several can be tapped one after the other. They go one by one, and only the last choice for each food.
+export async function setHome(food: Food, stock: Stock) {
+  const { id } = food, first = !atHome[id];
+  atHome[id] = stock;
+  if (!first) return;
+  for (const key of Object.keys(data.marketTicks)) if (key.endsWith(`/${id}`)) delete data.marketTicks[key]; // what was ticked is part of it
+  for (let sent: Stock | null = null, ok = true; ok && sent !== atHome[id];) {
+    while (changing.busy) await new Promise(done => setTimeout(done, 50));
+    sent = atHome[id];
+    ok = await change('PUT', `/home/${id}`, sent);
+  }
+  delete atHome[id];
 }
 
 /* ---- Kitchen basics ---- Things for the whole house. A pack lasts for weeks, so no meal works out how much. */

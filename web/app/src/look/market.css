@@ -22,7 +22,7 @@
 .stall-in { padding: 0 18px 10px; }
 .shop-item { display: flex; align-items: stretch; } .shop-item + .shop-item { border-top: 1px solid var(--line); }
 .shop-row { flex: 1; min-width: 0; min-height: 66px; padding: 8px 0; display: flex; align-items: center; gap: 14px; line-height: 1.3; text-align: left; } .shop-row .tick { width: 36px; height: 36px; } .shop-row .tick svg { width: 20px; height: 20px; }
-:is(.shop-row, .keep-row, .keep-top, .basic-row) .food { background: var(--mint); } .qty { color: var(--ink-2); font-size: 15px; }
+:is(.shop-row, .keep-row, .keep-top, .basic-row, .stock-row) .food { background: var(--mint); } .qty { color: var(--ink-2); font-size: 15px; }
 .shop-row .hint { overflow-wrap: anywhere; } .shop-row .name { overflow-wrap: anywhere; }
 .shop-row[aria-pressed="true"] .name { text-decoration: line-through; color: var(--ink-2); font-weight: 500; } .shop-row[aria-pressed="true"] .food { opacity: .45; }
 .keep-btn { flex: none; width: 36px; display: grid; place-items: center; color: var(--ink-2); } .keep-btn svg { width: 20px; height: 20px; } .stall-in .keep-btn { margin-right: -10px; }
@@ -34,7 +34,13 @@
 .keep-row { width: 100%; min-height: 60px; padding: 8px 0; display: flex; align-items: center; gap: 14px; text-align: left; line-height: 1.3; } .keep-row .mine, .keep-say { font-weight: 600; } .keep-h { padding-bottom: 6px; }
 .keep-top { display: flex; align-items: center; gap: 14px; } .keep-top p { flex: 1; min-width: 0; } .keep-q { display: grid; gap: 10px; }
 .basic-row { padding: 12px 0; display: grid; grid-template-columns: auto 1fr 190px; gap: 4px 14px; align-items: center; line-height: 1.3; } .basic-row .input { margin: 0; } .basic-say { grid-column: 2 / -1; line-height: 1.4; } .basic-say:empty { display: none; }
+/* What they have at home */
+.shop-home { padding: 4px 18px; border-radius: 22px; background: var(--card); }
+.stock-row { min-height: 66px; padding: 10px 0; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 14px; align-items: center; line-height: 1.3; } .stock-row .mine { font-weight: 600; } .stock-row .b { overflow-wrap: anywhere; }
+.stock-do { display: flex; gap: 6px; } .stock-do .chip { padding-inline: 14px; }
+.stock-form { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; align-items: end; padding: 8px 0 6px; } .stock-form > :is(.err, .sm, .btn) { grid-column: 1 / -1; } .stock-form .err:empty { display: none; } .stock-unit { min-height: 52px; display: flex; align-items: center; }
 @media (max-width: 420px) {
+  .stock-row { grid-template-columns: auto 1fr; } .stock-do { grid-column: 2; } 
   .basic-row { grid-template-columns: auto 1fr; } .basic-row .input, .basic-say { grid-column: 1 / -1; } .basic-row .input { margin-top: 6px; } .shop-top .seg button { font-size: 14px; }
   .stall-way:has(li:nth-child(5)) .w-stop { width: 48px; height: 48px; } .stall-way:has(li:nth-child(5)) .sm { font-size: 14px; } .stall-way:has(li:nth-child(5))::before { top: 22px; }
 }
@@ -47,4 +53,4 @@
   #app[data-tab="market"] .zone { display: grid; grid-template-columns: minmax(200px, 320px) 1fr auto; align-items: center; gap: 30px; } .shop-top, .stall-way { margin: 0; max-width: none; } .shop-count { font-size: 17px; }
   .basket .stall-in { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); column-gap: 36px; } .basket .stall-in .shop-item { border-top: 0; } .basket > .btn { width: auto; }
 }
-[data-theme="dark"] :is(.shop-row, .basket .shop-row, .keep-row, .keep-top, .basic-row) .food { background: #C9D8CE; }
+[data-theme="dark"] :is(.shop-row, .basket .shop-row, .keep-row, .keep-top, .basic-row, .stock-row) .food { background: #C9D8CE; }
