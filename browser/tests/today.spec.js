@@ -20,6 +20,36 @@ test('Today: a walk, a weight, and the days of this week', async ({ ama, open })
   await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
 });
 
+test('logging asks only for what is not in yet', async ({ ama, open }) => {
+  const page = await open(ama), sheet = page.getByRole('dialog', { name: 'Log something' });
+  const walk = sheet.getByRole('switch', { name: /^A walk today/ }), weight = sheet.getByLabel("Today's weight in kg"), past = sheet.getByRole('button', { name: /^A workout from another day/ });
+  await tap(page, 'Log something');
+  await expect(past).toBeVisible();
+  await walk.click();
+  await expect(walk).toHaveAttribute('aria-checked', 'true'); // it can still be taken back
+  await weight.fill('70.4');
+  await tap(page, 'Save');
+  await expect(sheet).toBeHidden();
+  await tap(page, 'Log something');
+  await expect(sheet.getByRole('button', { name: /^Weekly check-in/ })).toBeVisible();
+  await expect(walk).toHaveCount(0);
+  await expect(weight).toHaveCount(0);
+  await expect(past).toBeVisible();
+  await page.keyboard.press('Escape');
+  await ama.did(0, 'A', { goblet_squat: [9, 11, 10] });
+  await page.reload();
+  await tap(page, 'Log something');
+  await expect(sheet.getByRole('button', { name: /^Weekly check-in/ })).toBeVisible();
+  await expect(past).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // A wrong weight can still be put right.
+  await page.getByRole('button', { name: /^70\.4 kg/ }).click();
+  await page.getByLabel('Weight, kg').fill('71.2');
+  await tap(page, 'Save');
+  await tap(page, 'Done');
+  await expect(page.getByRole('button', { name: /^71\.2 kg/ })).toBeVisible();
+});
+
 test('a workout under way waits while you look around', async ({ ama, open }) => {
   const page = await open(ama);
   await tap(page, 'Start workout');
