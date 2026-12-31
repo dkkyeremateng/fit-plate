@@ -4,7 +4,7 @@ python3 -m venv /tmp/pictures && /tmp/pictures/bin/pip install opencv-python-hea
 /tmp/pictures/bin/python tools/pictures/make.py [WORK_FOLDER]
 
 It downloads each animation once, picks its frames, removes the background and writes one sheet per exercise,
-a small still for lists, and web/static/js/picture-list.js. File names carry a fingerprint, so a phone keeps a
+a small still for lists, and web/app/src/figures/picture-list.ts. File names carry a fingerprint, so a phone keeps a
 picture until that picture changes.
 """
 import hashlib, io, json, os, sys, urllib.request
@@ -312,9 +312,10 @@ def main():
     for move, other in SAME.items():
         listed[move] = listed[other]
     lines = ',\n'.join(f'  {move}: {json.dumps(p)}' for move, p in listed.items())
-    with open(os.path.join(ROOT, 'js', 'picture-list.js'), 'w', encoding='utf8') as f:
+    with open(os.path.join(ROOT, '..', 'app', 'src', 'figures', 'picture-list.ts'), 'w', encoding='utf8') as f:
         f.write('// Written by tools/pictures/make.py. go: frames from the start to the hardest point. back: frames back to the start.\n'
-                f'export const PICTURES = {{\n{lines}\n}};\n')
+                'export const PICTURES: Record<string, { sheet: string; still: string; w: number; h: number; go: number[]; back: number[]; other?: { go: number[]; back: number[] } }> = '
+                f'{{\n{lines}\n}};\n')
 
 
 if __name__ == '__main__':

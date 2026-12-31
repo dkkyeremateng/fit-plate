@@ -306,7 +306,7 @@ func TestFirstWeights(t *testing.T) {
 func TestBests(t *testing.T) {
 	history := []Workout{squatDay("1", "2026-01-01", 10, 12), squatDay("2", "2026-01-03", 10.5, 8), squatDay("3", "2026-01-05", 10.5, 12)}
 	best, fresh := Bests(history)
-	if best["goblet_squat"].WorkoutID != "3" || len(fresh["1"]) != 0 || len(fresh["2"]) != 0 || !slices.Equal(fresh["3"], []string{"goblet_squat"}) {
+	if best["goblet_squat"].WorkoutID != "3" || len(fresh["1"]) != 0 || len(fresh["2"]) != 0 || len(fresh["3"]) != 1 || fresh["3"][0].Now != best["goblet_squat"] || fresh["3"][0].Before.WorkoutID == "3" {
 		t.Fatalf("best %+v, new %v", best, fresh)
 	}
 }

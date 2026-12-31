@@ -4,7 +4,7 @@ import { expect, next, tab, tap, test } from '../fitplate.js';
 const out = page => page.evaluate(() => {
   const wide = document.documentElement.clientWidth;
   if (document.documentElement.scrollWidth <= wide) return [];
-  return [...document.querySelectorAll('#app *, #sheets *')].filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.right > wide + 1 || r.left < -1); }).slice(0, 5).map(el => `${el.tagName}.${el.className}: ${el.textContent.trim().slice(0, 40)}`);
+  return [...document.querySelectorAll('#app *, .sheet *')].filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.right > wide + 1 || r.left < -1); }).slice(0, 5).map(el => `${el.tagName}.${el.className}: ${el.textContent.trim().slice(0, 40)}`);
 });
 
 for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844, 100], [390, 844, 200], [1280, 800, 100]]) {
@@ -17,24 +17,34 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     }, text) });
     const fits = async where => expect(await out(page), where).toEqual([]);
     const close = async () => { await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toBeHidden(); };
-    await fits('before a workout');
-    for (const name of ['Your account', /^Standard workouts/, 'Change exercises', /^Muscles worked/, /^Countdown times/]) {
-      await page.getByRole('button', { name }).first().click();
+    const look = async (name, where = String(name)) => {
+      await page.getByRole('button', { name }).filter({ visible: true }).first().click();
       await expect(page.getByRole('dialog')).toBeVisible();
-      await fits(String(name));
+      await fits(where);
       await close();
+    };
+    await fits('Today');
+    await look('Your account');
+    await look('Log something');
+    await tab(page, 'Train');
+    await fits('Train');
+    for (const name of ['Change exercises', /^Muscles worked/, /^Build my own plan/, /^Dumbbell Goblet Squat/]) await look(name);
+    await tab(page, 'Us');
+    await fits('Us');
+    for (const name of ['Just me', 'Kofi']) {
+      await tap(page, name);
+      await fits(name);
     }
-    await tab(page, 'Progress');
-    await fits('Progress');
-    await page.getByRole('button', { name: 'Add one' }).click();
-    await fits('Adding a workout');
-    await close();
-    await tab(page, 'Workout');
+    await tap(page, 'Just me');
+    await look('Add one');
+    await tab(page, 'Train');
     await tap(page, 'Start workout');
     await fits('an exercise');
+    if (width < 1100) await look('All exercises and sets');
     await next(page, /Set 1 done/);
     await fits('a rest');
-    await page.getByRole('button', { name: 'Follow along' }).click();
-    await fits('following along');
+    await tap(page, 'Change weight or reps for the next set');
+    await tap(page, 'Go hands-free');
+    await fits('hands-free');
   });
 }

@@ -11,7 +11,7 @@ import (
 
 const (
 	progressDays = 366 // how far back the charts go
-	recentDays   = 35  // how far back single days go, enough for this week's grid even on a phone that was offline a while
+	recentDays   = 49  // how far back single days go, enough for six weeks even on a phone that was offline a few days
 )
 
 type dayWeightReply struct {

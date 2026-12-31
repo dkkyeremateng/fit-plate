@@ -386,10 +386,13 @@ func strongest(e Exercise, lift Lift) Load {
 	return top
 }
 
-// Bests gives the best set for each exercise, and which exercises set a new best in each workout.
+// NewBest is a best set in one workout, and the one it beat.
+type NewBest struct{ Now, Before Best }
+
+// Bests gives the best set for each exercise, and the new bests of each workout.
 // The first time doing a lift doesn't count as a new best.
-func Bests(history []Workout) (map[string]Best, map[string][]string) {
-	best, fresh := map[string]Best{}, map[string][]string{}
+func Bests(history []Workout) (map[string]Best, map[string][]NewBest) {
+	best, fresh := map[string]Best{}, map[string][]NewBest{}
 	for _, w := range history {
 		for _, e := range built.Exercises { // in catalogue order, so answers never shuffle
 			lift, ok := w.Lifts[e.ID]
@@ -401,10 +404,11 @@ func Bests(history []Workout) (map[string]Best, map[string][]string) {
 			if had && strength(e, top) <= strength(e, before.Set) {
 				continue
 			}
+			now := Best{e.ID, top, w.ID, w.Date}
 			if had {
-				fresh[w.ID] = append(fresh[w.ID], e.ID)
+				fresh[w.ID] = append(fresh[w.ID], NewBest{now, before})
 			}
-			best[e.ID] = Best{e.ID, top, w.ID, w.Date}
+			best[e.ID] = now
 		}
 	}
 	return best, fresh

@@ -1,5 +1,5 @@
 // A friend's first minutes: a link, their own account, a few questions, and the first workout.
-import { back, expect, next, password, question, says, tab, tap, test } from '../fitplate.js';
+import { account, back, expect, leavePlayer, next, openRow, password, question, says, session, tab, tap, test } from '../fitplate.js';
 
 const invite = async (ama, label = '') => { const { code } = await ama.api('POST', '/v1/invites', { label }); return `/#join=${code}`; };
 const newPhone = { before: null, signIn: false };
@@ -7,8 +7,7 @@ async function fill(page, name, email) {
   await page.getByLabel('Your first name').fill(name);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password, at least 10 characters').fill(password);
-  await page.getByRole('checkbox', { name: "I'm 18 or over" }).check();
-  await page.getByRole('checkbox', { name: /^I agree/ }).check();
+  for (const words of ["I'm 18 or over", /^I agree/]) if (!await page.getByRole('checkbox', { name: words }).isChecked()) await page.getByText(words).click();
   await tap(page, 'Make my account');
 }
 const step = (page, name) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
@@ -18,7 +17,7 @@ test('from a link to a first workout', async ({ ama, server, open }) => {
     Object.defineProperty(navigator, 'share', { value: undefined });
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async words => { window.copied = words; } } });
   }) });
-  await tap(hers, 'Your account');
+  await account(hers);
   await hers.getByRole('button', { name: /^Invite friends/ }).click();
   await hers.getByLabel('Who is it for?').fill('Esi from work');
   await tap(hers, 'Make a link');
@@ -29,7 +28,8 @@ test('from a link to a first workout', async ({ ama, server, open }) => {
 
   const page = await open(null, newPhone);
   await page.goto(link);
-  await expect(page.getByRole('heading', { name: 'Ama invited you' })).toBeVisible();
+  await expect(page.getByText('Ama invited you')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Make your account' })).toBeVisible();
   await tap(page, 'What FitPlate keeps, and who can see it');
   await expect(page.getByRole('dialog')).toContainText('Whoever looks after the server can get to the files on it');
   await tap(page, 'Close');
@@ -62,7 +62,7 @@ test('from a link to a first workout', async ({ ama, server, open }) => {
   await tap(page, 'Use these workouts');
   await expect(page.getByRole('heading', { name: 'Put FitPlate on your phone' })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon), Esi$/ })).toBeVisible();
+  await expect(page.getByText(/^Good (morning|afternoon), Esi$/)).toBeVisible();
   await page.reload();
   await tap(page, 'Start workout');
   await expect(page.getByRole('region', { name: 'Next step' })).toBeVisible();
@@ -80,7 +80,7 @@ test('from a link to a first workout', async ({ ama, server, open }) => {
 
 test('one link for a group', async ({ ama, server, open }) => {
   const hers = await open(ama);
-  await tap(hers, 'Your account');
+  await account(hers);
   await hers.getByRole('button', { name: /^Invite friends/ }).click();
   await hers.getByLabel('Who is it for?').fill('Gym group');
   await hers.getByRole('group', { name: 'How many people can join?' }).getByRole('button', { name: '5', exact: true }).click();
@@ -137,23 +137,26 @@ test('a link on a phone that is already signed in', async ({ ama, kofi, server, 
   await expect(question(page)).toContainText("You're signed in as Kofi");
   await question(page).getByRole('button', { name: 'OK' }).click();
   await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
-  await tap(page, 'Your account');
+  await account(page);
   await expect(page.getByRole('button', { name: /^Invite friends/ })).toHaveCount(0); // only for the first account
   const other = await open(null, newPhone);
   await other.goto(server.url + link);
-  await expect(other.getByRole('heading', { name: 'Ama invited you' })).toBeVisible(); // it wasn't used up
+  await expect(other.getByText('Ama invited you')).toBeVisible(); // it wasn't used up
 });
 
 test('deleting an account, and what a partner keeps', async ({ ama, kofi, server, open }) => {
   server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
   const page = await open(kofi);
+  await tab(page, 'Train');
+  await tap(page, 'By hand');
   await page.getByRole('group', { name: 'Who is training' }).getByRole('button', { name: 'Together' }).click();
+  await tap(page, 'Done');
   await tap(page, 'Start workout');
   await next(page, 'Kofi: Set 1 done');
   const his = await open(ama);
   await ama.did(1, 'A', { goblet_squat: [9, 11, 10] });
-  await tap(his, 'Your account');
-  await his.getByText('Delete your account').click();
+  await account(his);
+  await tap(his, 'Delete your account');
   await his.getByLabel('Your password').fill('not the password');
   await tap(his, 'Delete my account');
   await expect(his.getByRole('alert').filter({ hasText: "isn't right" })).toBeVisible();
@@ -168,9 +171,9 @@ test('deleting an account, and what a partner keeps', async ({ ama, kofi, server
   await expect(his.getByRole('alert')).toContainText("don't match");
   // Kofi was in the middle of a workout with her. The sets done so far are kept.
   await page.reload();
-  await tap(page, 'Finish workout');
+  await session(page, 'Finish workout');
   await question(page).getByRole('button', { name: 'Finish workout' }).click();
   await expect.poll(async () => (await kofi.history())[0]?.exercises.map(e => e.sets.length)).toEqual([1]);
-  await tab(page, 'Progress');
-  await expect(page.getByRole('button', { name: /^Partner and sharing/ })).toContainText('Link with someone');
+  await tab(page, 'You');
+  await expect(page.getByRole('button', { name: /^Link a partner/ })).toBeVisible();
 });

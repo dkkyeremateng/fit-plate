@@ -42,16 +42,30 @@ type workoutReply struct {
 	WithPartner bool               `json:"with_partner"`
 	Exercises   []exerciseLogReply `json:"exercises"`
 	NewBests    []string           `json:"new_bests"`
+	BestsBefore []bestReply        `json:"bests_before"`
 }
 
-func replyWorkout(w store.Workout, fresh map[string][]string) workoutReply {
+// bestReply is a best set and the day it was done.
+type bestReply struct {
+	ExerciseID string `json:"exercise_id"`
+	loadReply
+	PerformedOn string `json:"performed_on"`
+}
+
+func replyBest(b training.Best) bestReply {
+	e, _ := training.ExerciseByID(b.ExerciseID)
+	return bestReply{b.ExerciseID, replyLoad(e, b.Set), b.Date}
+}
+
+func replyWorkout(w store.Workout, fresh map[string][]training.NewBest) workoutReply {
 	out := workoutReply{ID: w.ID, Revision: w.Revision, Label: w.Label, Name: w.Name, Mode: w.Mode, Status: "in_progress", StartedAt: w.StartedAt, FinishedAt: w.FinishedAt,
-		WithPartner: w.WithPartner, Exercises: []exerciseLogReply{}, NewBests: []string{}}
+		WithPartner: w.WithPartner, Exercises: []exerciseLogReply{}, NewBests: []string{}, BestsBefore: []bestReply{}}
 	if w.Finished() {
 		out.Status, out.PerformedOn = "finished", &w.PerformedOn
 	}
-	if list := fresh[w.ID]; list != nil {
-		out.NewBests = list
+	for _, b := range fresh[w.ID] {
+		out.NewBests = append(out.NewBests, b.Now.ExerciseID)
+		out.BestsBefore = append(out.BestsBefore, replyBest(b.Before))
 	}
 	for _, e := range w.Exercises {
 		log := exerciseLogReply{ExerciseID: e.ExerciseID}

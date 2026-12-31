@@ -5,3 +5,4 @@ tools
 *.db
 *.db-*
 browser
+web/app

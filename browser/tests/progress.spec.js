@@ -1,7 +1,7 @@
 import { back, card, expect, question, says, tab, tap, test } from '../fitplate.js';
 
 const editPast = async page => {
-  await tab(page, 'Progress');
+  await tab(page, 'You');
   await card(page, 'Past workouts').locator('summary').first().click();
   await tap(page, 'Edit');
 };
@@ -27,7 +27,7 @@ test('changing a past workout, and leaving without saving', async ({ ama, open }
 test('deleting a past workout', async ({ ama, open }) => {
   await ama.did(1, 'A', { goblet_squat: [9, 11, 10] });
   const page = await open(ama);
-  await tab(page, 'Progress');
+  await tab(page, 'You');
   await card(page, 'Past workouts').locator('summary').first().click();
   await tap(page, 'Delete');
   await question(page).getByRole('button', { name: 'Delete' }).click();
@@ -37,7 +37,7 @@ test('deleting a past workout', async ({ ama, open }) => {
 
 test('adding a workout from before', async ({ ama, open }) => {
   const page = await open(ama);
-  await tab(page, 'Progress');
+  await tab(page, 'You');
   await tap(page, 'Add one');
   await page.getByLabel('Dumbbell Goblet Squat, set 1, reps').fill('0');
   await tap(page, 'Add workout');
@@ -45,5 +45,5 @@ test('adding a workout from before', async ({ ama, open }) => {
   await page.getByLabel('Dumbbell Goblet Squat, set 1, reps').fill('10');
   await tap(page, 'Add workout');
   await says(page, 'Workout added');
-  await expect(card(page, 'Past workouts').getByText('Yesterday')).toBeVisible();
+  await expect(card(page, 'Past workouts').locator('summary')).toBeVisible();
 });

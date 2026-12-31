@@ -624,6 +624,44 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/WorkoutPage' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/notes:
+    get:
+      tags: [Partner]
+      operationId: getPartnerNotes
+      summary: Cheers, and workouts sent between you
+      responses:
+        '200': { $ref: '#/components/responses/PartnerNotes' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/notes/seen:
+    post:
+      tags: [Partner]
+      operationId: seePartnerNotes
+      summary: Say you have looked at everything your partner sent
+      responses:
+        '200': { $ref: '#/components/responses/PartnerNotes' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/workouts/{id}/cheer:
+    parameters:
+      - $ref: '#/components/parameters/WorkoutID'
+    put:
+      tags: [Partner]
+      operationId: cheerWorkout
+      summary: Cheer a workout of your partner
+      description: One for each workout, and doing it twice is harmless. Refused with `not_shared` unless they share workouts or sent you this one.
+      responses:
+        '200': { $ref: '#/components/responses/PartnerNotes' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/workouts/{id}/share:
+    parameters:
+      - $ref: '#/components/parameters/WorkoutID'
+    put:
+      tags: [Partner]
+      operationId: shareWorkout
+      summary: Send one finished workout to your partner
+      description: They see its name, day, number of sets and new bests, whatever else you share. Doing it twice is harmless.
+      responses:
+        '200': { $ref: '#/components/responses/PartnerNotes' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/partner/walks/{date}:
     parameters:
       - $ref: '#/components/parameters/Date'
@@ -1110,7 +1148,41 @@ components:
     Date: { name: date, in: path, required: true, description: 'Today or a day in the last two years, in your own time zone.', schema: { type: string, format: date } }
     Label: { name: label, in: path, required: true, schema: { $ref: '#/components/schemas/Label' } }
     ExerciseID: { name: exercise_id, in: path, required: true, schema: { type: string, maxLength: 60 }, example: goblet_squat }
+    WorkoutID: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/ID' } }
   responses:
+    PartnerNotes:
+      description: The newest 40 each way, newest first. Notes about a deleted workout are left out
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [cheered, shared, cheers, workouts]
+            properties:
+              cheered: { type: array, items: { type: string }, description: Workouts of your partner that you cheered. }
+              shared: { type: array, items: { type: string }, description: Your workouts that you sent. }
+              cheers:
+                type: array
+                description: Your workouts that your partner cheered.
+                items:
+                  type: object
+                  required: [workout_id, name, performed_on, seen]
+                  properties:
+                    workout_id: { type: string }
+                    name: { type: string }
+                    performed_on: { type: string, format: date }
+                    seen: { type: boolean }
+              workouts:
+                type: array
+                description: Workouts your partner sent you and you haven't looked at yet.
+                items:
+                  type: object
+                  required: [workout_id, name, performed_on, sets, new_bests]
+                  properties:
+                    workout_id: { type: string }
+                    name: { type: string }
+                    performed_on: { type: string, format: date }
+                    sets: { type: integer }
+                    new_bests: { type: array, items: { $ref: '#/components/schemas/BestSet' } }
     Problem:
       description: Something was wrong. `code` is fixed, so apps can rely on it; the text may change.
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
@@ -1220,8 +1292,8 @@ components:
             workouts: { type: integer, description: 'From the plan. A new plan counts from the week it was made in.' }
             walks: { type: integer }
         workouts_done: { type: integer, description: All of them. }
-        workout_days: { type: array, items: { type: string, format: date }, description: Days with a finished workout in the last five weeks. }
-        walk_days: { type: array, items: { type: string, format: date }, description: Days with a walk in the last five weeks. }
+        workout_days: { type: array, items: { type: string, format: date }, description: Days with a finished workout in the last seven weeks. }
+        walk_days: { type: array, items: { type: string, format: date }, description: Days with a walk in the last seven weeks. }
         lifts:
           type: array
           description: Every exercise done so far.
@@ -1716,7 +1788,7 @@ components:
             exercises: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/ExerciseLog' } }
     Workout:
       type: object
-      required: [id, revision, label, name, mode, status, started_at, finished_at, performed_on, with_partner, exercises, new_bests]
+      required: [id, revision, label, name, mode, status, started_at, finished_at, performed_on, with_partner, exercises, new_bests, bests_before]
       description: Your half only. Your partner's sets are never included.
       properties:
         id: { $ref: '#/components/schemas/ID' }
@@ -1748,3 +1820,12 @@ components:
                     target_reps: { type: integer }
                     guided: { type: boolean }
         new_bests: { type: array, items: { type: string }, description: Exercises with a new best in this workout. }
+        bests_before: { type: array, items: { $ref: '#/components/schemas/BestSet' }, description: 'The best each of those beat, in the same order.' }
+    BestSet:
+      type: object
+      required: [exercise_id, weight_kg, reps, performed_on]
+      properties:
+        exercise_id: { type: string }
+        weight_kg: { type: number, nullable: true }
+        reps: { type: integer }
+        performed_on: { type: string, format: date }

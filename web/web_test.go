@@ -47,16 +47,13 @@ func TestEveryFileIsThereAndKeptOffline(t *testing.T) {
 		t.Error("the worker still has blanks")
 	}
 	all, _ := site()
-	link := regexp.MustCompile(`(?:from|import) '\./([\w.-]+)'|(?:src|href)="(/[\w./-]+)"|"src": "(/[\w./-]+)"|url\((/[\w./-]+)\)`)
+	link := regexp.MustCompile(`(?:src|href)="(/[\w./-]+)"|"src": "(/[\w./-]+)"|url\((/[\w./-]+)\)`)
 	for name, f := range all {
 		if f.kind == "" {
 			t.Errorf("%s has no type", name)
 		}
 		for _, m := range link.FindAllStringSubmatch(string(f.body), -1) {
-			address := m[2] + m[3] + m[4]
-			if m[1] != "" {
-				address = "/js/" + m[1]
-			}
+			address := m[1] + m[2] + m[3]
 			if _, ok := all[address]; !ok || !strings.Contains(worker, `"`+address+`"`) {
 				t.Errorf("%s needs %s", name, address)
 			}
@@ -69,13 +66,13 @@ func TestEveryFileIsThereAndKeptOffline(t *testing.T) {
 
 // The app lists its pictures by name. Every one has to be there, and none may be left over.
 func TestEveryPictureIsThereAndKeptApart(t *testing.T) {
-	list := get(t, "/js/picture-list.js").Body.String()
+	list := get(t, "/build/app.js").Body.String()
 	files, pictures, _ := strings.Cut(get(t, "/sw.js").Body.String(), "const KEPT")
 	if strings.Contains(files, "/moves/") {
 		t.Error("the pictures are fetched again with every version")
 	}
 	named := map[string]bool{}
-	for _, m := range regexp.MustCompile(`"([\w-]+\.[0-9a-f]{8}\.webp)"`).FindAllStringSubmatch(list, -1) {
+	for _, m := range regexp.MustCompile("[\"'`]([\\w-]+\\.[0-9a-f]{8}\\.webp)[\"'`]").FindAllStringSubmatch(list, -1) {
 		named["/moves/"+m[1]] = true
 		if !strings.Contains(pictures, `"/moves/`+m[1]+`"`) {
 			t.Errorf("the worker doesn't know %s", m[1])

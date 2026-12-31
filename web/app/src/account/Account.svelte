@@ -1,0 +1,42 @@
+<script lang="ts">
+  // Everything about you, this phone and your account, on one sheet.
+  import { openPrivacy, saveName, setZone, signOut, zone } from '../core/account.svelte';
+  import { openGear } from '../core/gear.svelte';
+  import { openInvites } from '../core/invites.svelte';
+  import { openPartner } from '../core/partner.svelte';
+  import { LEVELS, openPlan } from '../core/plan.svelte';
+  import { installed } from '../core/reminders.svelte';
+  import { data, sub } from '../core/store.svelte';
+  import { changeMe, unsentWords } from '../core/sync.svelte';
+  import { setLook, theme } from '../core/theme.svelte';
+  import { openSheet } from '../core/ui.svelte';
+  import Avatar from '../parts/Avatar.svelte';
+  import Choice from '../parts/Choice.svelte';
+  import GoRow from '../parts/GoRow.svelte';
+  import Reminders from './Reminders.svelte';
+  const me = $derived(data.me!), unsent = $derived(unsentWords());
+  let name = $state(data.me!.name);
+</script>
+
+<section class="slab"><div class="acc-me"><Avatar name={me.name} size="" /><p class="grow"><span class="b">{me.name}</span><br /><span class="sm muted">{me.email}</span></p></div>
+  <p class="note {unsent ? '' : 'info'}">{unsent ? `${unsent} on this phone still to sync.` : sub.online ? 'Everything is synced.' : 'No connection. Nothing is waiting to be sent.'}</p>
+  {#if !window.isSecureContext}<p class="note">This address isn't secure (https), so FitPlate can't open without a connection or keep your screen on. Your sets are still saved on this phone while the page is open.</p>{/if}</section>
+<form onsubmit={event => { event.preventDefault(); saveName(name); }} class="slab"><label class="field-l">Your name<input maxlength="40" required autocomplete="given-name" bind:value={name} class="input" /></label>
+  <button type="submit" class="btn">Save name</button></form>
+<section class="slab"><h3>Your training</h3>
+  <div class="stack" style="gap:8px"><p class="b">Lifting experience</p><Choice label="Lifting experience" options={LEVELS} value={me.experience} pick={experience => changeMe({ experience })} /></div>
+  <div class="go-rows"><GoRow name="Your plan" about="Goal, time and exercises" icon="flag" go={() => openPlan()} />
+    <GoRow name="Your equipment" about="What your workouts can use" icon="train" colour="var(--lime)" go={openGear} />
+    <GoRow name="Partner and sharing" about={data.partner ? `Linked with ${data.partner.name}` : 'Train and keep a streak together'} icon="heart" colour="var(--berry-soft)" go={openPartner} /></div></section>
+<Reminders />
+<section class="slab"><div><h3>Light or dark</h3><p class="sm muted" style="margin-top:4px">Dark is easier on your eyes in the evening. This is for this phone only.</p></div>
+  <Choice label="Light or dark" options={[['auto', 'Same as phone'], ['light', 'Light'], ['dark', 'Dark']]} value={theme.look} pick={setLook} look="page" /></section>
+{#if zone && zone !== me.timezone}<section class="slab"><h3>Your days</h3><p class="muted">Your days follow {me.timezone}. This phone is on {zone}.</p><button type="button" onclick={setZone} class="btn quiet">Use this phone's time zone</button></section>{/if}
+<section class="slab"><div class="go-rows">
+  {#if me.can_invite}<GoRow name="Invite friends" about="Send someone a link to make their own account" icon="send" colour="var(--berry-soft)" go={openInvites} />{/if}
+  {#if !installed}<GoRow name="Put it on your phone" about="Open it like any other app" icon="plus" colour="var(--lime)" go={() => openSheet('install', { title: 'Put FitPlate on your phone', pop: true })} />{/if}
+  <GoRow name="Change your password" about="You stay signed in here" icon="sliders" go={() => openSheet('password', { title: 'Change your password', close: 'Cancel', pop: true })} />
+  <GoRow name="What FitPlate keeps" about="And who can see it" icon="book" colour="var(--tang-soft)" go={openPrivacy} /></div></section>
+<section class="slab"><button type="button" onclick={() => signOut(false)} class="btn quiet">Sign out</button><button type="button" onclick={() => signOut(true)} class="btn quiet">Sign out on every device</button>
+  <button type="button" onclick={() => openSheet('remove', { title: 'Delete your account', close: 'Cancel', pop: true })} class="link danger-link">Delete your account</button></section>
+<p class="sm muted">Exercise pictures changed from the <a href="https://github.com/laurentwu/open-exercises-dataset" target="_blank" rel="noreferrer">Open Exercises Dataset</a> by Laurent Wu, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>

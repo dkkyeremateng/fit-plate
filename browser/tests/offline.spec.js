@@ -1,5 +1,5 @@
 // In a gym without a signal. Everything in a workout works, and it is sent later.
-import { card, everySet, expect, next, says, tab, tap, test } from '../fitplate.js';
+import { card, everySet, expect, next, says, setsDone, tab, tap, test } from '../fitplate.js';
 
 // Once the app has its copy on the phone.
 async function loseConnection(page) {
@@ -20,13 +20,13 @@ test('two workouts without a connection are both sent later', async ({ ama, open
   await expect(page.getByText('Saved on this phone. Your next weights are worked out when it syncs.')).toBeVisible();
   await tap(page, 'Train again today');
   await wholeWorkout(page);
-  await tab(page, 'Progress');
+  await tab(page, 'You');
   await expect(card(page, 'Past workouts').getByText('Saved on this phone')).toHaveCount(2);
   expect(await ama.history()).toEqual([]);
   await page.context().setOffline(false);
   await expect.poll(async () => (await ama.history()).map(w => w.label).sort()).toEqual(['A', 'B']);
   await expect(card(page, 'Past workouts').getByText('Saved on this phone')).toHaveCount(0);
-  await expect(card(page, 'Past workouts').getByText('Today')).toHaveCount(2);
+  await expect(card(page, 'Past workouts').locator('details')).toHaveCount(2);
 });
 
 test('the app opens without a connection, in the middle of a workout', async ({ ama, server, open }) => {
@@ -36,15 +36,15 @@ test('the app opens without a connection, in the middle of a workout', async ({ 
   await next(page, 'Set 1 done');
   await server.off(); // nothing answers any more
   await page.reload();
-  await expect(page.getByText('1 of 12 sets')).toBeVisible();
+  await setsDone(page, 1);
   await next(page, 'Set 2 done');
-  await expect(page.getByText('2 of 12 sets')).toBeVisible();
+  await setsDone(page, 2);
 });
 
 test('a weight and a walk without a connection', async ({ ama, open }) => {
   const page = await open(ama);
   await loseConnection(page);
-  await tab(page, 'Progress');
+  await tab(page, 'You');
   await page.getByLabel("Today's weight in kg").fill('70.4');
   await tap(page, 'Save');
   await says(page, 'Saved 70.4 kg');

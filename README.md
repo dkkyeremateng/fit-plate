@@ -46,7 +46,7 @@ A website on the same address sends `"use_cookie": true` instead, and never sees
 **Make an account** with a link from someone whose `can_invite` is true. Nobody else can join.
 
 1. The link is the address of the web app, then `/#join=` and a code. It makes one account, or up to 20 when it was made for a group (`places`), and works for 7 days. The API only stores a hash of the code.
-2. `POST /v1/auth/signup/check` says who it is from. `POST /v1/auth/signup` makes the account and signs in. Before that, show what is kept about people (`NOTE` in `web/static/js/join.js`), and ask them to agree to it and to say they are 18 or over.
+2. `POST /v1/auth/signup/check` says who it is from. `POST /v1/auth/signup` makes the account and signs in. Before that, show what is kept about people (`NOTE` in `web/app/src/core/account.svelte.ts`), and ask them to agree to it and to say they are 18 or over.
 3. While `set_up` is false in `/v1/me`, ask for their equipment (`PUT /v1/me/equipment`), then make and use a plan as below. That ends the setup.
 
 `POST /v1/me/delete` takes the password and deletes the account with everything in it. A partner keeps their own half of the workouts they did together.
@@ -126,7 +126,8 @@ Ignore fields you don't know, because new ones can appear.
 | `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests, weight averages, the streak |
 | `internal/push` | Reminders: who is due, and sending them |
 | `internal/store` | SQLite and its migrations. Every table with something about a person must go with their account (`TestDeletingAnAccount`) |
-| `web` | The web app: plain files with no build step, included in the program |
+| `web/app` | The web app, in Svelte and TypeScript |
+| `web/static` | What is served, and is part of the program: the built app in `build`, the page, fonts, icons and pictures |
 | `browser` | Tests that use the web app in a browser. Not part of the program |
 | `tools` | Copies exercises and test cases out of the prototype, and makes the exercise pictures |
 
@@ -134,17 +135,26 @@ Targets are worked out from the workouts on record each time and never stored, s
 Plans are made by fixed rules in `plan.go`, which must match 1,500 plans from the prototype's own code in `internal/training/testdata/plans.json`. Only the exercises and sets are stored. Reps and rest come from the goal.
 After changing exercises or the plan rules in the prototype, run `node tools/export-prototype.mjs ../fitplate-gh-premium.html`. Never rename or remove an exercise ID: history uses them.
 
-In `web/static/js`, `session.js` holds the workout under way, `sync.js` sends it, and `store.js` keeps it on the phone.
-The web app never works out targets, plates or sharing. It shows what the API sent. The files are built into the program, so restart `serve` after changing one.
+**The web app.** `web/app/src/core` knows and does everything, and draws nothing: `store` keeps things on the phone, `sync` sends and fetches them, `session` holds the workout under way, `follow` leads one.
+The other folders are the screens. They show what `core` knows and call what it can do, and never change anything while drawing. It never works out targets, plates or sharing: it shows what the API sent.
+
+```sh
+cd web/app
+npm ci              # the first time. Needs Node 20.19 or later
+npm run watch       # builds again after every change. Restart `serve` to see it
+npm run check       # types
+npm run build       # before a commit: the built files in web/static/build are part of the repository, so the program builds with Go alone
+```
+
 Phones pick up a new version the next time the app is opened with a connection, and use it the time after that.
 
-**Exercise pictures.** Every move has a drawing in `moves.js`, which is part of the app and always works. They also have pictures in `web/static/moves`,
+**Exercise pictures.** Every move has a drawing in `web/app/src/figures/moves.ts`, which is part of the app and always works. They also have pictures in `web/static/moves`,
 made by `tools/pictures/make.py` and `compose.py` from the Open Exercises Dataset (CC BY 4.0, so keep the credit in Your account). A page shows the drawing first and the picture once it is on the phone.
 Nothing is downloaded when the phone is offline, saves data or is on 2G or 3G, or for 5 minutes after a picture took more than 6 seconds.
 Phones keep pictures apart from the app, so an update doesn't download them again.
 A new exercise needs a drawing, and a picture only if a good one exists.
 Stretches have `once: true`: the figure eases in and stays there, instead of starting again.
-In `moves.js`, `main` lists the muscles a move is for (painted red) and `helps` the ones that help (orange). Keep them the same as in the picture.
+In `moves.ts`, `main` lists the muscles a move is for (painted red) and `helps` the ones that help (orange). Keep them the same as in the picture.
 The source has no band row, one-kettlebell row, single-leg squat to a chair or lunge to knee drive, so `compose.py` puts those together from other moves.
 
 ## Check it
@@ -165,7 +175,7 @@ npm test                      # about a minute
 npm test -- offline           # only some, by file name
 ```
 
-They build the program themselves. Every test starts its own server with an empty database and two people, Ama and Kofi, so they never touch real data.
+They build the web app and the program themselves. Every test starts its own server with an empty database and two people, Ama and Kofi, so they never touch real data.
 An error on the page or in the log of the server fails a test too. When one fails, the command to look at each step is shown under it.
 They can't check what needs a real phone: vibration, sound, notifications, keeping the screen on, and adding the app to the Home Screen.
 

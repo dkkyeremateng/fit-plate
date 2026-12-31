@@ -8,8 +8,8 @@ test('Back closes the account and goes back to the first page', async ({ ama, op
   await back(page);
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
-  await tab(page, 'Progress');
-  await expect(page.getByRole('heading', { name: 'Progress', level: 1 })).toBeVisible();
+  await tab(page, 'You');
+  await expect(page.getByRole('heading', { name: 'Your progress', level: 1 })).toBeVisible();
   await back(page);
   await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
 });
@@ -20,14 +20,14 @@ test('the installed Android app asks before it closes', async ({ ama, open }, { 
     const real = window.matchMedia.bind(window);
     window.matchMedia = q => q === '(display-mode: standalone)' ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : real(q);
   }) });
-  await page.getByRole('heading', { name: "What you'll do" }).click(); // any tap
+  await page.getByRole('heading', { level: 1 }).click(); // any tap
   for (let times = 0; times < 2; times++) { // the same question every time
     await back(page);
     await expect(question(page)).toContainText('Close FitPlate?');
     await question(page).getByRole('button', { name: 'Stay' }).click();
     await expect(question(page)).toBeHidden();
   }
-  await tab(page, 'Progress'); // and the same after visiting another page
+  await tab(page, 'You'); // and the same after visiting another page
   await back(page);
   await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
   await back(page);

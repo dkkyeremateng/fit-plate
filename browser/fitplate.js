@@ -122,14 +122,29 @@ export async function signIn(page, who) {
   await page.getByLabel('Email').fill(who.email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: `Good afternoon, ${who.name}` }).or(page.getByRole('heading', { name: `Good morning, ${who.name}` }))).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start workout' }).or(page.getByRole('heading', { name: 'Done for today' }))).toBeVisible();
+  await expect(page.locator('#top').getByText(new RegExp(`^Good (morning|afternoon), ${who.name}$`))).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Start workout|Carry on|See what comes next)/ })).toBeVisible();
 }
 
 /* ---- What people tap ---- */
 export const tap = (page, name, exact = true) => page.getByRole('button', { name, exact }).click();
 export const tab = (page, name) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
 export const says = (page, words) => expect(page.getByRole('status').filter({ hasText: words })).toBeVisible();
+export const account = page => tap(page, 'Your account');
+export const openRow = (page, name) => page.getByRole('button', { name: new RegExp(`^${name}`) }).last().click(); // a row with a few words under its name
+export const setsDone = (page, n, of = 12) => expect(page.getByRole('img', { name: `${n} of ${of} sets done` })).toBeVisible();
+// In the player, the whole workout and the ways out are one tap away.
+export async function session(page, name) {
+  await tap(page, 'All exercises and sets');
+  if (name) await page.getByRole('dialog', { name: 'This workout' }).getByRole('button', { name, exact: true }).click();
+}
+export const leavePlayer = page => page.getByRole('button', { name: /^Back to today/ }).click();
+// The app opens on Today. The steps, options and offers of a workout are under Train.
+export async function openTrain(open, who, more) {
+  const page = await open(who, more);
+  await tab(page, 'Train');
+  return page;
+}
 export const dock = page => page.getByRole('region', { name: 'Next step' });
 export const card = (page, heading) => page.locator('section').filter({ has: page.getByRole('heading', { name: heading, exact: true }) }).last();
 export const question = page => page.getByRole('alertdialog');

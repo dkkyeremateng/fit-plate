@@ -16,8 +16,8 @@ test('a whole workout without touching the phone', async ({ ama, open }) => {
   const page = await open(ama, { reducedMotion: 'reduce' });
   await tap(page, 'Start workout');
   await expect(page.getByText(/^Warm-up 1 of/)).toBeVisible();
-  await until(page, page.getByText('Exercise 1 of 4, set 2 of 3'), 8);
-  await until(page, page.getByText('Exercise 3 of 4, set 1 of 3'), 15);
+  await until(page, page.getByText(/^Set 2 of 3\. /), 8);
+  await until(page, page.getByText('Next, exercise 3 of 4'), 15);
   await until(page, page.getByText(/^Cool-down 1 of/), 25);
   await until(page, page.getByRole('heading', { name: 'Done for today' }), 8);
   const [saved] = await ama.history();

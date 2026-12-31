@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -148,7 +149,10 @@ func replyTarget(e training.Exercise, g training.Gear, t training.Target) target
 	if t.From != nil {
 		// Better sets may ask for more reps already, so name the fewest.
 		fewest := slices.MinFunc(t.Sets, func(a, b training.Load) int { return a.Reps - b.Reps })
-		out.Increase = &increaseReply{replyLoads(e, t.From), replyLoad(e, fewest)}
+		// Someone whose equipment changed may get less weight than last time. That isn't an increase.
+		if most := slices.MaxFunc(t.From, func(a, b training.Load) int { return cmp.Compare(a.Weight, b.Weight) }); fewest.Weight >= most.Weight {
+			out.Increase = &increaseReply{replyLoads(e, t.From), replyLoad(e, fewest)}
+		}
 	}
 	if t.Easier != nil {
 		out.EasierOffer = &easierReply{replyLoad(e, *t.Easier), t.EasierOnce}

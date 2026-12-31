@@ -1,9 +1,9 @@
 // Workouts made for someone, and changing them by hand.
-import { card, expect, question, says, tap, test } from '../fitplate.js';
+import { card, expect, openTrain, question, says, tap, test } from '../fitplate.js';
 
 test('making workouts, and going back to the standard ones', async ({ ama, open }) => {
-  const page = await open(ama), sheet = page.getByRole('dialog');
-  await page.getByRole('button', { name: /^Standard workouts/ }).click();
+  const page = await openTrain(open, ama), sheet = page.getByRole('dialog');
+  await page.getByRole('button', { name: /^Build my own plan/ }).click();
   await sheet.getByRole('group', { name: 'Minutes a workout, after warm-up' }).getByRole('button', { name: '30' }).click();
   await tap(page, 'Make my workouts');
   await expect(page.getByRole('heading', { name: 'Your new workouts' })).toBeVisible();
@@ -22,7 +22,7 @@ test('making workouts, and going back to the standard ones', async ({ ama, open 
 });
 
 test('changing the exercises by hand', async ({ ama, open }) => {
-  const page = await open(ama), sheet = page.getByRole('dialog');
+  const page = await openTrain(open, ama), sheet = page.getByRole('dialog');
   await tap(page, 'Change exercises');
   const save = sheet.getByRole('button', { name: 'Save changes' });
   await expect(sheet.getByText(/^About \d+ of \d+ min/)).toBeVisible();
@@ -38,7 +38,7 @@ test('changing the exercises by hand', async ({ ama, open }) => {
 });
 
 test('never showing an exercise again', async ({ ama, open }) => {
-  const page = await open(ama);
+  const page = await openTrain(open, ama);
   await page.getByRole('button', { name: /^Dumbbell Goblet Squat/ }).click();
   await tap(page, 'Never show me this');
   await question(page).getByRole('button', { name: 'Never show it' }).click();
