@@ -18,7 +18,7 @@
   const about = $derived.by(() => {
     if (!list) return '';
     if (!big) return list.id === 'next' ? `For next week, ${longDay(list.from)} to ${longDay(list.to)}.` : list.from === list.to ? 'For today. Next week has its own list.' : `For today to Sunday ${longDay(list.to)}.`;
-    return `Buy what keeps once for ${big.weeks}${weekly.length ? `, and the ${plural(weekly.length, 'weekly thing')} ${big.times}` : ''}. ${list.started ? `The big shop lasts until ${shortDay(list.to)}.` : list.ranOut ? `Your last ${big.name} shop ran out on ${shortDay(list.ranOut)}, so buy those again.` : `The ${big.weeks} start when you tick the first thing that keeps.`}`;
+    return `For your meals ${list.started ? 'until' : 'from today to'} ${longDay(list.to)}. Buy what keeps once${weekly.length ? `, and the ${plural(weekly.length, 'weekly thing')} ${big.times}` : ''}.${list.started ? '' : list.ranOut ? ` Your last ${big.name} shop ran out on ${shortDay(list.ranOut)}, so buy those again.` : ` The ${big.weeks} start when you tick the first thing that keeps.`}`;
   });
 
   // Folding, for each list on its own.

@@ -126,7 +126,7 @@ test('a bigger shop starts at the first tick, and the weekly lists leave out wha
   await expect(page.getByText(/The two weeks start when you tick the first thing that keeps\.$/)).toBeVisible();
   await page.context().setOffline(true);
   await page.locator('.stall .shop-row').filter({ hasText: name }).first().click();
-  await expect(page.getByText(/The big shop lasts until/)).toBeVisible();
+  await expect(page.getByText(/^For your meals until /)).toBeVisible();
   await page.context().setOffline(false);
   await expect.poll(async () => (await lists(ama)).next.covered).toContain(once.id);
   const check = async () => {
@@ -153,6 +153,39 @@ test('a bigger shop starts at the first tick, and the weekly lists leave out wha
   await question(page).getByRole('button', { name: 'Untick everything' }).click();
   await expect(basket(page)).toHaveCount(0);
   await expect.poll(async () => (await lists(ama)).two.started_on).toBeNull();
+});
+
+test('shopping every month plans all of its weeks, and they can be seen and changed before you go', async ({ ama, open }) => {
+  const page = await open(ama), weeks = page.getByRole('group', { name: 'Which week' }), plan = async () => (await ama.api('GET', '/v1/meals')).weeks;
+  await tab(page, 'Meals');
+  await expect(weeks.getByRole('button')).toHaveText(['This week', 'Next week']);
+  await tab(page, 'Market');
+  await shops(page, 'Every month');
+  await expect(page.getByText(/^For your meals from today to /)).toBeVisible();
+  await tab(page, 'Meals');
+  const all = await plan();
+  expect([4, 5]).toContain(all.length); // four when today is a Monday
+  await expect(weeks.getByRole('button')).toHaveCount(all.length);
+  await weeks.getByRole('button').nth(3).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Meals in three weeks');
+  await expect(page.locator('.day-meals h2')).toHaveText(new RegExp(`^Monday,? ${+all[3].monday.slice(8)} `));
+  await tap(page, 'Pick other meals');
+  await expect(question(page)).toContainText('all of the week of ');
+  await question(page).getByRole('button', { name: 'Pick new meals' }).click();
+  await says(page, 'New meals planned');
+  const now = await plan(), ids = w => w.days.map(d => d.meals.map(m => m.meal_id));
+  expect(ids(now[3])).not.toEqual(ids(all[3]));
+  expect(ids(now[2])).toEqual(ids(all[2]));
+  await tap(page, 'Copy the week before');
+  await question(page).getByRole('button', { name: 'Copy it' }).click();
+  await says(page, 'Copied from the week before');
+  expect(ids((await plan())[3])).toEqual(ids(all[2]));
+  // Every week again: back to two weeks, and the page goes back to today.
+  await tab(page, 'Market');
+  await shops(page, 'Every week');
+  await tab(page, 'Meals');
+  await expect(weeks.getByRole('button')).toHaveText(['This week', 'Next week']);
+  await expect(page.locator('.day-meals h2')).toHaveText('Today');
 });
 
 test('with a freezer, fish and meat are bought once, and raw ones never keep longer than two days in the fridge', async ({ ama, open }) => {

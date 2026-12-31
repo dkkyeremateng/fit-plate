@@ -44,7 +44,7 @@
     {#if none}<p class="note">No lunch or dinner in the app fits all of this yet. Untick something, or choose those meals yourself.</p>
     {:else}<p class="note {few ? '' : 'info'}"><b>{got.fits.all === all ? `All ${all} meals` : `${got.fits.all} of the ${all} meals`} suit you.</b>{got.fits.all === all ? '' : ` ${got.fits.breakfast} for breakfast, ${got.fits.main} for lunch and dinner, and ${plural(got.fits.snack, 'snack')}.`}{few ? ' Your week will repeat the same few.' : ''}</p>{/if}
     {#if got.day && numbers()}<div><p class="b">Each day on {got.day.kcal} kcal</p><dl class="three grams">{#each [['Protein', got.day.protein_g, 'var(--mark)'], [limit ? 'Carbs, up to' : 'Carbs', limit || got.day.carbs_g, 'var(--tang-line)'], ['Fat, up to', got.day.fat_g, 'var(--leaf)']] as [name, g, c] (name)}<div style:--c={c}><dt class="sm">{name}</dt><dd class="fig">{g} g</dd></div>{/each}</dl><p class="sm muted">Get most of your fat from {fats ? `${fats} and ` : ''}liquid oils.</p></div>{/if}
-    {#if changed && food.now!.step < 0}<p>{got.changes ? `${plural(got.changes, 'planned meal')} will change, this week and next.` : 'The meals you have planned already fit.'}{shared() && got.changes ? ` They change for ${data.partner?.name} too.` : ''}</p>{/if}
+    {#if changed && food.now!.step < 0}<p>{got.changes ? `${plural(got.changes, 'planned meal')} will change in the weeks you have planned.` : 'The meals you have planned already fit.'}{shared() && got.changes ? ` They change for ${data.partner?.name} too.` : ''}</p>{/if}
   {/if}
   {#if changed && food.now!.step < 0}<button type="button" onclick={useEating} disabled={changing.busy} class="btn">Save what I eat</button>{/if}
 </div>{/if}

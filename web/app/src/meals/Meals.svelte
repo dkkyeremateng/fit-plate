@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { allLogs, canSeeTheirs, changing, dayName, doneAsking, eatingHours, extrasOn, kitchenTimes, logged, mealDay, myTimes, nextWeek, planOf, planWeek, ready, seeWeek, shared, unasked, whose } from '../core/meals.svelte';
+  import { allLogs, canSeeTheirs, changing, dayName, doneAsking, eatingHours, extrasOn, inTheWeek, kitchenTimes, logged, mealDay, myTimes, planOf, planWeek, ready, seeWeek, shared, theWeek, unasked, weekChoices, weeksAhead, weekShown, whose } from '../core/meals.svelte';
+  import { BIG, isBig, shopFor, shopping } from '../core/market.svelte';
   import { openPartner } from '../core/partner.svelte';
   import { data, sub, today, weekOf } from '../core/store.svelte';
   import { ask } from '../core/ui.svelte';
   import { wide } from '../core/wide.svelte';
-  import { plural, shortName } from '../core/words';
+  import { plural, shortName, upper } from '../core/words';
   import Ask from '../parts/Ask.svelte';
   import Choice from '../parts/Choice.svelte';
   import { openDiary } from '../sheets/Diary.svelte';
@@ -24,11 +25,15 @@
   const day = $derived(mealDay()), canLog = $derived(day <= today()), misfits = $derived(planOf(day)?.misfits || 0), theirs = $derived(canSeeTheirs() && whose.meals === 'partner'), partner = $derived(data.partner?.name);
   const next = $derived(myTimes().find(t => !logged(day, t.id)) || myTimes()[0]);
   const sel = $derived<Picked | null>(picked.now?.kind === 'library' || picked.now?.kind === 'meal' && picked.now.day === day ? picked.now : next ? { kind: 'meal', day, time: next.id } : null);
-  const copyWeek = () => ask({ title: 'Copy this week to next week?', body: `Next week gets the same meals as this week${shared() ? `, for you and ${partner} both` : ''}.`, yes: 'Copy this week', no: 'Keep next week', onYes: () => planWeek(weekOf(day)[0], 'copy', 'Next week is a copy of this week') });
+  const both = $derived(shared() ? `, for you and ${partner} both` : ''), ahead = $derived(weeksAhead());
+  // Other meals need other things than the ones that were bought.
+  const shopToo = () => { const id = shopFor(); return isBig(id) && shopping()?.started ? ` You may need more things for your ${BIG[id].name} shop then.` : ''; };
+  const copyWeek = () => ask(ahead > 1 ? { title: 'Copy the week before?', body: `${upper(theWeek())} gets the same meals as the one before it${both}.${shopToo()}`, yes: 'Copy it', no: 'Keep these', onYes: () => planWeek(weekOf(day)[0], 'copy', 'Copied from the week before') }
+    : { title: 'Copy this week to next week?', body: `Next week gets the same meals as this week${both}.${shopToo()}`, yes: 'Copy this week', no: 'Keep next week', onYes: () => planWeek(weekOf(day)[0], 'copy', 'Next week is a copy of this week') });
   function planAgain() {
     ask({
-      title: nextWeek() ? 'Plan next week again?' : 'Plan a new week?', yes: 'Pick new meals', no: 'Keep these',
-      body: `The app picks other meals for ${nextWeek() ? 'all of next week' : weekOf(today())[6] === today() ? 'today' : 'today and the rest of this week'}${shared() ? ` for you and ${partner}` : ''}. Meals you've logged stay as they are.`,
+      title: ahead > 1 ? 'Plan that week again?' : ahead ? 'Plan next week again?' : 'Plan a new week?', yes: 'Pick new meals', no: 'Keep these',
+      body: `The app picks other meals for ${ahead ? `all of ${theWeek()}` : weekOf(today())[6] === today() ? 'today' : 'today and the rest of this week'}${shared() ? ` for you and ${partner}` : ''}. Meals you've logged stay as they are.${shopToo()}`,
       onYes: () => planWeek(weekOf(day)[0], 'again', 'New meals planned')
     });
   }
@@ -37,15 +42,15 @@
 {#snippet asks()}
   {#if unasked()}<Ask title="Make the meals fit you" no={['Not now', doneAsking]} yes={['Start', () => openFood('steps')]}>Tell the app what you don't eat, any allergies, and when you have your meals. Until then these are standard portions, and a meal may have something you avoid.</Ask>{/if}
   {#if data.meals!.kitchen.ask === 'partner'}<Ask title="{partner} asked to share a kitchen" yes={['See what that means', openPartner]}>You would plan and cook from one set of meals.</Ask>{/if}
-  {#if misfits && !theirs}<Ask title="{plural(misfits, 'meal')} {nextWeek() ? 'next' : 'this'} week {misfits === 1 ? "doesn't" : "don't"} suit you" yes={[misfits === 1 ? 'Change it' : 'Change them', () => planWeek(weekOf(day)[0], 'fix', 'Meals changed')]}>The app can swap in others that do.</Ask>{/if}
+  {#if misfits && !theirs}<Ask title="{plural(misfits, 'meal')} {inTheWeek()} {misfits === 1 ? "doesn't" : "don't"} suit you" yes={[misfits === 1 ? 'Change it' : 'Change them', () => planWeek(weekOf(day)[0], 'fix', 'Meals changed')]}>The app can swap in others that do.</Ask>{/if}
 {/snippet}
-{#snippet week()}<div class="which-week"><Choice label="Which week" options={[[false, 'This week'], [true, 'Next week']]} value={nextWeek()} pick={seeWeek} look="page" /></div>{/snippet}
+{#snippet week()}<div class="which-week"><Choice label="Which week" options={weekChoices()} value={weekShown()[0]} pick={seeWeek} look="page" /></div>{/snippet}
 {#snippet who()}{#if canSeeTheirs()}<Choice label="Whose meals" options={[['me', 'Your meals'], ['partner', `${shortName(partner)}'s meals`]]} value={whose.meals} pick={v => { whose.meals = v; }} look="page" />{/if}{/snippet}
 {#snippet chips()}
   {#if canLog}<button type="button" onclick={() => openLog(day, null)} class="chip">Log something else</button>{/if}
   {#if allLogs().length}<button type="button" onclick={openDiary} class="chip">Meals you logged</button>{/if}
-  <button type="button" onclick={planAgain} disabled={changing.busy} class="chip">{nextWeek() ? 'Pick other meals' : 'Plan a new week'}</button>
-  {#if nextWeek()}<button type="button" onclick={copyWeek} disabled={changing.busy} class="chip">Copy this week</button>{/if}
+  <button type="button" onclick={planAgain} disabled={changing.busy} class="chip">{ahead ? 'Pick other meals' : 'Plan a new week'}</button>
+  {#if ahead}<button type="button" onclick={copyWeek} disabled={changing.busy} class="chip">{ahead > 1 ? 'Copy the week before' : 'Copy this week'}</button>{/if}
   <button type="button" onclick={() => openOwn()} aria-label={answersToSee() ? 'Your own meals and foods, with an answer' : null} class="chip">Your own meals and foods{#if answersToSee()}<span class="dot in"></span>{/if}</button>{/snippet}
 
 {#if !ready()}<div class="page-in"><div class="empty"><p>{sub.online ? 'Getting your meals.' : 'Go online once to get your meals. After that, they are here without a connection.'}</p></div></div>

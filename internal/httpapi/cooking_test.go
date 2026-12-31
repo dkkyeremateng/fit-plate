@@ -86,6 +86,7 @@ func TestCooking(t *testing.T) {
 	got = ama.want(200, "PUT", "/v1/meals/plan/2026-03-04/dinner", obj{"meal_id": "grilled_tilapia"})
 	same(t, "only that one", got.cookedOn("2026-03-04", "dinner"), "2026-03-04")
 	same(t, "the pot feeds two now", len(got.pot("2026-03-05", "dinner")["uses"].([]any)), 2)
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-06/lunch", obj{"meal_id": "red_red", "whole_pot": true}) // it can be the same soup by chance
 	got = ama.want(200, "PUT", "/v1/meals/plan/2026-03-07/dinner", obj{"meal_id": "goat_light_soup", "whole_pot": true})
 	same(t, "all of them", []any{got.planned("2026-03-06", "dinner")["meal_id"], got.planned("2026-03-08", "dinner")["meal_id"], len(got.pot("2026-03-06", "dinner")["uses"].([]any))}, []any{"goat_light_soup", "goat_light_soup", 3})
 	got = ama.want(200, "PUT", "/v1/meals/plan/2026-03-06/dinner", obj{"meal_id": nil, "whole_pot": true})

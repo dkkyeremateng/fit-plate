@@ -281,29 +281,44 @@ func (m *Market) buysOnce(f meals.Food, b Big) bool {
 	return k.Days >= b.Days
 }
 
-// bigNeeds is what a bigger shop is for, basics included. The weeks are added up first and rounded later.
-func (m *Market) bigNeeds(b Big, monday string) map[string]float64 {
-	needs := m.usual(monday)
-	for id := range needs {
-		needs[id] *= float64(b.Days) / 7
-	}
-	start := m.Today
+// bigSpan is the days of a bigger shop: of the one that is running, or of one that would start today.
+func (m *Market) bigSpan(b Big) (from, to string) {
+	from = m.Today
 	if m.running(b.ID, m.Today) {
-		start = m.Shops[b.ID].Start
+		from = m.Shops[b.ID].Start
 	}
-	m.withBasics(needs, b.ID, start, b.Days)
+	return from, training.AddDays(from, b.Days-1)
+}
+
+// bigNeeds is what a bigger shop is for, basics included. The days are added up first and rounded later. Whatever wasn't
+// bought yet is only for the days that are left.
+func (m *Market) bigNeeds(b Big) map[string]float64 {
+	from, to := m.bigSpan(b)
+	upTo := func(from string) map[string]float64 {
+		needs := m.over(from, to)
+		m.withBasics(needs, b.ID, from, len(datesTo(from, to)))
+		return needs
+	}
+	needs := upTo(from)
+	if from < m.Today {
+		left, bought := upTo(m.Today), m.boughtBig(b.ID, m.Today)
+		for id := range needs {
+			needs[id] = min(needs[id], bought[id].Bought+left[id])
+		}
+	}
 	return needs
 }
 
 // bigRows are the things to buy once for all the weeks.
 func (m *Market) bigRows(b Big) []Row {
-	needs, have, other := m.bigNeeds(b, m.monday()), m.boughtBig(b.ID, m.Today), m.elsewhere(b.ID)
+	from, _ := m.bigSpan(b)
+	needs, have, other := m.bigNeeds(b), m.boughtBig(b.ID, m.Today), m.elsewhere(b.ID)
 	var rows []Row
 	for _, f := range m.Library.Foods {
 		if needs[f.ID] > 0 && m.buysOnce(f, b) && (have[f.ID].Bought > 0 || !other[f.ID]) {
 			r := m.row(f, needs[f.ID], b.ID, have[f.ID])
 			if m.ByMeal(f) {
-				r.For = m.mealsFor(f, b.ID, "", 0)
+				r.For = m.mealsFor(f, b.ID, from, b.Days)
 			}
 			rows = append(rows, r)
 		}
@@ -319,7 +334,7 @@ func (m *Market) bigger(b Big, week List) List {
 	} else if s != nil {
 		l.RanOut = training.AddDays(s.Start, b.Days-1)
 	}
-	usual, all, parts := m.usual(m.monday()), m.weekRows(ahead), map[string]float64{}
+	needs, all, parts := m.over(m.bigSpan(b)), m.weekRows(ahead), map[string]float64{}
 	for _, r := range all {
 		parts[r.ID] += r.Amount - r.Before
 	}
@@ -333,15 +348,13 @@ func (m *Market) bigger(b Big, week List) List {
 			r.Enough = min(r.Enough, week.Rows[i].Amount)
 		}
 		if r.Weekly = true; isFood {
-			part, weeks := r.Amount-r.Before, float64(b.Days)/7
-			if r.Total = part * weeks; usual[r.ID] > 0 {
-				r.Total = tidy(buy(f, usual[r.ID]*weeks*part/parts[r.ID]))
-			}
+			part := r.Amount - r.Before
+			r.Total = tidy(max(part, buy(f, needs[r.ID]*part/parts[r.ID])))
 		}
 		l.Rows = append(l.Rows, r)
 	}
 	have, other := m.boughtBig(b.ID, m.Today), m.elsewhere(b.ID)
-	m.cover(&l, usual, func(f meals.Food) bool {
+	m.cover(&l, needs, func(f meals.Food) bool {
 		if have[f.ID].Bought > 0 {
 			return !m.buysOnce(f, b)
 		}

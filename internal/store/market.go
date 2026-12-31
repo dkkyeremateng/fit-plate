@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 
 	"fitplate/internal/market"
 	"fitplate/internal/meals"
+	"fitplate/internal/training"
 )
 
 func readMarketState(ctx context.Context, q querier, kitchen string) (state market.State, err error) {
@@ -46,7 +48,25 @@ func bringMarket(ctx context.Context, tx *sql.Tx, from, to string) error {
 
 func readMarket(ctx context.Context, q querier, t *Table) (*market.Market, error) {
 	state, err := readMarketState(ctx, q, t.Kitchen)
-	return market.New(t.Library, state, t.Today, t.Eaters(), t.Plan, t.Cooked), err
+	if err != nil {
+		return nil, err
+	}
+	plan, cooked := maps.Clone(t.Plan), maps.Clone(t.Cooked)
+	from, last := state.Since(t.Today), training.AddDays(training.Monday(t.Today), -7)
+	if from == "" || from >= last {
+		return market.New(t.Library, state, t.Today, t.Eaters(), plan, cooked), nil
+	}
+	// A bigger shop that is running was for its first days too.
+	err = each(ctx, q, func(r *sql.Rows) error {
+		var day, time, meal, on string
+		err := r.Scan(&day, &time, &meal, &on)
+		if plan[day] == nil {
+			plan[day], cooked[day] = map[string]string{}, map[string]string{}
+		}
+		plan[day][time], cooked[day][time] = meal, on
+		return err
+	}, "SELECT on_date, time_id, coalesce(meal_id, ''), coalesce(cooked_on, '') FROM planned_meals WHERE kitchen_id = ? AND on_date >= ? AND on_date < ?", t.Kitchen, from, last)
+	return market.New(t.Library, state, t.Today, t.Eaters(), plan, cooked), err
 }
 
 // Market reads the market lists of someone's kitchen, moved on to this week.
@@ -87,11 +107,15 @@ func (s *Store) changeMarket(ctx context.Context, userID, today string, change f
 		if err := change(m); err != nil {
 			return err
 		}
-		if err := saveMarket(ctx, tx, kitchen, m); err != nil || m.Freezer || !t.Freezer {
+		if err := saveMarket(ctx, tx, kitchen, m); err != nil {
 			return err
 		}
+		lost, was := t.Freezer && !m.Freezer, len(t.Mondays())
+		if t.shops = m.State; !lost && len(t.Mondays()) == was {
+			return nil
+		}
 		// Without a freezer nobody can cook for a whole week, and what was in it is gone.
-		if t.Freezer = false; t.Cooking.Every == meals.Weekly {
+		if t.Freezer = m.Freezer; lost && t.Cooking.Every == meals.Weekly {
 			t.SetCooking(meals.Cooking{Every: 3, From: today})
 		}
 		t.settle()

@@ -14,8 +14,8 @@ export const STALLS = [['Greens & Veg', 'Fruit, greens and veg', 'sa', 'Veg'], [
 export const CHOICES: [ListID, string][] = [['week', 'This week'], ['next', 'Next week']];
 export const SHOPS: [ListID, string, string][] = [
   ['week', 'Every week', 'This week and next week each have a list.'],
-  ['two', 'Every 2 weeks', 'Buy what keeps once for two weeks, and the fresh things each week.'],
-  ['month', 'Every month', 'Buy what keeps once for four weeks, and the fresh things each week.']
+  ['two', 'Every 2 weeks', 'The app plans your meals for two weeks. Buy what keeps once, and the fresh things each week.'],
+  ['month', 'Every month', 'The app plans your meals for four weeks. Buy what keeps once, and the fresh things each week.']
 ];
 export const BIG = { two: { days: 14, weeks: 'two weeks', times: 'twice', name: 'two-week' }, month: { days: 28, weeks: 'four weeks', times: 'four times', name: 'monthly' } } as const;
 type BigID = keyof typeof BIG;

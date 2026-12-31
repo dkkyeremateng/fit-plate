@@ -1,7 +1,7 @@
 <script lang="ts">
   // Your partner's planned meals, when they share them and you each have your own kitchen.
   import { mealOf } from '../core/food.svelte';
-  import { change, changing, dayName, myTimes, nextWeek, planned, weekShown } from '../core/meals.svelte';
+  import { change, changing, dayName, myTimes, planned, theWeek, weeksAhead, weekShown } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import { toast } from '../core/ui.svelte';
   import Dish from '../parts/Dish.svelte';
@@ -16,7 +16,7 @@
 </script>
 
 <div class="their-week">
-  <p class="note info">These are the meals {name} planned{nextWeek() ? ' for next week' : ''}. Copied meals use your own portions.</p>
+  <p class="note info">These are the meals {name} planned{weeksAhead() ? ` for ${theWeek()}` : ''}. Copied meals use your own portions.</p>
   {#each days as d (d.date)}{const left = $derived(d.meals.filter(x => canCopy(d.date, x)))}
     <section class="their-day"><div class="split base"><h2>{dayName(d.date)}</h2>{#if left.length > 1}<button type="button" onclick={() => copy(d.date, left)} disabled={changing.busy} class="link">Copy this day</button>{/if}</div>
       <ul style:--n={Math.min(3, d.meals.length)}>{#each d.meals as x (x.time_name)}{const meal = $derived(mealOf(x.meal_id))}{const words = $derived(meal?.short_name || x.name)}{#if words}<li><Dish id={meal?.id} later /><p class="sm muted">{x.time_name}</p><p class="b">{words}</p>

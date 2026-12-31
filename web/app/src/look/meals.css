@@ -350,7 +350,7 @@
   .ev.workout.easy[aria-pressed="true"] { --open: #8468DB; background: var(--lilac-g); }
   .cal-day .cal-fast[aria-pressed="true"] { --open: #6A76C6; }
 }
-.which-week { margin-bottom: 14px; }
+.which-week { margin-bottom: 14px; } .which-week .seg button { padding-inline: 2px; }
 .top-do .which-week { margin: 0; }
 .lib-top { display: grid; gap: 12px; justify-items: start; }
 .lib-top > * { width: 100%; }

@@ -6,14 +6,16 @@ How the lists are made. The sums are in `internal/market`: `market.go` (what a k
 | :--- | :--- |
 | This week | Today to Sunday |
 | Next week | Monday to Sunday |
-| 2 weeks, Month | 14 or 28 days of a usual week, which is the average of this week and the next |
+| 2 weeks, Month | 14 or 28 days from today, or from the day that shop started |
 
+- A kitchen that shops every 2 weeks or every month has all of those weeks planned, until its shop runs out. The bigger list adds up the food for each day something is cooked, so nothing on it is a guess. For a kitchen that shops every week, the days without a plan count like the days that have one.
+- What wasn't bought yet on a bigger list is only for the days that are left. What was ticked stays bought until the shop runs out, unless a swap or bigger portions need more.
 - Amounts are added up for everyone who eats, then rounded up: whole ones of what is counted, quarter cups, 5 g.
 - A tick keeps how much was bought in all. When a swap needs more, the food is back on the list with what is missing.
 - Ticks belong to a week, by its Monday. What was bought for next week is still ticked when that week starts.
 - A bigger shop starts with the first tick. Until its days are over, the other lists leave out what it covers.
 - Things that don't keep are on the bigger lists too, as things to buy every week.
-- Kitchen basics, such as salt, vinegar and tea, are on a list when a meal of those days uses them and the last pack should be finished. The row says for which meal. A bigger list goes by all the planned meals.
+- Kitchen basics, such as salt, vinegar and tea, are on a list when a meal of those days uses them and the last pack should be finished. The row says for which meal. The same goes for a bigger list.
 - Someone can also say how often they buy one, for what they use outside their meals, or that they don't buy it. That goes first.
 - How long a pack lasts is `usual_weeks` in the library. The two weeks for a bottle of vinegar are a judgement: washing the salad for one meal takes about half of it.
 - A kitchen says how often it shops, in the food settings. Every week shows this week and the next. Every 2 weeks or every month shows only that list, because the fresh things for each week are on it. Nothing that was ticked is lost when that changes, and what people added and haven't bought moves along.

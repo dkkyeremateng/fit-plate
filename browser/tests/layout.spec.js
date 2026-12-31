@@ -142,6 +142,9 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await fits('cooking and shopping');
     await tap(page, 'Done');
     await fits('Month');
+    await tab(page, 'Meals');
+    await page.getByRole('group', { name: 'Which week' }).getByRole('button').last().click();
+    await fits('the last week of the month');
     await tab(page, 'Us');
     await fits('Us');
     for (const name of ['Just me', 'Kofi']) {

@@ -274,7 +274,7 @@ func TestBiggerShop(t *testing.T) {
 		t.Errorf("not enough rice: %q", got.Short)
 	}
 	rice := m.list(Month).Rows[slices.IndexFunc(m.list(Month).Rows, func(r Row) bool { return r.ID == "rice" })]
-	if rice.Bought != 9.75 || rice.Amount != 45 { // 0.8 cup, twice a day, 28 days: 44.8
+	if rice.Bought != 9.75 || rice.Amount != 27.25 { // 0.8 cup: twice a day for two weeks, then three times a week. 27.2
 		t.Errorf("rice: %+v", rice)
 	}
 	// Taking away the last tick ends it.
@@ -337,20 +337,45 @@ func TestTicks(t *testing.T) {
 	}
 }
 
-func TestMovingOnNeverAsksForMore(t *testing.T) {
+// A month is for the meals that are planned, so nothing ticked comes back by itself. What wasn't bought is only for the days left.
+func TestMonthFollowsThePlan(t *testing.T) {
 	m := kitchen(t, noBasics(), mon)
-	m.Tick(Month, "rice", 9.75, mon)
-	m.Tick(Month, "beans", 3, mon) // not all of it
-	// Next week's meals need more rice and more beans.
+	// The third week has other meals: two of chicken and beans each day, and no palm oil from tilapia or greens.
 	for i := 14; i < 21; i++ {
 		m.Plan[training.AddDays(mon, i)] = map[string]string{"lunch": chicken, "dinner": beans}
 	}
-	next := New(m.Library, m.State, nextMon, m.Eaters, m.Plan, m.Cooked)
-	next.MoveOn()
-	for _, r := range next.list(Month).Rows {
-		if r.ID == "rice" && (!r.Done() || r.Amount <= 9.75) || r.ID == "beans" && (r.Done() || r.Bought != 3) {
-			t.Errorf("%+v", r)
+	on := func(today string) func(string) *Row {
+		at := New(m.Library, m.State, today, m.Eaters, m.Plan, m.Cooked)
+		at.MoveOn()
+		rows := at.list(Month).Rows
+		return func(id string) *Row {
+			if i := slices.IndexFunc(rows, func(r Row) bool { return r.ID == id }); i >= 0 {
+				return &rows[i]
+			}
+			return nil
 		}
+	}
+	first := on(mon)
+	if rice, beans := first("rice"), first("beans"); rice.Amount != 13 || beans.Amount != 9.5 { // 9 and 7 times 0.8 cup, 12 and 7 times ½ cup
+		t.Errorf("rice %v and beans %v", rice.Amount, beans.Amount)
+	}
+	m.Tick(Month, "rice", 13, mon)
+	m.Tick(Month, "beans", 3, mon) // not all of it
+	for i := range 28 {
+		if r := on(training.AddDays(mon, i))("rice"); r == nil || !r.Done() || r.Amount != 13 {
+			t.Fatalf("rice after %d days: %+v", i, r)
+		}
+	}
+	// 5½ cups of beans are left to cook from the third week on. Three are in, and whatever is over from the start isn't known.
+	third := on("2026-03-16")
+	if r := third("beans"); r.Done() || r.Amount != 8.5 {
+		t.Errorf("beans: %+v", r)
+	}
+	if r := third("agushi"); r == nil || r.Amount != 0.5 { // only the fourth week still has greens: 3 times ⅛ cup
+		t.Errorf("agushi: %+v", r)
+	}
+	if r := on("2026-03-29")("beans"); r == nil || !r.Done() {
+		t.Errorf("the last day has no beans: %+v", r)
 	}
 }
 

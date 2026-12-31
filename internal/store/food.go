@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 
+	"fitplate/internal/market"
 	"fitplate/internal/meals"
 	"fitplate/internal/training"
 
@@ -61,12 +62,13 @@ type Table struct {
 	Me      FoodProfile
 	Partner *FoodProfile // only in a shared kitchen
 	Today   string
-	Plan    meals.Days     // from last week to next week, and on to the end of the last pot
+	Plan    meals.Days     // from last week to the last of Mondays, and on to the end of the last pot
 	Turns   map[string]int // by Monday
 	Cooking meals.Cooking
 	Cooked  meals.Days // the day a planned meal is cooked, where that is another day. It goes with was
 	Freezer bool       // there is one to cook for a week with
 
+	shops     market.State           // a bigger shop needs a plan for all of its days
 	was       meals.Days             // the plan as it was read
 	asPlanned map[string]bool        // today's meal times where somebody had what was planned
 	had       map[[2]string][]string // what people in the kitchen logged from today on, by day and meal time
@@ -81,10 +83,22 @@ func (t *Table) Eaters() []meals.Eater {
 	return list
 }
 
-// Mondays are this week and the next.
-func (t *Table) Mondays() []string {
-	now := training.Monday(t.Today)
-	return []string{now, training.AddDays(now, 7)}
+// Mondays are the weeks with a plan: this one and the next, and every week of a bigger shop.
+func (t *Table) Mondays() []string { return t.mondaysOn(t.Today) }
+
+func (t *Table) mondaysOn(day string) []string {
+	now := training.Monday(day)
+	list := []string{now, training.AddDays(now, 7)}
+	for next := training.AddDays(now, 14); next <= t.shops.Reach(day); next = training.AddDays(next, 7) {
+		list = append(list, next)
+	}
+	return list
+}
+
+// LastDay is the last one with a plan.
+func (t *Table) LastDay() string {
+	weeks := t.Mondays()
+	return training.AddDays(weeks[len(weeks)-1], 6)
 }
 
 // week is the part of the plan from a Monday.
@@ -225,12 +239,17 @@ func (t *Table) settle() {
 	if t.gaps() {
 		t.fill()
 	}
-	// The last pot of next week may feed some days after it, so the market list has enough for all of it.
-	// Where the partner lives a new week may have begun already, so next week can be planned for them.
-	last := t.Mondays()[1]
-	for monday := range t.Turns {
-		last = max(last, monday)
+	// Where the partner lives a new week may have begun already, so one more can be planned for them. Any other week after
+	// the last goes: they shop more often now, and it gets planned when it comes closer.
+	weeks, ahead := t.Mondays(), t.mondaysOn(training.AddDays(t.Today, 1))
+	last := weeks[len(weeks)-1]
+	if theirs := ahead[len(ahead)-1]; theirs > last {
+		if _, ok := t.Turns[theirs]; ok {
+			last = theirs
+		}
 	}
+	maps.DeleteFunc(t.Turns, func(monday string, _ int) bool { return monday > last })
+	// The last pot may feed some days after that, so the market list has enough for all of it.
 	after := training.AddDays(last, 7)
 	maps.DeleteFunc(t.Plan, func(day string, _ map[string]string) bool { return day >= after })
 	if end := t.Cooking.End(training.AddDays(after, -1)); end >= after {
@@ -309,11 +328,14 @@ func (s *Store) kitchenOf(ctx context.Context, tx *sql.Tx, userID string) (strin
 
 func (s *Store) readTable(ctx context.Context, q querier, userID, kitchen, today string) (*Table, error) {
 	t := &Table{Kitchen: kitchen, Today: today, Plan: meals.Days{}, Turns: map[string]int{}, Cooked: meals.Days{}, was: meals.Days{}}
-	err := q.QueryRowContext(ctx, "SELECT cook_every, coalesce(cook_from, ''), coalesce((SELECT json_extract(state, '$.freezer') FROM kitchen_markets WHERE kitchen_id = k.id), 0) FROM kitchens k WHERE id = ?", kitchen).
-		Scan(&t.Cooking.Every, &t.Cooking.From, &t.Freezer)
+	err := q.QueryRowContext(ctx, "SELECT cook_every, coalesce(cook_from, '') FROM kitchens WHERE id = ?", kitchen).Scan(&t.Cooking.Every, &t.Cooking.From)
 	if err != nil {
 		return nil, err
 	}
+	if t.shops, err = readMarketState(ctx, q, kitchen); err != nil {
+		return nil, err
+	}
+	t.Freezer = t.shops.Freezer
 	if t.Me, err = readProfile(ctx, q, userID); err != nil {
 		return nil, err
 	}
@@ -405,10 +427,15 @@ func (t *Table) save(ctx context.Context, tx *sql.Tx) error {
 			}
 		}
 	}
+	last := ""
 	for monday, turn := range t.Turns {
+		last = max(last, monday)
 		if _, err := tx.ExecContext(ctx, "INSERT INTO kitchen_weeks (kitchen_id, monday, turn) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET turn = excluded.turn", t.Kitchen, monday, turn); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM kitchen_weeks WHERE kitchen_id = ? AND monday > ?", t.Kitchen, last); err != nil {
+		return err
 	}
 	t.Cooked, t.was = cooked, meals.Days{}
 	for day, all := range t.Plan {

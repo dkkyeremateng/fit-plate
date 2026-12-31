@@ -241,3 +241,72 @@ func TestJoiningBringsTheirChoices(t *testing.T) {
 		t.Error("the spice he buys every 4 weeks is gone")
 	}
 }
+
+// Who shops for longer gets all of those weeks planned, so the list has what they really eat.
+func TestMonthPlansItsWeeks(t *testing.T) {
+	a := newApp(t)
+	a.at("2027-01-01T09:00:00Z") // a Friday
+	ama := a.add("Ama", "Africa/Accra")
+	mondays := func() (list []string) {
+		for _, w := range ama.meals().list("weeks") {
+			list = append(list, w.(obj)["monday"].(string))
+		}
+		return list
+	}
+	short, before := []string{"2026-12-28", "2027-01-04"}, ama.meals().names()
+	same(t, "this week and the next", mondays(), short)
+	month := []string{"2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25"}
+	ama.want(200, "PATCH", "/v1/market", obj{"shop_for": "month", "has_freezer": true})
+	same(t, "all of the month", mondays(), month)
+	got := ama.meals()
+	same(t, "what was planned stays", got.names()[:len(before)], before)
+	same(t, "every day has its meals", len(got.names()), 3*(3+4*7))
+	same(t, "two weeks", len(ama.want(200, "PATCH", "/v1/market", obj{"shop_for": "two"}).list("lists")), 4)
+	same(t, "to 14 January", mondays(), month[:3])
+	ama.want(200, "PATCH", "/v1/market", obj{"shop_for": "month"})
+
+	// Any of those weeks can change. A copy is of the week before.
+	ama.want(200, "PUT", "/v1/meals/plan/2027-01-20/lunch", obj{"meal_id": "red_red"})
+	copied := ama.want(200, "POST", "/v1/meals/plan", obj{"monday": "2027-01-25", "how": "copy"})
+	same(t, "the same Wednesday", copied.planned("2027-01-27", "lunch")["meal_id"], "red_red")
+	ama.want(200, "POST", "/v1/meals/plan", obj{"monday": "2027-01-18", "how": "again"})
+	ama.refused(422, "invalid", "POST", "/v1/meals/plan", obj{"monday": "2027-02-01", "how": "again"}, "monday")
+	ama.refused(422, "invalid", "POST", "/v1/meals/plan", obj{"monday": "2026-12-28", "how": "copy"}, "monday")
+	ama.refused(404, "not_found", "PUT", "/v1/meals/plan/2027-02-01/lunch", obj{"meal_id": "red_red"})
+	ama.want(200, "PATCH", "/v1/meals/settings", obj{"eating_plans": []string{"vegetarian"}})
+	for _, w := range ama.meals().list("weeks") {
+		same(t, "every week follows what they eat", w.(obj)["misfits"], 0.0)
+	}
+
+	// Bought on 1 January, it is enough until the 28th, whatever day it is. The weeks don't grow until then.
+	list := ama.market().marketList("month")
+	same(t, "to the 28th", list["to"], "2027-01-28")
+	for _, r := range list["rows"].([]any) {
+		if r := r.(obj); r["weekly"] == nil {
+			ama.tick("month", r["id"].(string), r["amount"].(float64), "2027-01-01")
+		}
+	}
+	plan := ama.meals().names()
+	for _, day := range []string{"2027-01-04", "2027-01-11", "2027-01-19", "2027-01-28"} {
+		a.at(day + "T09:00:00Z")
+		for _, r := range ama.market().marketList("month")["rows"].([]any) {
+			if r := r.(obj); r["weekly"] == nil && r["bought"].(float64) < r["amount"].(float64) {
+				t.Errorf("%s: %v is back on the list", day, r)
+			}
+		}
+		if day < "2027-01-25" {
+			now := ama.meals().names()
+			same(t, day+": the same meals", now[len(now)-14:], plan[len(plan)-14:])
+			same(t, "no more weeks", mondays()[len(mondays())-1], "2027-01-25")
+		}
+	}
+	a.at("2027-01-29T09:00:00Z")
+	same(t, "the next four weeks", mondays(), []string{"2027-01-25", "2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"})
+	same(t, "ran out", ama.market().marketList("month")["ran_out_on"], "2027-01-28")
+
+	// Every week again: the later weeks go, and are planned when they come closer.
+	ama.want(200, "PATCH", "/v1/market", obj{"shop_for": "week"})
+	same(t, "two weeks again", mondays(), []string{"2027-01-25", "2027-02-01"})
+	a.at("2027-02-08T09:00:00Z")
+	same(t, "and on", mondays(), []string{"2027-02-08", "2027-02-15"})
+}

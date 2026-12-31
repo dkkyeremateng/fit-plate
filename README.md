@@ -105,7 +105,7 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 2. How rested each muscle is comes from the finished workouts and the soreness answers, worked out on the phone. `web/app/src/core/rested.ts` has the sums, `internal/training/testdata/recovery.json` the examples to pass, and [`docs/recovery.md`](docs/recovery.md) the studies behind it.
 3. It is only advice. Always leave a way to train. The hours are health advice too, so have someone qualified check any change to them.
 
-**Meals:** `GET /v1/food` has the foods, sides, recipes, eating plans and fasts, the same for everyone. Keep it on the phone. `GET /v1/meals` has someone's own part: settings, this week and next week with their portions, what they logged, and the weekly check-in.
+**Meals:** `GET /v1/food` has the foods, sides, recipes, eating plans and fasts, the same for everyone. Keep it on the phone. `GET /v1/meals` has someone's own part: settings, this week and next week with their portions, and all the weeks of a bigger shop for who shops every two weeks or every month, what they logged, and the weekly check-in.
 
 1. When `numbers` is false, show no calories, protein or carbs anywhere, also not from a log. That is the case after a yes to the health question, or when they chose to hide them.
 2. Ask the health question first, with the whole list of conditions. `POST /v1/meals/calories/check` and `/v1/meals/settings/check` say what a change would do, and save nothing. Every request that changes the plan or the settings answers with all of `GET /v1/meals` again.

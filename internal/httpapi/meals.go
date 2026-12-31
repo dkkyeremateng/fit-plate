@@ -843,7 +843,7 @@ func (s *server) planWeek(w http.ResponseWriter, r *http.Request, u store.User) 
 		weeks := t.Mondays()
 		at := slices.Index(weeks, in.Monday)
 		if at < 0 {
-			return nil, invalid(fieldError{"monday", "Use the Monday of this week or the next."})
+			return nil, invalid(fieldError{"monday", "Use the Monday of a week that has a plan."})
 		}
 		switch in.How {
 		case "again":
@@ -853,13 +853,13 @@ func (s *server) planWeek(w http.ResponseWriter, r *http.Request, u store.User) 
 			t.Replan(in.Monday, meals.KeepFitting)
 		case "copy":
 			if at == 0 {
-				return nil, invalid(fieldError{"monday", "Only next week can be a copy of this week."})
+				return nil, invalid(fieldError{"monday", "This week can't be a copy of the one before."})
 			}
 			for i, day := range meals.Week(in.Monday) {
 				if t.Plan[day] == nil {
 					t.Plan[day] = map[string]string{}
 				}
-				for time, id := range t.Plan[meals.Week(weeks[0])[i]] {
+				for time, id := range t.Plan[meals.Week(weeks[at-1])[i]] {
 					t.Plan[day][time] = id
 				}
 			}
@@ -885,9 +885,8 @@ func (s *server) pickMeal(w http.ResponseWriter, r *http.Request, u store.User) 
 	}
 	day, time := r.PathValue("date"), r.PathValue("time_id")
 	t, err := s.store.ChangeTable(r.Context(), u.ID, s.today(u), func(t *store.Table) (*store.Checked, error) {
-		weeks := t.Mondays()
-		if _, ok := t.Plan[day][time]; !ok || day < t.Today || day > training.AddDays(weeks[1], 6) {
-			return nil, notFound("There is no such meal to change. Choose one from today to the end of next week.")
+		if _, ok := t.Plan[day][time]; !ok || day < t.Today || day > t.LastDay() {
+			return nil, notFound("There is no such meal to change. Choose one from today to the end of your plan.")
 		}
 		if in.MealID != nil {
 			if _, ok := t.Library.Find(*in.MealID); !ok {

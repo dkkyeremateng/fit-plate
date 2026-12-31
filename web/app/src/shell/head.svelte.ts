@@ -6,7 +6,7 @@ import { current, doneToday, isDone, underWay, view, workout } from '../core/ses
 import { inSetup, setupAt, TITLES } from '../core/setup.svelte';
 import { data, dayWords, hourNow, sub, today, weekOf } from '../core/store.svelte';
 import { BIG, isBig, leftToBuy, shopFor, shopping } from '../core/market.svelte';
-import { nextWeek, weekShown } from '../core/meals.svelte';
+import { weeksAhead, weekShown } from '../core/meals.svelte';
 import { ui } from '../core/ui.svelte';
 import { wide } from '../core/wide.svelte';
 import { plural, shortName } from '../core/words';
@@ -40,7 +40,7 @@ export function head(): [sub: string, title: string] {
   }
   if (ui.tab === 'workout') return doneToday() && !view.again ? ['Today', 'Done for today'] : wide.current ? ["Today's workout, one step at a time", 'Train'] : ["Today's workout", workout().name];
   if (ui.tab === 'recovery') return wide.current ? ['How rested you are, and what helps', 'Recovery'] : ['Recovery', adviceNow().title];
-  if (ui.tab === 'meals') return [span(weekShown()), nextWeek() ? "Next week's meals" : "This week's meals"];
+  if (ui.tab === 'meals') return [span(weekShown()), ["This week's meals", "Next week's meals"][weeksAhead()] || `Meals in ${['two', 'three', 'four'][weeksAhead() - 2]} weeks`];
   const list = shopFor();
   if (ui.tab === 'market') return [isBig(list) ? `Your ${BIG[list].name} shop` : 'Market', leftToBuy() ? `${plural(leftToBuy(), 'thing')} left to buy` : shopping()?.rows.length ? 'Everything is in your basket' : 'Your market list'];
   return [span(), !data.partner || whose() === 'me' ? 'Your progress' : whose() === 'us' ? 'The two of you' : `${shortName(data.partner.name)}'s progress`];

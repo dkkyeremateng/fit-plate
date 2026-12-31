@@ -1256,7 +1256,7 @@ paths:
     get:
       tags: [Meals]
       operationId: getMeals
-      summary: Your settings, two weeks of meals sized for you, and what you had lately
+      summary: Your settings, your planned meals sized for you, and what you had lately
       description: |
         Meal times without a meal are planned when you ask, so this always has this week and the next. Every change below answers with the same thing.
         Portions are for a standard 2,000 kcal day until there is a target. Say so, and don't show that as a target.
@@ -1392,14 +1392,14 @@ paths:
               required: [monday, how]
               additionalProperties: false
               properties:
-                monday: { type: string, format: date, description: This week or the next. }
-                how: { type: string, enum: [again, fix, copy], description: '`again` picks other meals from today on, `fix` only changes meals that don''t suit you, and `copy` gives next week the meals of this one.' }
+                monday: { type: string, format: date, description: 'The Monday of one of the `weeks`.' }
+                how: { type: string, enum: [again, fix, copy], description: '`again` picks other meals from today on, `fix` only changes meals that don''t suit you, and `copy` gives a week the meals of the one before it. This week can''t be a copy.' }
       responses:
         '200': { $ref: '#/components/responses/Meals' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/meals/plan/{date}/{time_id}:
     parameters:
-      - { name: date, in: path, required: true, description: Today to the end of next week., schema: { type: string, format: date } }
+      - { name: date, in: path, required: true, description: Today to the end of the last of the `weeks`., schema: { type: string, format: date } }
       - { name: time_id, in: path, required: true, schema: { type: string, maxLength: 20 }, example: dinner }
     put:
       tags: [Meals]
@@ -1821,8 +1821,8 @@ paths:
     get:
       tags: [Partner]
       operationId: getPartnerMeals
-      summary: The meals your partner planned for this week and the next
-      description: Only the names, and only when they share their meals.
+      summary: The meals your partner planned
+      description: Only the names, and only when they share their meals. This week and the next, or longer when they shop for longer.
       responses:
         '200':
           description: Their plan
@@ -3245,7 +3245,7 @@ components:
                   partner: { type: boolean }
         weeks:
           type: array
-          description: This week and the next.
+          description: This week and the next. For a kitchen that shops every two weeks or every month, also every other week with a day of that shop in it, in order.
           items:
             type: object
             required: [monday, days, misfits]
@@ -3282,7 +3282,7 @@ components:
                           misfit: { $ref: '#/components/schemas/Misfit' }
         pots:
           type: array
-          description: 'Every pot that feeds more than the meal it is cooked for, from last week on. The last one can feed days after next week.'
+          description: 'Every pot that feeds more than the meal it is cooked for, from last week on. The last one can feed days after the last week.'
           items:
             type: object
             required: [meal_id, cook_on, scale, uses]

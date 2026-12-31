@@ -20,19 +20,26 @@ export const kitchenTimes = () => data.meals!.kitchen.times;
 
 /* ---- The week on show ---- It goes back to today by itself after midnight. */
 const at = $state<{ day: string; on: string }>({ day: '', on: '' });
-export const mealDay = () => at.on === today() ? at.day : today();
+export const mealDay = () => at.on === today() && (!data.meals || data.meals.weeks.some(w => at.day <= addDays(w.monday, 6))) ? at.day : today();
 export const seeMealDay = (day: string) => { Object.assign(at, { day, on: today() }); };
-export const nextWeek = () => mealDay() > weekOf(today())[6];
-export const seeWeek = (next: boolean) => seeMealDay(next ? addDays(weekOf(today())[0], 7) : today());
 export const weekShown = () => weekOf(mealDay());
+export const seeWeek = (monday: string) => seeMealDay(monday > today() ? monday : today());
+// How many weeks from now the one on show is. Two are planned, or all the weeks of a bigger shop.
+export const weeksAhead = () => Math.round((Date.parse(weekShown()[0]) - Date.parse(weekOf(today())[0])) / 6048e5);
+export const theWeek = () => ['this week', 'next week'][weeksAhead()] || `the week of ${dayWords(weekShown()[0], { day: 'numeric', month: 'long' })}`;
+export const inTheWeek = () => weeksAhead() > 1 ? `in ${theWeek()}` : theWeek();
+export function weekChoices(): [string, string][] {
+  const all = (data.meals?.weeks || []).map(w => w.monday).filter(monday => monday >= weekOf(today())[0]);
+  return all.map((monday, i) => [monday, all.length > 2 ? dayWords(monday, { day: 'numeric', month: 'short' }) : ['This week', 'Next week'][i]]);
+}
 export const planOf = (day = mealDay()) => data.meals?.weeks.find(w => w.monday === weekOf(day)[0]);
 export const plannedOn = (day: string): Planned[] => planOf(day)?.days.find(d => d.date === day)?.meals || [];
 export const planned = (day: string, time: string) => plannedOn(day).find(m => m.time_id === time);
 export const platesOn = (day: string) => plannedOn(day).filter(m => m.plate && myTimes().some(t => t.id === m.time_id)).map(m => m.plate!);
 export const total = <T extends Record<string, any>>(list: T[], key: keyof T): number => list.reduce((sum, x) => sum + (x[key] || 0), 0);
 export const canSwap = (day: string) => day >= today();
-export const weeksLeft = () => (data.meals?.weeks || []).flatMap(w => w.days.map(d => d.date)).filter(canSwap); // from today to the end of next week
-export const dayName = (day: string) => day === today() ? 'Today' : day === addDays(today(), 1) ? 'Tomorrow' : `${day > weekOf(today())[6] ? 'Next ' : ''}${DAY_NAMES[weekOf(day).indexOf(day)]}`;
+export const weeksLeft = () => (data.meals?.weeks || []).flatMap(w => w.days.map(d => d.date)).filter(canSwap); // from today to the end of the plan
+export const dayName = (day: string) => day === today() ? 'Today' : day === addDays(today(), 1) ? 'Tomorrow' : day > addDays(weekOf(today())[6], 7) ? dayTitle(day) : `${day > weekOf(today())[6] ? 'Next ' : ''}${DAY_NAMES[weekOf(day).indexOf(day)]}`;
 
 /* ---- What you had ---- */
 const logs = $derived.by((): MealLog[] => {

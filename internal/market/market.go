@@ -121,7 +121,7 @@ type Market struct {
 	Library *meals.Library
 	Today   string
 	Eaters  []meals.Eater
-	Plan    meals.Days // from last week to the next
+	Plan    meals.Days // from last week, or the start of a bigger shop, to the last week that is planned
 	Cooked  meals.Days // the day a planned meal is cooked, where that is another day
 	needs   map[string]map[string]float64
 	uses    map[string]map[string][]string // the basics of each day, with their meals
@@ -276,6 +276,31 @@ func (m *Market) elsewhere(list string) map[string]bool {
 	return have
 }
 
+// Reach is the last day a kitchen needs a plan for: the end of the bigger shop that is running, or of the one they would
+// start today. Empty when this week and the next are enough.
+func (s State) Reach(today string) string {
+	end := ""
+	for _, b := range bigs {
+		if shop := s.Shops[b.ID]; shop != nil && today < training.AddDays(shop.Start, b.Days) {
+			end = max(end, training.AddDays(shop.Start, b.Days-1))
+		} else if s.Shop == b.ID {
+			end = max(end, training.AddDays(today, b.Days-1))
+		}
+	}
+	return end
+}
+
+// Since is the first day of the bigger shops that are running. Empty when there are none.
+func (s State) Since(today string) string {
+	first := ""
+	for _, b := range bigs {
+		if shop := s.Shops[b.ID]; shop != nil && today < training.AddDays(shop.Start, b.Days) && (first == "" || shop.Start < first) {
+			first = shop.Start
+		}
+	}
+	return first
+}
+
 /* ---- What the plan needs ---- */
 
 // day is what the cooking of one day takes.
@@ -315,20 +340,19 @@ func datesTo(from, to string) (list []string) {
 	return list
 }
 
-// usual is a usual week from a Monday on: the middle of that week and the one after. Days nobody planned, before someone
-// started, don't count. It goes by what is eaten, because some of the pots were cooked before or feed days after.
-func (m *Market) usual(monday string) map[string]float64 {
-	all, days := map[string]float64{}, 0.0
-	for _, date := range datesTo(monday, training.AddDays(monday, 13)) {
-		if len(m.Plan[date]) > 0 {
-			days++
-			for id, n := range m.cooks(date, nil) {
-				all[id] += n
-			}
+// over is what the cooking of some days takes. Days without a whole plan count like the others: a kitchen that shops every
+// week only has this week and the next, and someone may have started later.
+func (m *Market) over(from, to string) map[string]float64 {
+	var planned []string
+	dates := datesTo(from, to)
+	for _, date := range dates {
+		if n := len(m.Plan[date]); n > 0 && (date < m.Today || n >= len(meals.KitchenTimes(m.Eaters))) {
+			planned = append(planned, date)
 		}
 	}
+	all := m.sum(planned)
 	for id := range all {
-		all[id] *= 7 / days
+		all[id] *= float64(len(dates)) / float64(len(planned))
 	}
 	return all
 }
@@ -363,7 +387,11 @@ func (m *Market) Every(f meals.Food) int {
 	if b := m.Basics[f.ID]; b != nil && b.Every != nil {
 		return *b.Every
 	}
-	if len(m.cooked(f, m.monday(), "")) > 0 {
+	from := m.monday()
+	if shop := m.Since(m.Today); shop != "" {
+		from = min(from, shop) // what was bought for the whole shop stays on its list
+	}
+	if len(m.cooked(f, from, "")) > 0 {
 		return f.UsualWeeks
 	}
 	return 0
@@ -475,12 +503,8 @@ func (m *Market) withBasics(needs map[string]float64, tickList, from string, day
 	}
 }
 
-// mealsFor are the meals a list buys a basic for. One that is ticked stays on its list when those days are over. A bigger
-// shop is for days that have no plan yet, so it goes by all the meals there are.
+// mealsFor are the meals a list buys a basic for. One that is ticked stays on its list when those days are over.
 func (m *Market) mealsFor(f meals.Food, tickList, from string, days int) []string {
-	if _, big := bigOf(tickList); big {
-		return m.cooked(f, m.monday(), "")
-	}
 	end := training.AddDays(from, days)
 	if at := m.Weeks[tickList][f.ID].On; at != "" {
 		from = min(from, at)
@@ -655,25 +679,7 @@ func (m *Market) MoveOn() {
 	if !m.Behind() {
 		return
 	}
-	now, was := m.monday(), m.Seen
-	// A new week's meals need slightly other amounts. That alone never sends anyone back to the shop for what a bigger one covers.
-	for _, b := range bigs {
-		if !m.running(b.ID, m.Today) {
-			continue
-		}
-		var before map[string]float64
-		if was == training.AddDays(now, -7) {
-			before = m.bigNeeds(b, was)
-		}
-		after := m.bigNeeds(b, now)
-		for id, t := range m.Shops[b.ID].Bought {
-			f, _ := m.Library.FindFood(id)
-			if before == nil || before[id] > 0 && t.Bought >= buy(f, before[id]) {
-				t.Bought = max(t.Bought, buy(f, after[id]))
-				m.Shops[b.ID].Bought[id] = t
-			}
-		}
-	}
+	now := m.monday()
 	for monday := range m.Weeks {
 		if monday < training.AddDays(now, -7) { // where the partner lives it can still be last week
 			m.fold(monday)

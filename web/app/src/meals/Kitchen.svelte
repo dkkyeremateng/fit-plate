@@ -12,7 +12,7 @@
   // The plan was made for one of you, so some of it may not suit the one who joined.
   function fit() {
     const weeks = data.meals!.weeks.filter(w => w.misfits), n = weeks.reduce((sum, w) => sum + w.misfits, 0);
-    if (n) ask({ title: `${plural(n, 'meal')} ${n === 1 ? "doesn't" : "don't"} suit you`, body: `They were planned for ${name}. The app can swap in others that suit you both, this week and next.`, yes: n === 1 ? 'Change it' : 'Change them', no: 'Leave them', async onYes() { for (const w of weeks) if (!await planWeek(w.monday, 'fix', 'Meals changed')) return; } });
+    if (n) ask({ title: `${plural(n, 'meal')} ${n === 1 ? "doesn't" : "don't"} suit you`, body: `They were planned for ${name}. The app can swap in others that suit you both.`, yes: n === 1 ? 'Change it' : 'Change them', no: 'Leave them', async onYes() { for (const w of weeks) if (!await planWeek(w.monday, 'fix', 'Meals changed')) return; } });
   }
   const leave = () => ask({ title: 'Go back to your own kitchens?', body: 'You each keep a copy of the planned meals, the market list, and the meals and foods either of you added, and change your own from then on.', yes: 'Own kitchens', no: 'Keep sharing', onYes: async () => { if (await change('POST', '/v1/kitchen/leave', undefined, 'You each have your own meals now')) refresh(true); } });
 </script>
