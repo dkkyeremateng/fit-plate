@@ -44,7 +44,7 @@ test('the first time: health, calories, foods and fasting, step by step', async 
 test('with a health condition there are no figures anywhere, and no fasting', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Meals');
-  await openRow(page, 'Your food settings');
+  await tap(page, 'Your food settings');
   await tap(page, 'Yes');
   await expect(page.getByText(/Then the app doesn't show calories/)).toBeVisible();
   await page.getByRole('radio', { name: /^Fast 16/ }).click();

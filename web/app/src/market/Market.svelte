@@ -1,16 +1,14 @@
 <script lang="ts">
   // The market list: a walk past the stalls. What is ticked goes to the basket at the end.
   import { tick, untrack } from 'svelte';
-  import { flipFreezer } from '../core/cooking.svelte';
   import { foodOf, library } from '../core/food.svelte';
-  import { addThing, BIG, changing, groupsOf, isBig, isRaw, longDay, look, shopFor, shopping, shortDay, STALLS, stays, storeWords, untickAll, untickWeekly, type Shown } from '../core/market.svelte';
+  import { addThing, BIG, groupsOf, isBig, longDay, look, shopFor, shopping, shortDay, STALLS, stays, storeWords, untickAll, untickWeekly, type Shown } from '../core/market.svelte';
   import { data, save, sub, today } from '../core/store.svelte';
   import { ask } from '../core/ui.svelte';
   import { wide } from '../core/wide.svelte';
   import { listWords, plural, reducedMotion } from '../core/words';
   import Icon from '../parts/Icon.svelte';
   import Rings from '../parts/Rings.svelte';
-  import SwitchRow from '../parts/SwitchRow.svelte';
   import Item from './Item.svelte';
   import { openBasics, openKeep } from './keeping.svelte';
   import Which from './Which.svelte';
@@ -65,13 +63,12 @@
 
 {#if !data.market || !library()}<div class="page-in"><div class="empty"><p>{sub.online ? 'Getting your market list.' : 'Go online once to get your market list. After that, it is here without a connection.'}</p></div></div>
 {:else}
-  <div class="zone lime"><div class="shop-top">{#if !wide.current}<Which />{/if}{#if list}<p class="shop-about">{data.market.shared && data.partner ? `Shared with ${data.partner.name}. ` : ''}{about}</p>{/if}</div>
+  <div class="zone lime"><div class="shop-top">{#if !big && !wide.current}<Which />{/if}{#if list}<p class="shop-about">{data.market.shared && data.partner ? `Shared with ${data.partner.name}. ` : ''}{about}</p>{/if}</div>
     {#if stalls.length}<ol class="stall-way" aria-label="Your way round the market">{#each stalls as s (s.colour)}{const n = $derived(s.all.filter(r => r.done).length)}
       <li class={[s.colour, { done: n === s.all.length }]}><button type="button" onclick={() => go(s.colour)} aria-label="{s.short}, {n} of {s.all.length} bought"><span class="w-stop"><Rings parts={[[n / s.all.length, 'var(--on-g)']]} size={56} wide={5} track="var(--d18)" /><b class="fig tab">{#if n === s.all.length}<Icon name="check" heavy={3.2} />{:else}{s.all.length - n}{/if}</b></span><span class="sm b">{s.short}</span></button></li>{/each}</ol>
       <p class="sm b shop-count" role="status">{got.length} of {rows.length} in your basket</p>{/if}</div>
   <div class="page-in">
     {#if list}
-      {#if big || rows.some(isRaw)}<div class="freezer"><SwitchRow name="We have a freezer" about={big ? `Buy fish and meat for ${big.weeks} too` : 'Buy fish and meat once, and freeze some'} on={data.market.has_freezer} toggle={flipFreezer} disabled={changing.busy} /></div>{/if}
       {#if !rows.length}<div class="empty"><p>{list.covered.length ? 'Nothing to buy. Your bigger shop covers it all.' : 'Nothing to buy. There are no meals planned for these days.'}</p></div>{/if}
       <div class="stalls">{#each stalls.filter(s => s.left.length) as s (s.colour)}{const left = $derived(s.left.filter(r => !r.done).length)}
         <section class={['stall', s.colour, { shut: shut(s.colour) }]} id="stall-{s.colour}">{@render head(s.colour, s.title, left ? `${left} to buy` : 'All done')}
@@ -85,7 +82,7 @@
     {:else}<div class="empty"><p>{sub.online ? 'Getting this list.' : "This list isn't on your phone yet. Go online once to get it."}</p></div>{/if}
     <div class="shop-end">
       {#if list?.covered.length}<section class="shop-more"><h3>Already in from your {listWords(list.by.map(b => BIG[b].name))} shop</h3><p class="muted">{listWords(list.covered.map(id => foodOf(id)?.name || '').filter(Boolean))}</p>
-        {#if list.short}<p class="note">Your meals or portions changed, so you need more of some of these. See the {BIG[list.short].name} list.</p>{/if}</section>{/if}
+        {#if list.short}<p class="note">Your meals or portions changed, so you need more of some of these. They are on the {BIG[list.short].name} list. Change how often you shop in your food settings to see it.</p>{/if}</section>{/if}
       {#if list}<form onsubmit={add} class="shop-add"><h3>Add something else</h3>
         <div class="input-row"><input type="text" bind:value={typed} aria-label="Item to add" placeholder="Pawpaw, for example" maxlength="60" required class="input" /><button type="submit" class="btn">Add</button></div>
         <select value={category} onchange={event => { stall = event.currentTarget.value; }} aria-label="Stall" class="input">{#each STALLS as [key, title] (key)}<option value={key}>{title}</option>{/each}</select></form>{/if}

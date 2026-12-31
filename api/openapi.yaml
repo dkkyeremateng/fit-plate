@@ -1490,7 +1490,7 @@ paths:
       operationId: getMarket
       summary: What to buy, worked out from the planned meals
       description: |
-        Four lists. They follow the plan, so a swapped meal changes them at once. Every change below answers with the same thing.
+        Four lists, and `shop_for` says which to show. They follow the plan, so a swapped meal changes them at once. Every change below answers with the same thing.
         While a list is open in a shared kitchen, ask again every 10 seconds with `If-None-Match`, so both people see each other's ticks.
       parameters:
         - { name: If-None-Match, in: header, schema: { type: string }, description: The last ETag you got. }
@@ -1501,10 +1501,11 @@ paths:
     patch:
       tags: [Market]
       operationId: setMarket
-      summary: Say if the kitchen has a freezer
+      summary: Say how often the kitchen shops, and if it has a freezer
+      description: Send only what changes. Both people in a shared kitchen see it.
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, additionalProperties: false, properties: { has_freezer: { type: boolean } } } } }
+        content: { application/json: { schema: { type: object, additionalProperties: false, properties: { has_freezer: { type: boolean }, shop_for: { $ref: '#/components/schemas/ShopFor' } } } } }
       responses:
         '200': { $ref: '#/components/responses/Market' }
         default: { $ref: '#/components/responses/Problem' }
@@ -2781,13 +2782,18 @@ components:
             place: { type: string, enum: [cupboard, fridge, freezer] }
             days: { type: integer }
             own: { type: boolean, description: Someone in the kitchen chose this. }
+    ShopFor:
+      type: string
+      enum: [week, two, month]
+      description: 'How often the kitchen shops. With `week`, show the lists `week` and `next`. With `two` or `month`, show only that one: the fresh things for each week are on it.'
     Market:
       type: object
-      required: [today, shared, has_freezer, lists, keeps, basics]
+      required: [today, shared, has_freezer, shop_for, lists, keeps, basics]
       properties:
         today: { type: string, format: date }
         shared: { type: boolean, description: Two people have this list. }
         has_freezer: { type: boolean }
+        shop_for: { $ref: '#/components/schemas/ShopFor' }
         lists:
           type: array
           description: 'Always four: this week from today to Sunday, next week, two weeks and a month (28 days).'

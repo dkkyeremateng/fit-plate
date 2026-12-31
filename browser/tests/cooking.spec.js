@@ -99,7 +99,7 @@ test('once a week needs a freezer, and says what to take out of it', async ({ am
   await rhythm(page);
   await page.getByRole('radio', { name: /^Once a week/ }).click();
   await expect(page.getByRole('button', { name: 'Turn on the freezer first' })).toBeDisabled();
-  await page.getByRole('switch', { name: /^We have a freezer/ }).click();
+  await page.getByRole('dialog').last().getByRole('switch', { name: /^We have a freezer/ }).click();
   await tap(page, 'Save');
   await tap(page, 'Done');
   await expect(page.getByRole('dialog')).toBeHidden();
@@ -115,7 +115,7 @@ test('once a week needs a freezer, and says what to take out of it', async ({ am
 
   // Without the freezer it can't go on like that.
   await tab(page, 'Market');
-  await page.getByRole('button', { name: 'Month' }).click();
+  await tap(page, 'Your food settings');
   const freezer = page.getByRole('switch', { name: /^We have a freezer/ });
   await freezer.click();
   await question(page).getByRole('button', { name: 'Keep the freezer' }).click();
@@ -123,8 +123,6 @@ test('once a week needs a freezer, and says what to take out of it', async ({ am
   await freezer.click();
   await question(page).getByRole('button', { name: 'Change it' }).click();
   await expect(freezer).not.toBeChecked();
-  await tab(page, 'Meals');
-  await openRow(page, 'Your food settings');
   await expect(page.getByRole('button', { name: /^How often you cook/ })).toContainText('Every 3 days');
 });
 

@@ -48,6 +48,7 @@ test('a phone with data from before people chose how often they cook opens as us
       const { meals } = JSON.parse(localStorage.getItem(key)), kept = JSON.parse(localStorage.getItem(key));
       delete meals.pots;
       delete meals.kitchen.cooking;
+      delete kept.market.shop_for;
       for (const w of meals.weeks) for (const d of w.days) for (const m of d.meals) delete m.cook_on;
       localStorage.setItem(key, JSON.stringify({ ...kept, meals }));
     }

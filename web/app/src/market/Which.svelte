@@ -3,4 +3,4 @@
   import Choice from '../parts/Choice.svelte';
 </script>
 
-<Choice label="Shop for" options={CHOICES} value={shopFor()} pick={shop} look="page" />
+<Choice label="Which week" options={CHOICES} value={shopFor()} pick={shop} look="page" />

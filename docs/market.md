@@ -14,6 +14,7 @@ How the lists are made. The sums are in `internal/market`: `market.go` (what a k
 - A bigger shop starts with the first tick. Until its days are over, the other lists leave out what it covers.
 - Things that don't keep are on the bigger lists too, as things to buy every week.
 - Kitchen basics, such as salt and sugar, come back when they are due.
+- A kitchen says how often it shops, in the food settings. Every week shows this week and the next. Every 2 weeks or every month shows only that list, because the fresh things for each week are on it. Nothing that was ticked is lost when that changes, and what people added and haven't bought moves along.
 
 ## How long food lasts
 

@@ -3,6 +3,7 @@
 package market
 
 import (
+	"cmp"
 	"maps"
 	"math"
 	"slices"
@@ -37,6 +38,24 @@ func bigOf(id string) (Big, bool) {
 
 // IsBig says if a list is a bigger shop.
 func IsBig(id string) bool { _, ok := bigOf(id); return ok }
+
+// Rhythms are how often people can choose to shop.
+var Rhythms = []string{ThisWeek, TwoWeeks, Month}
+
+// ShopFor is the shop a kitchen chose. A week has two lists, this one and the next.
+func (m *Market) ShopFor() string { return cmp.Or(m.Shop, ThisWeek) }
+
+// ShopEvery changes how often they shop. What people added and haven't bought comes along, so it is still in sight.
+func (m *Market) ShopEvery(id string) {
+	m.Shop = id
+	for i, x := range m.Extras {
+		if x.On == "" && x.List != ThisWeek && x.List != id {
+			if m.Extras[i].List = id; id == ThisWeek {
+				m.Extras[i].Monday = m.monday()
+			}
+		}
+	}
+}
 
 // The places food is kept.
 const (
@@ -87,6 +106,7 @@ type Extra struct {
 // State is what a kitchen remembers. The lists themselves are worked out each time.
 type State struct {
 	Freezer bool                       `json:"freezer,omitempty"`
+	Shop    string                     `json:"shop,omitempty"` // how often they shop: two or month. Empty is every week
 	Seen    string                     `json:"seen,omitempty"` // the last Monday the lists moved on
 	Weeks   map[string]map[string]Tick `json:"weeks,omitempty"`
 	Shops   map[string]*Shop           `json:"shops,omitempty"`

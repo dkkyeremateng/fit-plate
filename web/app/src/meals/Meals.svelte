@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { allLogs, canSeeTheirs, changing, dayName, doneAsking, eatingHours, extrasOn, kitchenTimes, logged, mealDay, myTimes, nextWeek, planNames, planOf, planWeek, ready, seeWeek, shared, target, unasked, whose } from '../core/meals.svelte';
+  import { allLogs, canSeeTheirs, changing, dayName, doneAsking, eatingHours, extrasOn, kitchenTimes, logged, mealDay, myTimes, nextWeek, planOf, planWeek, ready, seeWeek, shared, unasked, whose } from '../core/meals.svelte';
   import { openPartner } from '../core/partner.svelte';
   import { data, sub, today, weekOf } from '../core/store.svelte';
   import { ask } from '../core/ui.svelte';
   import { wide } from '../core/wide.svelte';
-  import { plural, shortName, upper } from '../core/words';
+  import { plural, shortName } from '../core/words';
   import Ask from '../parts/Ask.svelte';
   import Choice from '../parts/Choice.svelte';
-  import GoRow from '../parts/GoRow.svelte';
   import { openDiary } from '../sheets/Diary.svelte';
   import { openLog } from '../sheets/Log.svelte';
   import Board from './Board.svelte';
@@ -48,7 +47,6 @@
   <button type="button" onclick={planAgain} disabled={changing.busy} class="chip">{nextWeek() ? 'Pick other meals' : 'Plan a new week'}</button>
   {#if nextWeek()}<button type="button" onclick={copyWeek} disabled={changing.busy} class="chip">Copy this week</button>{/if}
   <button type="button" onclick={() => openOwn()} aria-label={answersToSee() ? 'Your own meals and foods, with an answer' : null} class="chip">Your own meals and foods{#if answersToSee()}<span class="dot in"></span>{/if}</button>{/snippet}
-{#snippet plan()}<div class="go-rows"><GoRow name="Your food settings" about="{upper(planNames())} plan{target() ? `, ${target()} kcal a day` : ''}. Meal times, calories, cooking days, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} /></div>{/snippet}
 
 {#if !ready()}<div class="page-in"><div class="empty"><p>{sub.online ? 'Getting your meals.' : 'Go online once to get your meals. After that, they are here without a connection.'}</p></div></div>
 {:else if theirs}<div class="zone tang">{@render week()}{@render who()}</div><div class="page-in">{@render asks()}<TheirWeek /></div>
@@ -58,7 +56,7 @@
     <div class="mv-main"><div class="mv-top">{@render week()}{@render who()}<div class="chips">{@render chips()}</div></div>
       <Board wide {sel} />
       {#if extrasOn(day).length}<ul class="mrows"><Extras {day} /></ul>{/if}
-      <div class="mv-under"><DayTotal {day} /><div class="stack"><CookCard {day} />{@render plan()}{#if eatingHours()}<FastCard />{/if}</div></div></div>
+      <div class="mv-under"><DayTotal {day} /><div class="stack"><CookCard {day} />{#if eatingHours()}<FastCard />{/if}</div></div></div>
     <aside class="side-panel" aria-label="Details">{#if sel}<div class="panel-card" data-tone="tang">{#key JSON.stringify(sel)}{#if sel.kind === 'library'}<Detail id={sel.id} />{:else if sel.kind === 'meal'}<Detail day={sel.day} time={sel.time} />{/if}{/key}</div>{/if}</aside>
   </div>
   <Library />
@@ -70,7 +68,6 @@
       <div class="chips">{@render chips()}</div></section>
     <CookCard {day} />
     <DayTotal {day} />
-    {@render plan()}
     {#if eatingHours()}<FastCard />{/if}
   </div>
   <Library />

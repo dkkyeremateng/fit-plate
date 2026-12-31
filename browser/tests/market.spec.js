@@ -33,6 +33,18 @@ test('a ticked thing stays for a moment, then goes to the basket, and can come b
   await expect.poll(async () => (await lists(ama)).week.rows.find(r => r.id === 'sugar').bought).toBeUndefined();
 });
 
+// How often they shop is in the food settings, which open at that part from here.
+async function shops(page, name) {
+  await tap(page, 'Your food settings');
+  // The part comes to rest just below the head of the sheet.
+  const box = (role, words) => page.getByRole('dialog').getByRole(role, { name: words }).boundingBox();
+  const gap = async () => { const [head, part] = [await box('button', 'Done'), await box('heading', 'Cooking and shopping')]; return part.y - head.y - head.height; };
+  await expect.poll(async () => { const n = await gap(); return n > 0 && n < 90; }).toBe(true);
+  await page.getByRole('radio', { name: new RegExp(`^${name}`) }).click();
+  await expect(page.getByRole('radio', { name: new RegExp(`^${name}`) })).toBeChecked();
+  await tap(page, 'Done');
+}
+
 test('a whole trip without a connection, also after closing the app', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Market');
@@ -77,6 +89,10 @@ test('two phones shop from one list, and it follows the meals', async ({ ama, ko
   await hers.getByLabel('Item to add').fill('Candles');
   await tap(hers, 'Add');
   await expect(his.locator('.stall').getByText('Candles')).toBeVisible({ timeout: 10_000 });
+  // How often they shop is one choice for both.
+  await shops(hers, 'Every month');
+  await expect(his.getByText('Your monthly shop')).toBeVisible({ timeout: 10_000 });
+  await expect(his.locator('.stall').getByText('Candles')).toBeVisible();
 });
 
 test('a meal that needs more puts the food back with what is missing', async ({ ama, open }) => {
@@ -100,25 +116,28 @@ test('a meal that needs more puts the food back with what is missing', async ({ 
 test('a bigger shop starts at the first tick, and the weekly lists leave out what it covers', async ({ ama, open }) => {
   const page = await open(ama), before = await lists(ama), [once] = before.two.rows.filter(r => !r.weekly && before.next.rows.some(x => x.id === r.id) && !['Basics'].includes(r.category)), [name] = await names(ama, [once.id]);
   await tab(page, 'Market');
-  await tap(page, '2 weeks');
+  await expect(page.getByRole('group', { name: 'Which week' })).toBeVisible();
+  await shops(page, 'Every 2 weeks');
+  await expect(page.getByText('Your two-week shop')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Which week' })).toHaveCount(0);
   await expect(page.getByText(/The two weeks start when you tick the first thing that keeps\.$/)).toBeVisible();
   await page.context().setOffline(true);
   await page.locator('.stall .shop-row').filter({ hasText: name }).first().click();
   await expect(page.getByText(/The big shop lasts until/)).toBeVisible();
-  // Straight away on this phone, and the same once the server knows.
+  await page.context().setOffline(false);
+  await expect.poll(async () => (await lists(ama)).next.covered).toContain(once.id);
   const check = async () => {
-    await tap(page, 'Next week');
     await expect(page.locator('.stall').getByText(name, { exact: true })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Already in from your two-week shop' })).toBeVisible();
     await expect(page.locator('.shop-more')).toContainText(name);
   };
+  await shops(page, 'Every month');
   await check();
-  await page.context().setOffline(false);
-  await expect.poll(async () => (await lists(ama)).next.covered).toContain(once.id);
-  await tap(page, 'Month');
+  await shops(page, 'Every week');
+  await tap(page, 'Next week');
   await check();
   // Weekly things can be ticked on the bigger list too, and unticked on their own.
-  await tap(page, '2 weeks');
+  await shops(page, 'Every 2 weeks');
   await linger(page);
   const weekly = (await lists(ama)).two.rows.filter(r => r.weekly)[0], [fresh] = await names(ama, [weekly.id]);
   await page.locator('.stall .shop-row').filter({ hasText: fresh }).first().click();
@@ -147,10 +166,13 @@ test('with a freezer, fish and meat are bought once, and raw ones never keep lon
   await expect(sheet.getByText(/2 days is the most for raw fish and meat/)).toBeVisible();
   await back(page);
   await expect(sheet).toBeHidden();
+  await tap(page, 'Your food settings');
   await page.getByRole('switch', { name: /We have a freezer/ }).click();
+  await expect(page.getByRole('switch', { name: /We have a freezer/ })).toBeChecked();
+  await tap(page, 'Done');
   await expect(stall(page, 'Proteins').locator('.keep-note')).toContainText(/Freeze the rest/);
   await expect(page.locator('.stall').getByText(food.name, { exact: true })).toHaveCount(1);
-  await tap(page, '2 weeks');
+  await shops(page, 'Every 2 weeks');
   await expect(page.locator('.stall .shop-row').filter({ hasText: food.name }).first()).toContainText('Freeze in weekly packs');
 });
 
@@ -163,7 +185,7 @@ test('people say how long food lasts in their kitchen, and what basics they buy'
   await sheet.getByRole('button', { name: /^Fresh tomatoes/ }).click();
   await sheet.getByRole('button', { name: '2 weeks', exact: true }).click();
   await expect(sheet.getByText(/^Your choice\. We suggest: fridge, 1 week\./)).toBeVisible();
-  await expect(sheet.getByText(/^You buy it once on the 2 weeks list/)).toBeVisible();
+  await expect(sheet.getByText(/^You buy it once if you shop every 2 weeks/)).toBeVisible();
   await tap(page, 'Back to all foods');
   await expect(sheet.getByRole('button', { name: /^Fresh tomatoes/ })).toContainText('Fridge, 2 weeks (your choice)');
   await tap(page, 'Close');
@@ -208,7 +230,7 @@ test('things people add can be taken off, and emptying the basket asks first', a
 test('nothing jumps while ticking, and a stall opens from the way round', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Market');
-  await tap(page, '2 weeks');
+  await shops(page, 'Every 2 weeks');
   const rows = page.locator('.stall .shop-row');
   await expect(rows.nth(30)).toBeVisible();
   const look = await rows.nth(24).textContent(), at = () => page.locator('.stall .shop-row').filter({ hasText: look.trim().split('\n')[0].slice(0, 12) }).first().evaluate(el => Math.round(el.getBoundingClientRect().top));

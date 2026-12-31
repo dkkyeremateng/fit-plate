@@ -1,12 +1,12 @@
-// Your food settings: your health answer, calories, meal times, how often you cook, what you eat and don't eat, and fasting. All on one sheet, or step by step the first time.
+// Your food settings: your health answer, calories, meal times, how often you cook and shop, what you eat and don't eat, and fasting. All on one sheet, or step by step the first time.
 import { call, why } from '../core/api';
 import { library } from '../core/food.svelte';
 import { change, doneAsking, lowWeight, setMeals, settings } from '../core/meals.svelte';
 import { trend, myDays } from '../core/progress.svelte';
 import { today } from '../core/store.svelte';
-import { ask, bring, closeSheet, nameSheet, openSheet, toast } from '../core/ui.svelte';
+import { ask, bring, closeSheet, nameSheet, openSheet, startAt, toast } from '../core/ui.svelte';
 
-export type Section = 'health' | 'calories' | 'times' | 'cooks' | 'eating' | 'fasting';
+export type Section = 'health' | 'calories' | 'times' | 'home' | 'eating' | 'fasting';
 interface Body { sex: string | null; birth_year: number | null; height_cm: number | null; weight_kg: number | null; activity: string | null; weight_goal: string }
 export interface Answer { need_kcal: number; kcal: number; floor_kcal: number; weekly_kg: number; day: { protein_g: number; fat_g: number; carbs_g: number } }
 interface Food {
@@ -25,8 +25,8 @@ export const food = $state<{ now: Food | null }>({ now: null });
 
 export function openFood(at?: Section | 'steps') {
   food.now = { ...start(), step: at === 'steps' ? 0 : -1 };
-  openSheet('food', { title: at === 'steps' ? steps()[0][1] : 'Your food', close: at === 'steps' ? 'Later' : 'Done', onClose() { food.now = null; } });
-  if (at && at !== 'steps') bring(`#food-${at}`, 'start');
+  openSheet('food', { title: at === 'steps' ? steps()[0][1] : 'Your food settings', close: at === 'steps' ? 'Later' : 'Done', onClose() { food.now = null; } });
+  if (at && at !== 'steps') startAt('food', `food-${at}`);
 }
 
 /* ---- Step by step ---- */

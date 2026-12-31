@@ -11,11 +11,18 @@ import type { MarketList, MarketRow } from './types';
 export type ListID = MarketList['id'];
 // In the order you would walk: [category, title, colour, short name].
 export const STALLS = [['Greens & Veg', 'Fruit, greens and veg', 'sa', 'Veg'], ['Proteins', 'Proteins', 'sb', 'Proteins'], ['Starches', 'Starches', 'sc', 'Starches'], ['Dry Goods & Oils', 'Dry goods and oils', 'sd', 'Dry goods'], ['Basics', 'Kitchen basics', 'se', 'Basics']] as const;
-export const CHOICES: [ListID, string][] = [['week', 'This week'], ['next', 'Next week'], ['two', '2 weeks'], ['month', 'Month']];
+export const CHOICES: [ListID, string][] = [['week', 'This week'], ['next', 'Next week']];
+export const SHOPS: [ListID, string, string][] = [
+  ['week', 'Every week', 'This week and next week each have a list.'],
+  ['two', 'Every 2 weeks', 'Buy what keeps once for two weeks, and the fresh things each week.'],
+  ['month', 'Every month', 'Buy what keeps once for four weeks, and the fresh things each week.']
+];
 export const BIG = { two: { days: 14, weeks: 'two weeks', times: 'twice', name: 'two-week' }, month: { days: 28, weeks: 'four weeks', times: 'four times', name: 'monthly' } } as const;
 type BigID = keyof typeof BIG;
 export const isBig = (id: string): id is BigID => id in BIG;
-export const shopFor = (): ListID => data.choices.shopFor;
+// How often this kitchen shops. A list kept from before there was a choice doesn't say.
+export const shopsFor = (): ListID => data.market?.shop_for || 'week';
+export const shopFor = (): ListID => isBig(shopsFor()) ? shopsFor() : data.choices.shopFor === 'next' ? 'next' : 'week';
 export function shop(id: ListID) { data.choices.shopFor = id; save(); toTop(); }
 
 /* ---- The lists, with what the API hasn't got yet on top ---- */
@@ -131,7 +138,7 @@ export function hintOf(r: Shown): string {
   return own && { cupboard: 'Keep in the cupboard', fridge: 'Keep in the fridge', freezer: 'Keep in the freezer' }[keep.place] + own;
 }
 const rawWords = (rows: Shown[]) => ['fish', 'shellfish', 'chicken', 'meat'].filter(word => rows.some(r => r.food?.raw === word));
-export const isRaw = (r: Shown) => !!r.food?.raw && !isBig(r.row.list);
+const isRaw = (r: Shown) => !!r.food?.raw && !isBig(r.row.list);
 // The rows of one stall, in groups. A bigger list says what is bought once and what every week. On a weekly list raw fish
 // and meat come first, by the day to buy them. `all` are the rows that say what is there, `rows` the ones still shown.
 export function groupsOf(list: ListID, all: Shown[], rows: Shown[]): [title: string, rows: Shown[]][] {

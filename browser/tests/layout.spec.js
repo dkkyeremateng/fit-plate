@@ -73,7 +73,7 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await tap(page, /^How often you cook/);
     await page.getByRole('radio', { name: /^Once a week/ }).click();
     await fits('how often you cook');
-    await page.getByRole('switch', { name: /^We have a freezer/ }).click();
+    await page.getByRole('dialog').last().getByRole('switch', { name: /^We have a freezer/ }).click();
     await tap(page, 'Save');
     await tap(page, 'Done');
     await expect(page.getByRole('dialog')).toBeHidden();
@@ -100,7 +100,14 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await look(/^How long this lasts/);
     await look('How long your food lasts');
     await look(/^Kitchen basics$/);
-    for (const name of ['Next week', '2 weeks', 'Month']) { await tap(page, name); await fits(name); }
+    await tap(page, 'Next week');
+    await fits('the list for next week');
+    await tap(page, 'Your food settings');
+    await page.getByRole('radio', { name: /^Every month/ }).click();
+    await expect(page.getByRole('radio', { name: /^Every month/ })).toBeChecked();
+    await fits('cooking and shopping');
+    await tap(page, 'Done');
+    await fits('Month');
     await tab(page, 'Us');
     await fits('Us');
     for (const name of ['Just me', 'Kofi']) {

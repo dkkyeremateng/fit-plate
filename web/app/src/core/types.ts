@@ -91,7 +91,7 @@ export interface MarketList {
   rows: MarketRow[]; covered: string[]; covered_by: string[]; short: string | null;
 }
 export interface Market {
-  today: string; shared: boolean; has_freezer: boolean; lists: MarketList[];
+  today: string; shared: boolean; has_freezer: boolean; shop_for?: 'week' | 'two' | 'month'; lists: MarketList[];
   keeps: { food_id: string; keep: Keeping | null; waits: boolean }[]; basics: { food_id: string; every_weeks: number; ticked: boolean; next_on: string | null }[];
 }
 export interface MarketTick { bought: number; on: string }

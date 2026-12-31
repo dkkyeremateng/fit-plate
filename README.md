@@ -116,7 +116,7 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 9. `PUT /v1/kitchen/meals/{id}/request` asks to add a meal for everyone, and `DELETE` takes that back. Foods have the same. The answer is under `request`, next to the meal or food. Nobody else sees it before someone who checks these has added it.
 9. When `can_review` in `GET /v1/me` is true, `GET /v1/review` has what is waiting. Send back the corrected version to add it, or a reason not to. Every change answers with the whole list. What is added comes with `GET /v1/food` from then on, with `shared`.
 
-**The market list:** `GET /v1/market` has the four lists: this week, next week, two weeks and a month. People who share a kitchen share them. [`docs/market.md`](docs/market.md) says how they are made.
+**The market list:** `GET /v1/market` has the four lists: this week, next week, two weeks and a month. People who share a kitchen share them, and `shop_for`, how often they shop. With `week` show this week and next week, else only the list it names. [`docs/market.md`](docs/market.md) says how they are made.
 
 1. Every change answers with the whole market again. Send one request at a time, so an older answer never replaces a newer one.
 2. Tick with `POST /v1/market/ticks`, giving the row's `list`, its `id`, and how much was bought in all: `amount` to tick, `before` or 0 to untick. It is bought from `enough` on, or `amount` when that is left out.
