@@ -228,7 +228,7 @@ func (p *planner) extra(m Meal) float64 {
 	for _, f := range m.allFoods(p.plans[p.Eaters[0].ID].sideFor(m)) {
 		switch {
 		case p.basket[f]:
-		case read().food[f].Keeps == "cupboard" || read().food[f].Keeps == "two_weeks":
+		case read().food[f].Keep.Days >= 14:
 			sum += 0.5
 		default:
 			sum++

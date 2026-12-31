@@ -1,7 +1,7 @@
 # FitPlate
 
 One program that serves the JSON API under `/v1` and the web app at `/`. A later Android app uses the same API.
-It covers accounts, partners, equipment, workouts, workout plans, recovery, meals and progress. The market list comes later (see `../plan.md`).
+It covers accounts, partners, equipment, workouts, workout plans, recovery, meals, the market list and progress.
 
 The contract is [`api/openapi.yaml`](api/openapi.yaml), also served at `/openapi.yaml`.
 
@@ -110,6 +110,14 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 5. Two linked people can share a kitchen: one asks, the other joins. They then have one plan, a portion each, and never see each other's figures. `GET /v1/partner/meals` has only the names of planned meals, for partners who live apart.
 6. The app only suggests, and never praises eating less. The rules and limits are health advice, in `internal/meals/calories.go`, and [`docs/meals.md`](docs/meals.md) has what they are based on. Have someone qualified check any change to them.
 
+**The market list:** `GET /v1/market` has the four lists: this week, next week, two weeks and a month. People who share a kitchen share them. [`docs/market.md`](docs/market.md) says how they are made.
+
+1. Every change answers with the whole market again. Send one request at a time, so an older answer never replaces a newer one.
+2. Tick with `POST /v1/market/ticks`, giving the row's `list`, its `id`, and how much was bought in all: `amount` to tick, `before` or 0 to untick. It is bought from `enough` on, or `amount` when that is left out.
+3. Market signal is poor. Show a tick straight away, keep it on the phone, and send all of them later in one request. Sending twice is harmless.
+4. While the list is open in a shared kitchen, ask again every few seconds with `If-None-Match`. An unchanged list answers 304 with no body.
+5. Raw fish and meat never keep longer than 2 days in the fridge, whatever someone chooses. Leave that rule alone.
+
 **Partners** link in the app, or from the command line as above. All of it needs a connection:
 
 1. `POST /v1/partner/invite` makes a code that works once, for 7 days. Keep it on the phone, because the API only stores a hash. The other person sends it to `/v1/partner/invite/check` to see who it is from, then to `/v1/partner/invite/accept`. Both send what they want to share.
@@ -139,6 +147,7 @@ Ignore fields you don't know, because new ones can appear.
 | `cmd/fitplate` | The program: server, accounts, backups |
 | `internal/httpapi` | Requests, sign-in, checks |
 | `internal/meals` | Food: the recipes in `library.json`, portions, calories, the weekly planner and the check-in |
+| `internal/market` | The market lists: what to buy, when, and what is in already |
 | `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests, weight averages, the streak |
 | `internal/push` | Reminders: who is due, and sending them |
 | `internal/store` | SQLite and its migrations. Every table with something about a person must go with their account (`TestDeletingAnAccount`) |

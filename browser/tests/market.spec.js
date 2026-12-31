@@ -1,0 +1,239 @@
+// The market: ticking without a connection, two phones on one list, bigger shops, and what people change.
+import { back, expect, question, says, tab, tap, test } from '../fitplate.js';
+
+const lists = async who => Object.fromEntries((await who.api('GET', '/v1/market')).lists.map(l => [l.id, l]));
+const done = r => (r.bought || 0) >= (r.enough ?? r.amount);
+const stall = (page, name) => page.locator('.stall').filter({ has: page.getByRole('heading', { name }) });
+const row = (page, name) => page.locator('.shop-row').filter({ hasText: name }).first();
+const basket = page => page.locator('.basket');
+const linger = page => page.clock.runFor(2500); // a ticked row stays where it is for a moment
+const names = async (who, ids) => { const { foods } = await who.api('GET', '/v1/food'), all = new Map(foods.map(f => [f.id, f])); return ids.map(id => all.get(id).name); };
+const shareKitchen = async (server, ama, kofi) => {
+  server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+  await kofi.api('PUT', '/v1/kitchen/ask');
+  await ama.api('POST', '/v1/kitchen/join');
+};
+
+test('a ticked thing stays for a moment, then goes to the basket, and can come back', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Market');
+  const all = (await lists(ama)).week.rows.length;
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${all} things left to buy`);
+  await row(page, 'Sugar').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${all - 1} things left to buy`);
+  await expect(stall(page, 'Kitchen basics').locator('[aria-pressed="true"]')).toHaveCount(1);
+  await linger(page);
+  await expect(stall(page, 'Kitchen basics').getByText('Sugar')).toHaveCount(0);
+  await says(page, `1 of ${all} in your basket`);
+  await expect.poll(async () => done((await lists(ama)).week.rows.find(r => r.id === 'sugar'))).toBe(true);
+  await page.getByRole('button', { name: /^In your basket/ }).click();
+  await basket(page).locator('.shop-row').filter({ hasText: 'Sugar' }).click();
+  await expect(stall(page, 'Kitchen basics').getByText('Sugar')).toBeVisible();
+  await expect(basket(page)).toHaveCount(0);
+  await expect.poll(async () => (await lists(ama)).week.rows.find(r => r.id === 'sugar').bought).toBeUndefined();
+});
+
+test('a whole trip without a connection, also after closing the app', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Market');
+  await tap(page, 'Next week');
+  await expect(page.locator('.stall').first()).toBeVisible();
+  await page.context().setOffline(true);
+  const count = await page.locator('.stall .shop-row').count();
+  for (let n = 0; n < count; n++) await page.locator('.stall .shop-row[aria-pressed="false"]').first().click();
+  await page.getByLabel('Item to add').fill('  Pawpaw  ');
+  await tap(page, 'Add');
+  await says(page, /\d\d market changes saved on this phone/);
+  await linger(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('1 thing left to buy');
+  await row(page, 'Pawpaw').click();
+  await linger(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Everything is in your basket');
+  expect((await lists(ama)).next.rows.filter(done)).toHaveLength(0);
+  await page.evaluate(() => navigator.serviceWorker?.ready);
+  await page.reload().catch(() => {}); // where nothing serves the page offline, the next lines load it again
+  await page.context().setOffline(false);
+  if (!await page.locator('#app').count()) await page.reload();
+  await expect.poll(async () => (await lists(ama)).next.rows.filter(r => !done(r)).length).toBe(0);
+  const { next } = await lists(ama);
+  expect(next.rows).toHaveLength(count + 1);
+  expect(next.rows.at(-1)).toMatchObject({ name: 'Pawpaw', category: 'Greens & Veg', bought: 1 });
+  await tab(page, 'Market');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Everything is in your basket');
+});
+
+test('two phones shop from one list, and it follows the meals', async ({ ama, kofi, server, open }) => {
+  await shareKitchen(server, ama, kofi);
+  const hers = await open(ama), his = await open(kofi);
+  for (const page of [hers, his]) { await tab(page, 'Market'); await expect(page.getByText(/^Shared with (Ama|Kofi)\./)).toBeVisible(); }
+  await row(hers, 'Iodised salt').click();
+  await expect.poll(async () => done((await lists(kofi)).week.rows.find(r => r.id === 'salt'))).toBe(true);
+  const at = Date.now();
+  await expect(his.locator('.stall').getByText('Iodised salt')).toHaveCount(0, { timeout: 10_000 });
+  expect(Date.now() - at).toBeLessThan(10_000);
+  // Both tick something at the same moment: neither is lost.
+  await Promise.all([row(hers, 'Sugar').click(), row(his, 'Tea bags').click()]);
+  await expect.poll(async () => (await lists(ama)).week.rows.filter(r => ['salt', 'sugar', 'tea'].some(id => r.id.startsWith(id)) && done(r)).length).toBe(3);
+  await hers.getByLabel('Item to add').fill('Candles');
+  await tap(hers, 'Add');
+  await expect(his.locator('.stall').getByText('Candles')).toBeVisible({ timeout: 10_000 });
+});
+
+test('a meal that needs more puts the food back with what is missing', async ({ ama, open }) => {
+  const food = await ama.api('GET', '/v1/food'), { weeks } = await ama.api('GET', '/v1/meals'), next = weeks.at(-1);
+  // A week of the same meal but for one day, then that day too.
+  const meal = food.meals.find(m => m.suits.includes('main') && !m.only_chosen && m.ingredients.some(i => i.food === 'eggs')), days = next.days.map(d => d.date);
+  for (const day of days) await ama.api('PUT', `/v1/meals/plan/${day}/dinner`, { meal_id: day === days[6] ? food.meals.find(m => m.suits.includes('main') && !m.ingredients.some(i => i.food === 'eggs')).id : meal.id });
+  const page = await open(ama);
+  await tab(page, 'Market');
+  await tap(page, 'Next week');
+  await row(page, /^\s*Eggs/).click();
+  await linger(page);
+  await expect(page.locator('.stall').getByText('Eggs', { exact: true })).toHaveCount(0);
+  await expect.poll(async () => done((await lists(ama)).next.rows.find(r => r.id === 'eggs'))).toBe(true);
+  await ama.api('PUT', `/v1/meals/plan/${days[6]}/dinner`, { meal_id: meal.id });
+  await tab(page, 'Today');
+  await tab(page, 'Market');
+  await expect(row(page, /^\s*Eggs/)).toContainText(/\d+ eggs? more/);
+});
+
+test('a bigger shop starts at the first tick, and the weekly lists leave out what it covers', async ({ ama, open }) => {
+  const page = await open(ama), before = await lists(ama), [once] = before.two.rows.filter(r => !r.weekly && before.next.rows.some(x => x.id === r.id) && !['Basics'].includes(r.category)), [name] = await names(ama, [once.id]);
+  await tab(page, 'Market');
+  await tap(page, '2 weeks');
+  await expect(page.getByText(/The two weeks start when you tick the first thing that keeps\.$/)).toBeVisible();
+  await page.context().setOffline(true);
+  await page.locator('.stall .shop-row').filter({ hasText: name }).first().click();
+  await expect(page.getByText(/The big shop lasts until/)).toBeVisible();
+  // Straight away on this phone, and the same once the server knows.
+  const check = async () => {
+    await tap(page, 'Next week');
+    await expect(page.locator('.stall').getByText(name, { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Already in from your two-week shop' })).toBeVisible();
+    await expect(page.locator('.shop-more')).toContainText(name);
+  };
+  await check();
+  await page.context().setOffline(false);
+  await expect.poll(async () => (await lists(ama)).next.covered).toContain(once.id);
+  await tap(page, 'Month');
+  await check();
+  // Weekly things can be ticked on the bigger list too, and unticked on their own.
+  await tap(page, '2 weeks');
+  await linger(page);
+  const weekly = (await lists(ama)).two.rows.filter(r => r.weekly)[0], [fresh] = await names(ama, [weekly.id]);
+  await page.locator('.stall .shop-row').filter({ hasText: fresh }).first().click();
+  await linger(page);
+  await page.getByRole('button', { name: /^In your basket/ }).click();
+  await tap(page, 'Untick the weekly things');
+  await expect(page.locator('.stall').getByText(fresh, { exact: true }).first()).toBeVisible();
+  await expect(basket(page).getByText(name, { exact: true })).toBeVisible();
+  await tap(page, 'Untick everything');
+  await question(page).getByRole('button', { name: 'Untick everything' }).click();
+  await expect(basket(page)).toHaveCount(0);
+  await expect.poll(async () => (await lists(ama)).two.started_on).toBeNull();
+});
+
+test('with a freezer, fish and meat are bought once, and raw ones never keep longer than two days in the fridge', async ({ ama, open }) => {
+  const page = await open(ama), raw = (await ama.api('GET', '/v1/food')).foods.filter(f => f.raw), next = (await lists(ama)).next.rows.filter(r => raw.some(f => f.id === r.id));
+  test.skip(!next.length, 'nothing raw is planned next week');
+  await tab(page, 'Market');
+  await tap(page, 'Next week');
+  await expect(stall(page, 'Proteins').locator('.keep-note')).toContainText(/^Raw .* (keep|keeps) for 2 days in the fridge/);
+  const food = raw.find(f => f.id === next[0].id);
+  await page.getByRole('button', { name: `How long this lasts: ${food.name}` }).first().click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('button', { name: /week/ })).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: 'Cupboard' })).toHaveCount(0);
+  await expect(sheet.getByText(/2 days is the most for raw fish and meat/)).toBeVisible();
+  await back(page);
+  await expect(sheet).toBeHidden();
+  await page.getByRole('switch', { name: /We have a freezer/ }).click();
+  await expect(stall(page, 'Proteins').locator('.keep-note')).toContainText(/Freeze the rest/);
+  await expect(page.locator('.stall').getByText(food.name, { exact: true })).toHaveCount(1);
+  await tap(page, '2 weeks');
+  await expect(page.locator('.stall .shop-row').filter({ hasText: food.name }).first()).toContainText('Freeze in weekly packs');
+});
+
+test('people say how long food lasts in their kitchen, and what basics they buy', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Market');
+  await tap(page, 'How long your food lasts');
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('searchbox').fill('tomatoes');
+  await sheet.getByRole('button', { name: /^Fresh tomatoes/ }).click();
+  await sheet.getByRole('button', { name: '2 weeks', exact: true }).click();
+  await expect(sheet.getByText(/^Your choice\. We suggest: fridge, 1 week\./)).toBeVisible();
+  await expect(sheet.getByText(/^You buy it once on the 2 weeks list/)).toBeVisible();
+  await tap(page, 'Back to all foods');
+  await expect(sheet.getByRole('button', { name: /^Fresh tomatoes/ })).toContainText('Fridge, 2 weeks (your choice)');
+  await tap(page, 'Close');
+  expect((await ama.api('GET', '/v1/market')).keeps).toEqual([{ food_id: 'tomatoes', keep: { place: 'fridge', days: 14 }, waits: false }]);
+  await tap(page, 'Kitchen basics');
+  await sheet.getByLabel('How often you buy sugar').selectOption('Every week');
+  await expect(sheet.getByText(/about 143 g a day if only you use it\. The national guidelines say 50 g at most/)).toBeVisible();
+  await sheet.getByLabel('How often you buy iodised salt').selectOption("We don't buy it");
+  await sheet.getByLabel('How often you buy honey').selectOption('Every 2 months');
+  await expect.poll(async () => (await ama.api('GET', '/v1/market')).basics.some(b => b.food_id === 'honey')).toBe(true);
+  await tap(page, 'Close');
+  await expect(stall(page, 'Kitchen basics').getByText('Honey', { exact: true })).toBeVisible();
+  await expect(stall(page, 'Kitchen basics').getByText('Iodised salt')).toHaveCount(0);
+});
+
+test('things people add can be taken off, and emptying the basket asks first', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Market');
+  for (const [name, where] of [['Charcoal', 'Dry goods and oils'], ['Sobolo', 'Fruit, greens and veg']]) {
+    await page.getByLabel('Item to add').fill(name);
+    await page.getByLabel('Stall', { exact: true }).selectOption(where);
+    await tap(page, 'Add');
+    await expect(stall(page, where).getByText(name)).toBeVisible();
+  }
+  await tap(page, 'Take Charcoal off the list');
+  await expect(page.locator('.stall').getByText('Charcoal')).toHaveCount(0);
+  await row(page, 'Sobolo').click();
+  await row(page, 'Sugar').click();
+  await linger(page);
+  await page.getByRole('button', { name: /^In your basket/ }).click();
+  await tap(page, 'Untick everything');
+  await expect(question(page)).toContainText('what you added and ticked yourself comes off it');
+  await question(page).getByRole('button', { name: 'Keep the ticks' }).click();
+  await expect(basket(page).locator('.shop-row')).toHaveCount(2);
+  await tap(page, 'Untick everything');
+  await question(page).getByRole('button', { name: 'Untick everything' }).click();
+  await expect(basket(page)).toHaveCount(0);
+  await expect(stall(page, 'Kitchen basics').getByText('Sugar')).toBeVisible();
+  await expect.poll(async () => { const { week } = await lists(ama); return week.rows.filter(r => r.name || r.bought).length; }).toBe(0);
+});
+
+test('nothing jumps while ticking, and a stall opens from the way round', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Market');
+  await tap(page, '2 weeks');
+  const rows = page.locator('.stall .shop-row');
+  await expect(rows.nth(30)).toBeVisible();
+  const look = await rows.nth(24).textContent(), at = () => page.locator('.stall .shop-row').filter({ hasText: look.trim().split('\n')[0].slice(0, 12) }).first().evaluate(el => Math.round(el.getBoundingClientRect().top));
+  await rows.nth(24).evaluate(el => el.scrollIntoView({ block: 'center' }));
+  for (const n of [18, 19, 20, 21]) await rows.nth(n).evaluate(el => el.click()); // some of these are above what is in sight
+  const before = await at();
+  await linger(page);
+  await expect(page.locator('.stall [aria-pressed="true"]')).toHaveCount(0);
+  expect(Math.abs(await at() - before)).toBeLessThanOrEqual(2);
+  await stall(page, 'Starches').getByRole('button', { name: /^Starches/ }).click();
+  await expect(stall(page, 'Starches').locator('.shop-row')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Starches, \d+ of \d+ bought$/ }).click();
+  await expect(stall(page, 'Starches').locator('.shop-row').first()).toBeInViewport();
+});
+
+test('on Monday without a connection, the list for next week is the one for this week', async ({ ama, open }) => {
+  const page = await open(ama), { next } = await lists(ama);
+  await tab(page, 'Market');
+  await tap(page, 'Next week');
+  await row(page, 'Sugar').click();
+  await page.context().setOffline(true);
+  await page.clock.setSystemTime(new Date(`${next.from}T12:00:00Z`));
+  await page.clock.runFor(6000);
+  await expect(page.getByText(/^This list isn't on your phone yet/)).toBeVisible();
+  await tap(page, 'This week');
+  await expect(page.getByText(/^For today to Sunday/)).toBeVisible();
+  await says(page, `1 of ${next.rows.length} in your basket`);
+});

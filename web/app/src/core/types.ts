@@ -1,4 +1,4 @@
-import type { MealTime } from './food.svelte';
+import type { Keeping, MealTime } from './food.svelte';
 import type { RecoveryDay } from './recovery.svelte';
 
 // The shapes that come from the API or are kept on the phone. Fields nobody reads are left out.
@@ -30,7 +30,7 @@ export interface Exercise {
 }
 export interface Choices {
   kept: Record<string, number>; swaps: Record<string, Record<string, string>>; together: boolean; sharing: string; timer: string; turnSec: number;
-  hiddenDemos: Record<string, boolean>; cooled: string | null; seenTheirs: string | null; walkedTogether: string | null; [more: string]: any;
+  hiddenDemos: Record<string, boolean>; cooled: string | null; seenTheirs: string | null; walkedTogether: string | null; shopFor: MarketList['id']; folded: Record<string, boolean>; [more: string]: any;
 }
 export interface SentWorkout { workout_id: string; name: string; performed_on: string; sets: number; new_bests: { exercise_id: string; weight_kg: number | null; reps: number }[] }
 // cheered: workouts of theirs you cheered. shared: yours that you sent. cheers: the ones they cheered. workouts: theirs, sent to you and not looked at yet.
@@ -54,7 +54,23 @@ export interface Meals {
   sizes: Record<string, { plates: Record<string, Plate>; misfit: Misfit | null; suits_partner: boolean | null }>; logs: MealLog[];
 }
 export interface TheirMeals { today: string; days: { date: string; meals: { time_name: string; meal_id: string }[] }[] }
+// A row of the market list. Whoever ticks it has `amount` in all. `before` belongs to an earlier trip. Empty fields are left out.
+export interface MarketRow {
+  id: string; name?: string; category?: string; list: string; weekly?: boolean; amount: number; before?: number; bought?: number; enough?: number; total?: number;
+  buy_on?: string; cook_by?: string; keep_out?: number; keep?: Keeping & { own: boolean };
+}
+export interface MarketList {
+  id: 'week' | 'next' | 'two' | 'month'; tick_list: string; from: string; to: string; days: number | null; started_on: string | null; ran_out_on: string | null;
+  rows: MarketRow[]; covered: string[]; covered_by: string[]; short: string | null;
+}
+export interface Market {
+  today: string; shared: boolean; has_freezer: boolean; lists: MarketList[];
+  keeps: { food_id: string; keep: Keeping | null; waits: boolean }[]; basics: { food_id: string; every_weeks: number; ticked: boolean; next_on: string | null }[];
+}
+export interface MarketTick { bought: number; on: string }
+export interface Extra { list: string; name: string; category: string }
 export interface Data {
+  market: Market | null; marketTicks: Record<string, MarketTick>; marketExtras: Record<string, Extra | null>;
   meals: Meals | null; theirMeals: TheirMeals | null; mealLogs: Record<string, MealLog | null>; mealPics: Record<string, 'add' | 'remove'>; mealsAsked: boolean;
   me: Me | null; partner: any; gear: any; catalogue: any; plan: any; said: any[]; training: Record<string, any>; bests: any[];
   history: { list: any[]; next: string | null }; progress: any; recovery: { joined_on?: string; days: RecoveryDay[] } | null; sharing: any; invite: any; theirs: any; notes: Notes | null; inviteCode: string | null; linkCodes: Record<string, string>;

@@ -1,0 +1,296 @@
+package httpapi
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"fitplate/internal/market"
+	"fitplate/internal/meals"
+	"fitplate/internal/store"
+	"fitplate/internal/training"
+
+	"github.com/google/uuid"
+)
+
+const (
+	mostExtras = 100
+	mostTicks  = 500
+)
+
+var (
+	basicWeeks = []int{0, 1, 2, 4, 8, 12}
+	categories = sortedCategories()
+)
+
+func sortedCategories() (list []string) {
+	for _, f := range meals.Foods() {
+		if !slices.Contains(list, f.Category) {
+			list = append(list, f.Category)
+		}
+	}
+	return list
+}
+
+// marketRow leaves out what is empty: the lists are fetched often, by phones on mobile data.
+type marketRow struct {
+	ID       string        `json:"id"`
+	Name     string        `json:"name,omitempty"`
+	Category string        `json:"category,omitempty"`
+	List     string        `json:"list"`
+	Weekly   bool          `json:"weekly,omitempty"`
+	Amount   float64       `json:"amount"`
+	Before   float64       `json:"before,omitempty"`
+	Bought   float64       `json:"bought,omitempty"`
+	Enough   float64       `json:"enough,omitempty"`
+	Total    float64       `json:"total,omitempty"`
+	BuyOn    string        `json:"buy_on,omitempty"`
+	CookBy   string        `json:"cook_by,omitempty"`
+	KeepOut  *float64      `json:"keep_out,omitempty"`
+	Keep     *keepingReply `json:"keep,omitempty"`
+}
+
+type keepingReply struct {
+	meals.Keeping
+	Own bool `json:"own"`
+}
+
+type marketList struct {
+	ID       string      `json:"id"`
+	TickList string      `json:"tick_list"`
+	From     string      `json:"from"`
+	To       string      `json:"to"`
+	Days     *int        `json:"days"`
+	Started  *string     `json:"started_on"`
+	RanOut   *string     `json:"ran_out_on"`
+	Rows     []marketRow `json:"rows"`
+	Covered  []string    `json:"covered"`
+	By       []string    `json:"covered_by"`
+	Short    *string     `json:"short"`
+}
+
+type keepReply struct {
+	FoodID string         `json:"food_id"`
+	Keep   *meals.Keeping `json:"keep"`
+	Waits  bool           `json:"waits"`
+}
+
+type basicReply struct {
+	FoodID string  `json:"food_id"`
+	Every  int     `json:"every_weeks"`
+	Ticked bool    `json:"ticked"`
+	NextOn *string `json:"next_on"`
+}
+
+func replyMarket(w http.ResponseWriter, r *http.Request, m *market.Market) error {
+	out := struct {
+		Today   string       `json:"today"`
+		Shared  bool         `json:"shared"`
+		Freezer bool         `json:"has_freezer"`
+		Lists   []marketList `json:"lists"`
+		Keeps   []keepReply  `json:"keeps"`
+		Basics  []basicReply `json:"basics"`
+	}{Today: m.Today, Shared: len(m.Eaters) > 1, Freezer: m.Freezer, Keeps: []keepReply{}, Basics: []basicReply{}}
+	for _, l := range m.Lists() {
+		list := marketList{ID: l.ID, TickList: l.TickList, From: l.From, To: l.To, Started: orNil(l.Started), RanOut: orNil(l.RanOut), Rows: []marketRow{}, Covered: append([]string{}, l.Covered...), By: append([]string{}, l.By...), Short: orNil(l.Short)}
+		if l.Days > 0 {
+			list.Days = &l.Days
+		}
+		for _, x := range l.Rows {
+			row := marketRow{ID: x.ID, List: x.List, Weekly: x.Weekly, Amount: x.Amount, Before: x.Before, Bought: x.Bought, Total: x.Total, BuyOn: x.BuyOn, CookBy: x.CookBy, KeepOut: x.KeepOut}
+			if x.Enough != x.Amount {
+				row.Enough = x.Enough
+			}
+			if x.Extra != nil {
+				row.Name, row.Category = x.Extra.Name, x.Extra.Category
+			} else {
+				row.Keep = &keepingReply{x.Keep, x.OwnKeep}
+			}
+			list.Rows = append(list.Rows, row)
+		}
+		out.Lists = append(out.Lists, list)
+	}
+	for _, f := range meals.Foods() {
+		if keep, waits, ok := m.Chosen(f); ok {
+			out.Keeps = append(out.Keeps, keepReply{f.ID, keep, waits})
+		}
+		if every := m.Every(f); every > 0 {
+			out.Basics = append(out.Basics, basicReply{f.ID, every, m.IsIn(f.ID), orNil(m.NextBasic(f))})
+		}
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(raw)
+	return replyTagged(w, r, raw, `"`+hex.EncodeToString(sum[:8])+`"`)
+}
+
+func (s *server) getMarket(w http.ResponseWriter, r *http.Request, u store.User) error {
+	m, err := s.store.Market(r.Context(), u.ID, s.today(u))
+	if err != nil {
+		return err
+	}
+	return replyMarket(w, r, m)
+}
+
+// changeMarket runs one change and answers with the lists after it.
+func (s *server) changeMarket(w http.ResponseWriter, r *http.Request, u store.User, change func(*market.Market) error) error {
+	m, err := s.store.ChangeMarket(r.Context(), u.ID, s.today(u), change)
+	if err != nil {
+		return err
+	}
+	return replyMarket(w, r, m)
+}
+
+func (s *server) setMarket(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		Freezer *bool `json:"has_freezer"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		if in.Freezer != nil {
+			m.Freezer = *in.Freezer
+		}
+		return nil
+	})
+}
+
+// isMonday says if a text is the date of a Monday.
+func isMonday(day string) bool {
+	d, err := time.Parse(time.DateOnly, day)
+	return err == nil && d.Weekday() == time.Monday
+}
+
+func (s *server) tickMarket(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		Ticks []struct {
+			List   string  `json:"list"`
+			ID     string  `json:"id"`
+			Bought float64 `json:"bought"`
+			On     string  `json:"on"`
+		} `json:"ticks"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	if len(in.Ticks) == 0 || len(in.Ticks) > mostTicks {
+		return invalid(fieldError{"ticks", "Send 1 to 500 ticks."})
+	}
+	for _, t := range in.Ticks {
+		_, err := time.Parse(time.DateOnly, t.On)
+		if !market.IsBig(t.List) && !isMonday(t.List) || t.ID == "" || t.Bought < 0 || t.Bought > 1e6 || err != nil {
+			return invalid(fieldError{"ticks", "Give each tick a list (a Monday, two or month), an ID, how much was bought in all, and the day."})
+		}
+	}
+	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		for _, t := range in.Ticks {
+			// Something taken off the list meanwhile, or gone with a new release, must not stop the other ticks of a trip.
+			if _, ok := meals.FindFood(t.ID); ok || m.HasExtra(t.ID) {
+				m.Tick(t.List, t.ID, t.Bought, t.On)
+			}
+		}
+		return nil
+	})
+}
+
+func (s *server) addExtra(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		List     string `json:"list"`
+		Name     string `json:"name"`
+		Category string `json:"category"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		return notFound("Use a UUID for something you add.")
+	}
+	var wrong []fieldError
+	if in.Name = strings.Join(strings.Fields(in.Name), " "); in.Name == "" || utf8.RuneCountInString(in.Name) > 60 {
+		wrong = append(wrong, fieldError{"name", "Use a name of 1 to 60 letters."})
+	}
+	if !slices.Contains(categories, in.Category) {
+		wrong = append(wrong, fieldError{"category", "Use a category of the foods in the library."})
+	}
+	if !market.IsBig(in.List) && (!isMonday(in.List) || in.List > training.AddDays(s.today(u), 7)) {
+		wrong = append(wrong, fieldError{"list", "Use the Monday of this week or the next, two or month."})
+	}
+	if len(wrong) > 0 {
+		return invalid(wrong...)
+	}
+	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		if !m.HasExtra(id.String()) && len(m.Extras) >= mostExtras {
+			return problem{Status: http.StatusConflict, Code: "too_many", Title: "You have added 100 things already. Take some off first."}
+		}
+		m.Add(market.Extra{ID: id.String(), List: in.List, Name: in.Name, Category: in.Category})
+		return nil
+	})
+}
+
+func (s *server) removeExtra(w http.ResponseWriter, r *http.Request, u store.User) error {
+	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		m.Remove(strings.ToLower(r.PathValue("id")))
+		return nil
+	})
+}
+
+func (s *server) setKeep(w http.ResponseWriter, r *http.Request, u store.User) error {
+	f, ok := meals.FindFood(r.PathValue("food_id"))
+	if !ok {
+		return notFound("There is no such food.")
+	}
+	var in meals.Keeping
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		if !slices.Contains(m.Places(f), in.Place) {
+			return invalid(fieldError{"place", "It can't be kept there. The freezer is only for kitchens that have one."})
+		}
+		if !m.Fits(f, in) {
+			return invalid(fieldError{"days", "Use a number of days for that place. Raw fish and meat never keep longer than 2 days in the fridge."})
+		}
+		m.SetKeep(f, &in)
+		return nil
+	})
+}
+
+func (s *server) dropKeep(w http.ResponseWriter, r *http.Request, u store.User) error {
+	f, ok := meals.FindFood(r.PathValue("food_id"))
+	if !ok {
+		return notFound("There is no such food.")
+	}
+	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		m.SetKeep(f, nil)
+		return nil
+	})
+}
+
+func (s *server) setBasic(w http.ResponseWriter, r *http.Request, u store.User) error {
+	f, ok := meals.FindFood(r.PathValue("food_id"))
+	if !ok || f.UsualWeeks == 0 {
+		return notFound("That isn't one of the kitchen basics.")
+	}
+	var in struct {
+		Every *int `json:"every_weeks"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	if in.Every == nil || !slices.Contains(basicWeeks, *in.Every) {
+		return invalid(fieldError{"every_weeks", "Use 1, 2, 4, 8 or 12 weeks, or 0 when you don't buy it."})
+	}
+	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		m.SetBasic(f.ID, *in.Every)
+		return nil
+	})
+}

@@ -1,0 +1,33 @@
+# The market list
+
+How the lists are made. The sums are in `internal/market`: `market.go` (what a kitchen remembers) and `lists.go` (the four lists). Only ticks and choices are saved. The lists are worked out from the planned meals each time, so they always follow the plan.
+
+| List | Covers |
+| :--- | :--- |
+| This week | Today to Sunday |
+| Next week | Monday to Sunday |
+| 2 weeks, Month | 14 or 28 days of a usual week, which is the average of this week and the next |
+
+- Amounts are added up for everyone who eats, then rounded up: whole ones of what is counted, quarter cups, 5 g.
+- A tick keeps how much was bought in all. When a swap needs more, the food is back on the list with what is missing.
+- Ticks belong to a week, by its Monday. What was bought for next week is still ticked when that week starts.
+- A bigger shop starts with the first tick. Until its days are over, the other lists leave out what it covers.
+- Things that don't keep are on the bigger lists too, as things to buy every week.
+- Kitchen basics, such as salt and sugar, come back when they are due.
+
+## How long food lasts
+
+The usual times are in `internal/meals/library.json`. People can change them for their own kitchen.
+
+| Food | Here | The FDA's chart [1] |
+| :--- | :--- | :--- |
+| Raw chicken, offal, fish and shellfish in the fridge | 2 days | 1 to 2 days |
+| Raw beef, goat, mutton and pork in the fridge | 2 days | 1 to 2 days for mince and stewing meat, 3 to 5 for larger cuts |
+| Smoked fish in the fridge | 3 days | 14 days. Fish smoked for the market isn't packed the same way, so this is shorter |
+| Eggs in the fridge | 2 weeks | 3 to 5 weeks |
+| Fish and meat in the freezer | Up to 4 weeks | 1 month or more. Freezing keeps food safe, and the times are for taste |
+
+The chart is for a fridge at 4 °C. Nobody can set raw fish or meat to more than 2 days in the fridge, on any phone: the API refuses it.
+The times for fruit, vegetables, dough and dry goods are judgements. Nobody has tested them in a Ghanaian kitchen.
+
+[1] US Food and Drug Administration, [Refrigerator & Freezer Storage Chart](https://www.fda.gov/media/74435/download), March 2018.

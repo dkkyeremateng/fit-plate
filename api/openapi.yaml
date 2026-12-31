@@ -29,6 +29,7 @@ tags:
   - name: Workouts
   - name: Progress
   - name: Meals
+  - name: Market
   - name: Partner
   - name: Service
 paths:
@@ -1481,6 +1482,133 @@ paths:
       responses:
         '204': { description: 'Removed, or there was none' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/market:
+    get:
+      tags: [Market]
+      operationId: getMarket
+      summary: What to buy, worked out from the planned meals
+      description: |
+        Four lists. They follow the plan, so a swapped meal changes them at once. Every change below answers with the same thing.
+        While a list is open in a shared kitchen, ask again every 10 seconds with `If-None-Match`, so both people see each other's ticks.
+      parameters:
+        - { name: If-None-Match, in: header, schema: { type: string }, description: The last ETag you got. }
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        '304': { description: Nothing changed }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [Market]
+      operationId: setMarket
+      summary: Say if the kitchen has a freezer
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, properties: { has_freezer: { type: boolean } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/market/ticks:
+    post:
+      tags: [Market]
+      operationId: tickMarket
+      summary: Say what was bought
+      description: |
+        Keep ticks on the phone and send them together when there is a connection. Sending them twice is the same as once, and the newest one counts.
+        A tick for a week or a shop that is over, or for something that is no longer there, changes nothing. A bigger shop starts with its first tick.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ticks]
+              properties:
+                ticks:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [list, id, bought, 'on']
+                    properties:
+                      list: { type: string, description: The `list` of the row. }
+                      id: { type: string }
+                      bought: { type: number, minimum: 0, maximum: 1000000, description: How much was bought in all. 0 takes the tick away. }
+                      'on': { type: string, format: date, description: The day it was bought. }
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/market/extras/{id}:
+    parameters:
+      - { name: id, in: path, required: true, description: 'Make it on the phone, so sending it twice adds it once.', schema: { type: string } }
+    put:
+      tags: [Market]
+      operationId: addMarketExtra
+      summary: Add something of your own to a list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [list, name, category]
+              properties:
+                list: { type: string, description: 'The `tick_list` of the list it is for.' }
+                name: { type: string, maxLength: 60 }
+                category: { type: string, description: One of the categories of the foods in the library. }
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Market]
+      operationId: removeMarketExtra
+      summary: Take it off again
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/market/keeps/{food_id}:
+    parameters: [{ $ref: '#/components/parameters/FoodID' }]
+    put:
+      tags: [Market]
+      operationId: setMarketKeep
+      summary: Say where a food is kept in your kitchen and how long it lasts there
+      description: |
+        Something they already have keeps its place on the lists until the next shop.
+        Raw fish and meat never get more than 2 days in the fridge, whatever someone is used to.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/Keeping' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Market]
+      operationId: dropMarketKeep
+      summary: Go back to the usual for a food
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/market/basics/{food_id}:
+    parameters: [{ $ref: '#/components/parameters/FoodID' }]
+    put:
+      tags: [Market]
+      operationId: setMarketBasic
+      summary: Say how often you buy salt, sugar and other things for the whole house
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [every_weeks]
+              properties:
+                every_weeks: { type: integer, enum: [0, 1, 2, 4, 8, 12], description: 0 means you don't buy it. }
+      responses:
+        '200': { $ref: '#/components/responses/Market' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/kitchen/ask:
     put:
       tags: [Meals]
@@ -1502,7 +1630,7 @@ paths:
       operationId: joinKitchen
       summary: Share the kitchen of your partner, who asked
       description: |
-        Their plan becomes the plan for both, and yours goes. Say before they join what the other can see: the planned meals, how much of each
+        Their plan and market list become the ones for both, and yours go. Say before they join what the other can see: the planned meals, how much of each
         side the other one gets, and whether a meal suits them. Never calories, targets, health answers or logs.
       responses:
         '200': { $ref: '#/components/responses/Meals' }
@@ -1512,7 +1640,7 @@ paths:
       tags: [Meals]
       operationId: leaveKitchen
       summary: Plan on your own again
-      description: Both keep a copy of the plan.
+      description: Both keep a copy of the plan and the market list.
       responses:
         '200': { $ref: '#/components/responses/Meals' }
         default: { $ref: '#/components/responses/Problem' }
@@ -1557,9 +1685,15 @@ components:
     Date: { name: date, in: path, required: true, description: 'Today or a day in the last two years, in your own time zone.', schema: { type: string, format: date } }
     Label: { name: label, in: path, required: true, schema: { $ref: '#/components/schemas/Label' } }
     ExerciseID: { name: exercise_id, in: path, required: true, schema: { type: string, maxLength: 60 }, example: goblet_squat }
+    FoodID: { name: food_id, in: path, required: true, schema: { type: string, maxLength: 60 }, example: tomatoes }
     LogID: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/ID' } }
     WorkoutID: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/ID' } }
   responses:
+    Market:
+      description: The lists of your kitchen
+      headers:
+        ETag: { schema: { type: string } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Market' } } }
     Meals: { description: Your meals, content: { application/json: { schema: { $ref: '#/components/schemas/Meals' } } } }
     PartnerNotes:
       description: The newest 40 each way, newest first. Notes about a deleted workout are left out
@@ -2295,6 +2429,96 @@ components:
     EatingPlanIDs: { type: array, maxItems: 5, items: { type: string }, description: Empty is Balanced. }
     AvoidIDs: { type: array, maxItems: 40, items: { type: string } }
     Hours: { type: object, additionalProperties: { type: integer, minimum: 0, maximum: 1439 }, description: 'By meal time or `workout`, in minutes after midnight. Only what someone moved.', example: { dinner: 1170 } }
+    Keeping:
+      type: object
+      required: [place, days]
+      properties:
+        place: { type: string, enum: [cupboard, fridge, freezer] }
+        days:
+          type: integer
+          enum: [1, 2, 3, 7, 14, 28]
+          description: 'How long it lasts. 28 is a month or more. Raw fish and meat in the fridge have 1 or 2, everything else there 3 or more. In the freezer it is 7 or more.'
+    MarketRow:
+      type: object
+      description: |
+        One thing to buy. What is empty is left out. Tick it by sending `amount` as what was bought in all, and untick it by sending `before`, or 0.
+        It is bought when `bought` is at least `enough`. With less than that, someone needs `amount` minus the higher of `bought` and `before` more.
+      required: [id, list, amount]
+      properties:
+        id: { type: string, description: 'A food, or the ID of something people added.' }
+        name: { type: string, description: Only for something people added. }
+        category: { type: string, description: Only for something people added. }
+        list: { type: string, description: 'Where its tick belongs. Weekly things on a bigger list have the Monday of this week.', example: '2026-03-02' }
+        weekly: { type: boolean, description: 'On a bigger list: buy this every week. `amount` is for the next 7 days.' }
+        amount: { type: number, description: 'In all, in the unit of the food, rounded up to what can be bought.' }
+        before: { type: number, description: 'The part that belongs to an earlier trip in the same week. Raw fish and meat can have a row for each trip.' }
+        bought: { type: number }
+        enough: { type: number, description: Left out when it is the same as `amount`. }
+        total: { type: number, description: 'For a weekly thing: about how much that comes to in all the weeks of the list.' }
+        buy_on: { type: string, format: date, description: The day of a later trip. Left out when it can be bought now. }
+        cook_by: { type: string, format: date, description: For raw fish and meat that goes in the fridge. }
+        keep_out: { type: number, description: 'For raw fish and meat that goes in the freezer: how much is cooked within 2 days, so it stays out.' }
+        keep:
+          type: object
+          description: How it is kept, as in Keeping. Left out for what people added.
+          required: [place, days, own]
+          properties:
+            place: { type: string, enum: [cupboard, fridge, freezer] }
+            days: { type: integer }
+            own: { type: boolean, description: Someone in the kitchen chose this. }
+    Market:
+      type: object
+      required: [today, shared, has_freezer, lists, keeps, basics]
+      properties:
+        today: { type: string, format: date }
+        shared: { type: boolean, description: Two people have this list. }
+        has_freezer: { type: boolean }
+        lists:
+          type: array
+          description: 'Always four: this week from today to Sunday, next week, two weeks and a month (28 days).'
+          items:
+            type: object
+            required: [id, tick_list, from, to, days, started_on, ran_out_on, rows, covered, covered_by, short]
+            properties:
+              id: { type: string, enum: [week, next, two, month] }
+              tick_list: { type: string, description: 'The `list` for something you add here: a Monday, two or month.' }
+              from: { type: string, format: date }
+              to: { type: string, format: date }
+              days: { type: integer, nullable: true, description: Of a bigger shop. }
+              started_on: { type: string, format: date, nullable: true, description: The day of the first tick of a bigger shop that hasn't run out. }
+              ran_out_on: { type: string, format: date, nullable: true, description: The last day of the bigger shop before. }
+              rows: { type: array, items: { $ref: '#/components/schemas/MarketRow' } }
+              covered: { type: array, items: { type: string }, description: Foods this list leaves out because a bigger shop has them. }
+              covered_by: { type: array, items: { type: string, enum: [two, month] } }
+              short: { type: string, enum: [two, month, null], nullable: true, description: The bigger shop that needs more of something now. }
+        keeps:
+          type: array
+          description: Foods someone chose another place or time for.
+          items:
+            type: object
+            required: [food_id, keep, waits]
+            properties:
+              food_id: { type: string }
+              keep:
+                type: object
+                nullable: true
+                description: As in Keeping. Null when it goes back to the usual at the next shop.
+                required: [place, days]
+                properties:
+                  place: { type: string, enum: [cupboard, fridge, freezer] }
+                  days: { type: integer }
+              waits: { type: boolean, description: 'They have some, so this starts at the next shop.' }
+        basics:
+          type: array
+          description: What the kitchen buys however it eats.
+          items:
+            type: object
+            required: [food_id, every_weeks, ticked, next_on]
+            properties:
+              food_id: { type: string }
+              every_weeks: { type: integer }
+              ticked: { type: boolean }
+              next_on: { type: string, format: date, nullable: true, description: Null when it is due. }
     Food:
       type: object
       required: [foods, sides, avoid, meals, eating_plans, usual_times, fasts]
@@ -2303,14 +2527,34 @@ components:
           type: array
           items:
             type: object
-            required: [id, name, category, unit, keeps]
+            required: [id, name, category, unit, keep]
             properties:
               id: { type: string }
               name: { type: string }
               category: { type: string }
               unit: { $ref: '#/components/schemas/Unit' }
               per: { $ref: '#/components/schemas/Per' }
-              keeps: { type: string, enum: [cupboard, two_weeks, week, few_days, raw], description: 'How long it lasts. `raw` is meat and fish, for a day or two in the fridge.' }
+              keep: { $ref: '#/components/schemas/Keeping' }
+              raw: { type: string, enum: [fish, shellfish, chicken, meat], description: 'Raw, so it keeps for 2 days in the fridge at most.' }
+              freezes: { type: boolean, description: 'Goes in the freezer for 28 days in a kitchen that has one, instead of `keep`.' }
+              chilled: { type: boolean, description: Never kept in the cupboard. }
+              dry: { type: boolean, description: Needs a dry place. }
+              bulk:
+                type: object
+                description: The rough size of one unit, for buying a lot of it.
+                required: [size, unit]
+                properties:
+                  size: { type: number }
+                  unit: { type: string, enum: [g, ml] }
+              usual_weeks: { type: integer, description: 'Only for kitchen basics: how many weeks one lasts two people.' }
+              first_basic: { type: boolean, description: A basic that is on the list until someone says they don't buy it. }
+              limit:
+                type: object
+                description: The most a person should have in a day by Ghana's national guidelines, and what is in one pack.
+                required: [pack_g, day_g]
+                properties:
+                  pack_g: { type: number }
+                  day_g: { type: number }
         sides:
           type: array
           description: The cooked part of a plate that each person gets their own amount of.

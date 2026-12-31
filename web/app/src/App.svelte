@@ -22,6 +22,8 @@
   import Setup from './account/Setup.svelte';
   import SignIn from './account/SignIn.svelte';
   import { openPlus } from './sheets/Plus.svelte';
+  import Market from './market/Market.svelte';
+  import Which from './market/Which.svelte';
   import Meals from './meals/Meals.svelte';
   import Recovery from './recovery/Recovery.svelte';
   import Today from './today/Today.svelte';
@@ -66,6 +68,7 @@
       {#each TABS as [id, icon, words] (id)}{@render tabButton(id, icon, words)}{/each}
       <button type="button" id="btn-plus" onclick={openPlus} aria-label="Log something" class="plus"><Icon name="plus" /><span class="word">Log</span></button>
       {@render tabButton('meals', 'meals', 'Meals')}
+      {@render tabButton('market', 'market', 'Market')}
       {@render tabButton('progress', 'us', them ? 'Us' : 'You')}
     </nav>
     {#if data.me}<button type="button" onclick={openAccount} aria-label="Your account" class="bar-me only-wide"><Avatar name={data.me.name} /></button>{/if}
@@ -75,7 +78,7 @@
     <div id="strips">{#if !setup && !(late && !sub.signedOut)}<Strips />{/if}</div>
     <header id="top">
       <div class="grow"><p id="page-sub">{top[0]}</p><h1 id="page-title" tabindex="-1">{top[1]}</h1></div>
-      <div id="top-do" class="top-do">{#if tab === 'progress' && them && !late}<div role="group" aria-label="Whose progress" class="food-tabs">{#each WHOSE as [id, words] (id)}<button type="button" onclick={() => show(id)} aria-pressed={whose() === id}>{words}</button>{/each}</div>{/if}</div>
+      <div id="top-do" class="top-do">{#if tab === 'progress' && them && !late}<div role="group" aria-label="Whose progress" class="food-tabs">{#each WHOSE as [id, words] (id)}<button type="button" onclick={() => show(id)} aria-pressed={whose() === id}>{words}</button>{/each}</div>{:else if tab === 'market' && wide.current && !late}<Which />{/if}</div>
       {#if !setup}<button type="button" id="btn-open-settings" onclick={openAccount} aria-label="Your account" class="ring-btn only-phone"><Icon name="sliders" /></button>{/if}
     </header>
     <main id="main-content">
@@ -85,7 +88,7 @@
         {#if sub.online && !sub.trouble}<div class="page-in skel" role="status"><span class="sr">Getting your workouts, weights and plan</span><i class="tall"></i><i></i><i></i><i class="short"></i></div>
         {:else}<div class="page-in"><div role="alert" class="empty"><p>{#if sub.trouble}<b>Something went wrong on our side.</b><br />Nothing is lost. Try again in a moment.{:else}Go online once to get your workouts. After that, they work without a connection.{/if}</p><button type="button" onclick={() => refresh(true)} class="btn">Try again</button></div></div>{/if}
       {:else}{#key ui.tab}<svelte:boundary onerror={error => console.error('A page could not be shown', error)}>
-        {#if ui.tab === 'today'}<Today />{:else if ui.tab === 'workout'}<Train />{:else if ui.tab === 'recovery'}<Recovery />{:else if ui.tab === 'meals'}<Meals />{:else}<Us />{/if}
+        {#if ui.tab === 'today'}<Today />{:else if ui.tab === 'workout'}<Train />{:else if ui.tab === 'recovery'}<Recovery />{:else if ui.tab === 'meals'}<Meals />{:else if ui.tab === 'market'}<Market />{:else}<Us />{/if}
         {#snippet failed(_, again)}<div class="page-in"><div role="alert" class="empty"><p><b>This page couldn't be shown.</b><br />Nothing is lost, and the other pages still work.</p><button type="button" onclick={() => refresh(true).then(again)} class="btn">Try again</button></div></div>{/snippet}
       </svelte:boundary>{/key}{/if}
     </main>

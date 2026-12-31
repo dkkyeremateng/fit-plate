@@ -1,0 +1,50 @@
+/* ---------- The market ---------- */
+#app[data-tab="market"] #top { background: var(--lime-g); --on-2: var(--on-g2); }
+[data-tab="market"][aria-current="page"] .pip { background: var(--lime); color: var(--deep); }
+#app[data-tab="market"] #main-content { overflow-anchor: none; } /* the page keeps its place by itself, in every browser */
+.shop-top { display: grid; gap: 14px; } .shop-top .seg button[aria-pressed="true"] { background: var(--pick); color: var(--pick-ink); } .shop-about { color: var(--on-g2); }
+.stall-way { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 18px 0 8px; }
+.stall-way::before { content: ''; position: absolute; left: 12%; right: 12%; top: 26px; border-top: 4px dashed var(--d40); } .stall-way:has(li:only-child)::before { display: none; }
+.stall-way button { position: relative; width: 100%; display: grid; justify-items: center; gap: 7px; }
+.w-stop { position: relative; width: 56px; height: 56px; border-radius: 50%; background: var(--stop); display: block; } .w-stop b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; } .w-stop b svg { width: 24px; height: 24px; }
+.stall-way .done .w-stop { background: var(--pick); color: var(--tick-ink); } .shop-count { text-align: center; }
+/* Each stall has its own awning. */
+.stalls { display: grid; gap: 28px; align-items: start; } .stalls:empty { display: none; }
+.stall { --s: var(--leaf); position: relative; background: var(--card); border-radius: 22px 22px 28px 28px; scroll-margin-top: 16px; }
+.stall.sb { --s: #F3CF5B; } .stall.sc { --s: var(--tang); } .stall.sd { --s: var(--sky); } .stall.se { --s: var(--lilac); }
+.stall::before {
+  content: ''; display: block; height: 34px; border-radius: 20px 20px 0 0; background: repeating-linear-gradient(90deg, var(--s) 0 28px, var(--paper) 28px 56px); box-shadow: inset 0 0 0 1px rgb(18 55 42 / .06);
+  -webkit-mask: radial-gradient(circle 14px at 14px 20px, #000 98%, transparent) 0 0 / 28px 100% repeat-x, linear-gradient(#000, #000) 0 0 / 100% 20px no-repeat;
+  mask: radial-gradient(circle 14px at 14px 20px, #000 98%, transparent) 0 0 / 28px 100% repeat-x, linear-gradient(#000, #000) 0 0 / 100% 20px no-repeat;
+}
+.stall-h button { width: 100%; min-height: 56px; padding: 8px 16px 6px 18px; display: flex; align-items: center; gap: 12px; text-align: left; font: inherit; line-height: 1.15; }
+.stall-h .sm { flex: none; font-family: 'Figtree', system-ui, sans-serif; letter-spacing: 0; } .stall-h .end { transition: transform .2s; } .stall-h [aria-expanded="true"] .end { transform: rotate(180deg); }
+.stall-in { padding: 0 18px 10px; }
+.shop-item { display: flex; align-items: stretch; } .shop-item + .shop-item { border-top: 1px solid var(--line); }
+.shop-row { flex: 1; min-width: 0; min-height: 66px; padding: 8px 0; display: flex; align-items: center; gap: 14px; line-height: 1.3; text-align: left; } .shop-row .tick { width: 36px; height: 36px; } .shop-row .tick svg { width: 20px; height: 20px; }
+:is(.shop-row, .keep-row, .keep-top, .basic-row) .food { background: var(--mint); } .qty { color: var(--ink-2); font-size: 15px; }
+.shop-row .hint { overflow-wrap: anywhere; } .shop-row .name { overflow-wrap: anywhere; }
+.shop-row[aria-pressed="true"] .name { text-decoration: line-through; color: var(--ink-2); font-weight: 500; } .shop-row[aria-pressed="true"] .food { opacity: .45; }
+.keep-btn { flex: none; width: 36px; display: grid; place-items: center; color: var(--ink-2); } .keep-btn svg { width: 20px; height: 20px; } .stall-in .keep-btn { margin-right: -10px; }
+.type-h { font-size: 17px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); } .shop-item + .type-h { padding-top: 22px; }
+.keep-note { padding: 2px 0 8px; font-size: 15px; line-height: 1.4; color: var(--ink-2); } .basics-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.basket { margin-top: 2px; border-radius: 28px; background: var(--mint-2); scroll-margin-top: 16px; } .basket .stall-h button { min-height: 64px; } .basket > .btn { margin: 4px 18px 18px; width: calc(100% - 36px); background: var(--card); } .basket .shop-row .food { background: var(--card); }
+.freezer { max-width: 640px; margin-block: -10px; } .shop-end { display: grid; gap: 26px; margin-top: 2px; } .shop-add, .shop-more { display: grid; gap: 12px; } .shop-add .input { margin: 0; } .shop-more h3 + p { margin-top: 3px; }
+/* How long food lasts, and the kitchen basics */
+.keep-row { width: 100%; min-height: 60px; padding: 8px 0; display: flex; align-items: center; gap: 14px; text-align: left; line-height: 1.3; } .keep-row .mine, .keep-say { font-weight: 600; } .keep-h { padding-bottom: 6px; }
+.keep-top { display: flex; align-items: center; gap: 14px; } .keep-top p { flex: 1; min-width: 0; } .keep-q { display: grid; gap: 10px; }
+.basic-row { padding: 12px 0; display: grid; grid-template-columns: auto 1fr 190px; gap: 4px 14px; align-items: center; line-height: 1.3; } .basic-row .input { margin: 0; } .basic-say { grid-column: 2 / -1; line-height: 1.4; } .basic-say:empty { display: none; }
+@media (max-width: 420px) {
+  .basic-row { grid-template-columns: auto 1fr; } .basic-row .input, .basic-say { grid-column: 1 / -1; } .basic-row .input { margin-top: 6px; } .shop-top .seg button { font-size: 14px; }
+  .stall-way:has(li:nth-child(5)) .w-stop { width: 48px; height: 48px; } .stall-way:has(li:nth-child(5)) .sm { font-size: 14px; } .stall-way:has(li:nth-child(5))::before { top: 22px; }
+}
+@media (max-width: 359px) { .stall-way:has(li:nth-child(5)) .sm { font-size: 12px; } }
+@media (max-width: 1099px) { .shop-top .seg button { padding-inline: 4px; } }
+@media (min-width: 700px) { .shop-top, .stall-way { max-width: 620px; margin-inline: auto; } .stalls { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1100px) {
+  #tabs [data-tab="market"][aria-current="page"] { background: var(--lime); }
+  .stalls { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 22px; } .shop-end { grid-template-columns: repeat(auto-fit, minmax(290px, 640px)); gap: 40px; align-items: start; padding-top: 12px; }
+  #app[data-tab="market"] .zone { display: grid; grid-template-columns: minmax(200px, 320px) 1fr auto; align-items: center; gap: 30px; } .shop-top, .stall-way { margin: 0; max-width: none; } .shop-count { font-size: 17px; } #app[data-tab="market"] .top-do .seg { min-width: 440px; }
+  .basket .stall-in { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); column-gap: 36px; } .basket .stall-in .shop-item { border-top: 0; } .basket > .btn { width: auto; }
+}
+[data-theme="dark"] :is(.shop-row, .basket .shop-row, .keep-row, .keep-top, .basic-row) .food { background: #C9D8CE; }

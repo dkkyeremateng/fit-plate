@@ -7,7 +7,7 @@
   const refused = $derived(Object.entries(data.outbox).filter(([, x]) => x.refused)), unsent = $derived(unsentWords());
 </script>
 
-{#if sub.signedOut}<div role="status" class="net refused"><p><b>You've been signed out.</b> {unsent ? `${unsent} saved on this phone. Sign in again to send ${/^1 \w+$/.test(unsent) ? 'it' : 'them'}.` : 'Sign in again to sync. Your sets are safe on this phone.'}</p><div class="pair"><button type="button" onclick={openSignIn} class="btn">Sign in</button></div></div>
+{#if sub.signedOut}<div role="status" class="net refused"><p><b>You've been signed out.</b> {unsent ? `${unsent} saved on this phone. Sign in again to send ${/^1 [\w ]+$/.test(unsent) && !unsent.includes(' and ') ? 'it' : 'them'}.` : 'Sign in again to sync. Your sets are safe on this phone.'}</p><div class="pair"><button type="button" onclick={openSignIn} class="btn">Sign in</button></div></div>
 {:else if !sub.online}<p role="status" class="net offline"><b>No connection.</b> {unsent ? `${unsent} saved on this phone, to send later.` : 'Carry on. What you do is saved on this phone.'}</p>
 {:else if sub.trouble}<p role="status" class="net offline"><b>Something went wrong on our side.</b> {unsent ? `${unsent} saved on this phone. ` : ''}FitPlate tries again by itself.</p>{/if}
 {#if sub.full}<p role="alert" class="net offline"><b>This phone's storage is full.</b> Keep the app open until everything has synced.</p>{/if}

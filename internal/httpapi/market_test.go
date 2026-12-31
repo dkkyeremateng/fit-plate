@@ -1,0 +1,191 @@
+package httpapi
+
+import (
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func (p person) market() answer { p.t.Helper(); return p.want(200, "GET", "/v1/market", nil) }
+
+func (p person) tick(list, id string, bought float64, on string) answer {
+	p.t.Helper()
+	return p.want(200, "POST", "/v1/market/ticks", obj{"ticks": []obj{{"list": list, "id": id, "bought": bought, "on": on}}})
+}
+
+func (a answer) marketList(id string) obj {
+	a.t.Helper()
+	for _, l := range a.list("lists") {
+		if l.(obj)["id"] == id {
+			return l.(obj)
+		}
+	}
+	a.t.Fatalf("no list %s", id)
+	return nil
+}
+
+// row finds the first row for something on a list. Nil means it isn't there.
+func (a answer) row(list, id string) obj {
+	a.t.Helper()
+	for _, r := range a.marketList(list)["rows"].([]any) {
+		if r.(obj)["id"] == id {
+			return r.(obj)
+		}
+	}
+	return nil
+}
+
+// plansOnly makes a week and the next with one meal for each time, so the lists can be worked out by hand.
+func (p person) plansOnly(days int, meal string) {
+	p.t.Helper()
+	at, _ := time.Parse(time.DateOnly, p.meals().str("today"))
+	for i := range days {
+		for _, time := range []string{"breakfast", "lunch", "dinner"} {
+			p.want(200, "PUT", "/v1/meals/plan/"+at.AddDate(0, 0, i).Format("2006-01-02")+"/"+time, obj{"meal_id": meal})
+		}
+	}
+}
+
+func TestMarket(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-04T12:00:00Z") // a Wednesday
+	ama := a.add("Ama", "Africa/Accra")
+	first := ama.market()
+	same(t, "from today", first.marketList("week")["from"], "2026-03-04")
+	same(t, "to Sunday", first.marketList("week")["to"], "2026-03-08")
+	same(t, "next week", first.marketList("next")["tick_list"], "2026-03-09")
+	same(t, "nobody else", first.get("shared"), false)
+	for _, l := range first.list("lists") {
+		if n := len(l.(obj)["rows"].([]any)); n < 15 {
+			t.Errorf("%v has %d things", l.(obj)["id"], n)
+		}
+	}
+	r := httptest.NewRequest("GET", "/v1/market", nil)
+	r.Header.Set("Authorization", "Bearer "+ama.token)
+	r.Header.Set("If-None-Match", ama.market().Header.Get("ETag"))
+	if again := ama.send(r); again.Status != 304 {
+		t.Errorf("nothing changed: %d", again.Status)
+	}
+
+	// Tick salt this week. It stays on this list, and is only due again in 8 weeks.
+	same(t, "salt is due", first.row("next", "salt") != nil, true)
+	ticked := ama.tick("2026-03-02", "salt", 1, "2026-03-04")
+	same(t, "ticked", ticked.row("week", "salt")["bought"], 1.0)
+	same(t, "not next week", ticked.row("next", "salt") == nil, true)
+	same(t, "nor this month", ticked.row("month", "salt") == nil, true)
+	same(t, "sent twice is once", string(ama.tick("2026-03-02", "salt", 1, "2026-03-04").Raw), string(ticked.Raw))
+	same(t, "back", ama.tick("2026-03-02", "salt", 0, "2026-03-04").row("next", "salt") != nil, true)
+
+	// A swap that needs more leaves the rest to buy, and one that needs less asks for nothing.
+	ama.plansOnly(5, "red_red")
+	beans := ama.market().row("week", "beans")["amount"].(float64)
+	ama.tick("2026-03-02", "beans", beans, "2026-03-04")
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-07/dinner", obj{"meal_id": "waakye_bowl"})
+	if now := ama.market().row("week", "beans"); now["amount"].(float64) >= beans || now["bought"] != beans {
+		t.Errorf("less beans: %v", now)
+	}
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-07/dinner", obj{"meal_id": "red_red"})
+	ama.want(200, "PUT", "/v1/meals/calories", obj{"kcal": 3000})
+	if now := ama.market().row("week", "beans"); now["bought"] != beans {
+		t.Errorf("bigger portions: %v", now)
+	}
+
+	// What can't be right.
+	for _, x := range []obj{{"list": "week", "id": "salt", "bought": 1, "on": "2026-03-04"}, {"list": "2026-03-03", "id": "salt", "bought": 1, "on": "2026-03-04"}, {"list": "two", "id": "salt", "bought": -1, "on": "2026-03-04"}, {"list": "two", "id": "salt", "bought": 1, "on": "today"}} {
+		ama.refused(422, "invalid", "POST", "/v1/market/ticks", obj{"ticks": []obj{x}}, "ticks")
+	}
+	ama.refused(422, "invalid", "POST", "/v1/market/ticks", obj{"ticks": []obj{}}, "ticks")
+	ama.tick("two", "moon_cheese", 1, "2026-03-04") // gone from the library: the rest of a trip must still get through
+	same(t, "and starts nothing", ama.market().marketList("two")["started_on"], nil)
+}
+
+func TestMarketSettings(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-02T12:00:00Z")
+	ama := a.add("Ama", "Africa/Accra")
+	ama.plansOnly(14, "chicken_cabbage_stew")
+	got := ama.market()
+	same(t, "no freezer", got.get("has_freezer"), false)
+	same(t, "chicken every week", got.row("month", "chicken")["weekly"], true)
+	ama.refused(422, "invalid", "PUT", "/v1/market/keeps/chicken", obj{"place": "fridge", "days": 3}, "days")
+	ama.refused(422, "invalid", "PUT", "/v1/market/keeps/chicken", obj{"place": "cupboard", "days": 2}, "place")
+	ama.refused(422, "invalid", "PUT", "/v1/market/keeps/chicken", obj{"place": "freezer", "days": 28}, "place")
+	ama.refused(404, "not_found", "PUT", "/v1/market/keeps/pizza", obj{"place": "fridge", "days": 3})
+	ama.refused(404, "not_found", "DELETE", "/v1/market/keeps/pizza", nil)
+	got = ama.want(200, "PATCH", "/v1/market", obj{"has_freezer": true})
+	same(t, "once with a freezer", got.row("month", "chicken")["weekly"], nil)
+	ama.want(200, "PUT", "/v1/market/keeps/chicken", obj{"place": "freezer", "days": 14})
+	got = ama.want(200, "PATCH", "/v1/market", obj{"has_freezer": false})
+	same(t, "two days again", got.row("month", "chicken")["keep"], obj{"place": "fridge", "days": 2.0, "own": false})
+
+	got = ama.want(200, "PUT", "/v1/market/keeps/tomatoes", obj{"place": "fridge", "days": 14})
+	same(t, "tomatoes once in two weeks", got.row("two", "tomatoes")["weekly"], nil)
+	got = ama.want(200, "DELETE", "/v1/market/keeps/tomatoes", nil)
+	same(t, "and every week again", got.row("two", "tomatoes")["weekly"], true)
+
+	same(t, "sugar to start with", got.row("week", "sugar") != nil, true)
+	got = ama.want(200, "PUT", "/v1/market/basics/sugar", obj{"every_weeks": 0})
+	same(t, "no sugar", got.row("week", "sugar") == nil, true)
+	got = ama.want(200, "PUT", "/v1/market/basics/honey", obj{"every_weeks": 8})
+	same(t, "honey", got.row("month", "honey")["amount"], 1.0)
+	ama.refused(422, "invalid", "PUT", "/v1/market/basics/honey", obj{"every_weeks": 3}, "every_weeks")
+	ama.refused(404, "not_found", "PUT", "/v1/market/basics/rice", obj{"every_weeks": 4})
+}
+
+func TestMarketExtras(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-06T12:00:00Z")
+	ama := a.add("Ama", "Africa/Accra")
+	const soap, candles, bags = "0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2f21", "0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2f22", "0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2f23"
+	add := func(id, list, name string) answer {
+		return ama.want(200, "PUT", "/v1/market/extras/"+id, obj{"list": list, "name": name, "category": "Basics"})
+	}
+	add(soap, "2026-03-02", "  Key   soap ")
+	add(candles, "2026-03-09", "Candles")
+	got := add(bags, "month", "Bin bags")
+	same(t, "tidy", got.row("week", soap)["name"], "Key soap")
+	same(t, "for next week", got.row("next", candles) != nil && got.row("week", candles) == nil, true)
+	same(t, "for the month", got.row("month", bags) != nil && got.row("two", bags) == nil, true)
+	same(t, "a weekly thing on the month too", got.row("month", soap)["weekly"], true)
+	same(t, "starts the month", ama.tick("month", bags, 1, "2026-03-06").marketList("month")["started_on"], "2026-03-06")
+	ama.refused(404, "not_found", "PUT", "/v1/market/extras/soap", obj{"list": "month", "name": "Soap", "category": "Basics"})
+	ama.refused(422, "invalid", "PUT", "/v1/market/extras/"+soap, obj{"list": "2026-03-16", "name": "", "category": "Toys"}, "name", "category", "list")
+
+	a.later(4 * 24 * time.Hour) // Tuesday: what wasn't bought comes along, and Candles are for this week
+	got = ama.market()
+	same(t, "not bought yet", got.row("week", soap) != nil, true)
+	same(t, "this week now", got.row("week", candles) != nil, true)
+	same(t, "still ticked", got.row("month", bags)["bought"], 1.0)
+	ama.tick("2026-03-09", soap, 1, "2026-03-10")
+	a.later(7 * 24 * time.Hour)
+	got = ama.market()
+	same(t, "bought last week", got.row("week", soap) == nil, true)
+	same(t, "taken off", ama.want(200, "DELETE", "/v1/market/extras/"+candles, nil).row("week", candles) == nil, true)
+}
+
+func TestMarketTogether(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-04T12:00:00Z")
+	ama, kofi, esi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra"), a.add("Esi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	ama.plansOnly(12, "waakye_bowl")
+	kofi.tick("2026-03-02", "sugar", 1, "2026-03-04")
+	alone := ama.tick("2026-03-02", "rice_peas", ama.market().row("week", "rice_peas")["amount"].(float64), "2026-03-04").row("week", "rice_peas")
+	ama.want(200, "PUT", "/v1/kitchen/ask", nil)
+	kofi.want(200, "POST", "/v1/kitchen/join", nil)
+	both := kofi.market()
+	same(t, "hers is the list for both", both.row("week", "rice_peas")["bought"], alone["amount"])
+	same(t, "his went", both.row("week", "sugar")["bought"], nil)
+	same(t, "twice as much for two", both.row("week", "rice_peas")["amount"], alone["amount"].(float64)*2)
+	same(t, "shared", both.get("shared"), true)
+	kofi.tick("2026-03-02", "rice_peas", alone["amount"].(float64)*2, "2026-03-04")
+	same(t, "she sees his tick", ama.market().row("week", "rice_peas")["bought"], alone["amount"].(float64)*2)
+	same(t, "Esi sees nothing of it", esi.market().row("week", "rice_peas") == nil || esi.market().row("week", "rice_peas")["bought"] == nil, true)
+
+	kofi.want(200, "POST", "/v1/kitchen/leave", nil)
+	kofi.tick("2026-03-02", "rice_peas", 0, "2026-03-04")
+	same(t, "a copy each", ama.market().row("week", "rice_peas")["bought"], alone["amount"].(float64)*2)
+	if n := len(a.find(kofi.id)); n == 0 {
+		t.Error("nothing found")
+	}
+}

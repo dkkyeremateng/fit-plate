@@ -280,6 +280,27 @@ func (e Eater) Day(planned map[string]string) map[string]Plate {
 	return out
 }
 
+// Needs is what one day takes from the market for everyone who eats: food to amount, before any rounding.
+func Needs(eaters []Eater, planned map[string]string) map[string]float64 {
+	need := map[string]float64{}
+	for _, e := range eaters {
+		day := e.Day(planned)
+		for _, t := range e.Times {
+			plate, ok := day[t.ID]
+			if !ok {
+				continue
+			}
+			for _, i := range read().meal[plate.MealID].Ingredients { // recipes are for two servings
+				need[i.Food] += i.Amount / 2 * plate.Scale
+			}
+			for _, i := range read().side[plate.Side].Takes {
+				need[i.Food] += i.Amount * plate.Amount
+			}
+		}
+	}
+	return need
+}
+
 // Reasons a meal doesn't suit someone.
 const (
 	HasAvoided   = "avoided" // has a food they avoid

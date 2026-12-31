@@ -3,7 +3,13 @@ import { call } from './api';
 
 export type Size = 'breakfast' | 'main' | 'snack';
 export interface Amount { food: string; amount: number }
-export interface Food { id: string; name: string; category: string; unit: [string, string] | null; keeps: string }
+export type Place = 'cupboard' | 'fridge' | 'freezer';
+export interface Keeping { place: Place; days: number }
+export interface Food {
+  id: string; name: string; category: string; unit: [string, string] | null; keep: Keeping;
+  raw?: 'fish' | 'shellfish' | 'chicken' | 'meat'; freezes?: boolean; chilled?: boolean; dry?: boolean; bulk?: { size: number; unit: string };
+  usual_weeks?: number; first_basic?: boolean; limit?: { pack_g: number; day_g: number };
+}
 export interface Side { id: string; name: string; title: string; short: string; unit: [string, string] | null; takes: Amount[]; most: number; how: string }
 export interface Avoid { id: string; name: string; words: string; foods: string[]; note?: string }
 export interface Meal {

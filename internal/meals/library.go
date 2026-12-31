@@ -29,7 +29,34 @@ type Food struct {
 	Category string   `json:"category"`
 	Unit     []string `json:"unit"` // one and many. Nil means it is simply counted
 	Per      *Per     `json:"per,omitempty"`
-	Keeps    string   `json:"keeps"` // cupboard, two_weeks, week, few_days or raw
+	Keep     Keeping  `json:"keep"`              // the usual place without a freezer
+	Raw      string   `json:"raw,omitempty"`     // fish, shellfish, chicken or meat that goes bad within days
+	Freezes  bool     `json:"freezes,omitempty"` // goes in the freezer in a kitchen that has one
+	Chilled  bool     `json:"chilled,omitempty"` // never in the cupboard
+	Dry      bool     `json:"dry,omitempty"`     // needs a dry place
+	Bulk     *Bulk    `json:"bulk,omitempty"`    // the rough size of one unit
+	// Kitchen basics are bought for the whole house, whatever is planned.
+	UsualWeeks int    `json:"usual_weeks,omitempty"` // how long one lasts two people
+	FirstBasic bool   `json:"first_basic,omitempty"` // on the list until someone says they don't buy it
+	Limit      *Limit `json:"limit,omitempty"`
+}
+
+// Keeping is where a food is kept and how many days it lasts there. 28 is a month or more.
+type Keeping struct {
+	Place string `json:"place"` // cupboard, fridge or freezer
+	Days  int    `json:"days"`
+}
+
+// Bulk is a rough weight or volume.
+type Bulk struct {
+	Size float64 `json:"size"`
+	Unit string  `json:"unit"` // g or ml
+}
+
+// Limit is the most of something a person should have in a day, by the national guidelines, and how much is in one pack.
+type Limit struct {
+	PackG float64 `json:"pack_g"`
+	DayG  float64 `json:"day_g"`
 }
 
 // Amount is how many units of a food.
@@ -130,6 +157,9 @@ func AvoidFoods() []AvoidFood { return read().Avoid }
 
 // Library lists every meal.
 func Library() []Meal { return read().Meals }
+
+// FindFood finds a food.
+func FindFood(id string) (Food, bool) { f, ok := read().food[id]; return f, ok }
 
 // Find finds a meal.
 func Find(id string) (Meal, bool) { m, ok := read().meal[id]; return m, ok }

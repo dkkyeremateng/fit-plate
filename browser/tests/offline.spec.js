@@ -19,7 +19,7 @@ test('a phone with data from before there were meals opens as usual', async ({ a
     localStorage.removeItem('fitplate:food');
     for (const key of Object.keys(localStorage).filter(k => /:(own|copies)$/.test(k))) {
       const kept = JSON.parse(localStorage.getItem(key));
-      for (const name of ['meals', 'theirMeals', 'mealLogs', 'mealPics', 'mealsAsked']) delete kept[name];
+      for (const name of ['meals', 'theirMeals', 'mealLogs', 'mealPics', 'mealsAsked', 'market', 'marketTicks', 'marketExtras']) delete kept[name];
       localStorage.setItem(key, JSON.stringify(kept));
     }
   });
@@ -34,6 +34,29 @@ test('a phone with data from before there were meals opens as usual', async ({ a
   await expect(page.getByText(/^Go online once to get your meals/)).toBeVisible();
   await page.context().setOffline(false);
   await expect(page.locator('.mrow-main').first()).toBeVisible({ timeout: 15_000 });
+});
+
+test('a phone with data from before there was a market opens as usual', async ({ ama, open }) => {
+  const page = await open(ama);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await page.evaluate(() => {
+    const food = JSON.parse(localStorage.getItem('fitplate:food'));
+    food.foods = food.foods.map(({ id, name, category, unit }) => ({ id, name, category, unit, keeps: 'soon' }));
+    localStorage.setItem('fitplate:food', JSON.stringify(food));
+    for (const key of Object.keys(localStorage).filter(k => /:(own|copies)$/.test(k))) {
+      const kept = JSON.parse(localStorage.getItem(key));
+      for (const name of ['market', 'marketTicks', 'marketExtras']) delete kept[name];
+      if (kept.choices) { delete kept.choices.shopFor; delete kept.choices.folded; }
+      localStorage.setItem(key, JSON.stringify(kept));
+    }
+  });
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.locator('.tl.meal, .now-block.tang').first()).toBeVisible();
+  for (const name of ['Train', 'Recovery', 'Meals', 'You', 'Market']) await tab(page, name);
+  await expect(page.getByText(/^Go online once to get your market list/)).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.locator('.stall .shop-row').first()).toBeVisible({ timeout: 15_000 });
 });
 
 test('two workouts without a connection are both sent later', async ({ ama, open }) => {

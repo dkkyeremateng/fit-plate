@@ -1,0 +1,69 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+
+	"fitplate/internal/market"
+)
+
+func readMarket(ctx context.Context, q querier, t *Table) (*market.Market, error) {
+	var state market.State
+	var raw string
+	err := q.QueryRowContext(ctx, "SELECT state FROM kitchen_markets WHERE kitchen_id = ?", t.Kitchen).Scan(&raw)
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &state)
+	} else if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return market.New(state, t.Today, t.Eaters(), t.Plan), err
+}
+
+// Market reads the market lists of someone's kitchen, moved on to this week.
+func (s *Store) Market(ctx context.Context, userID, today string) (*market.Market, error) {
+	t, err := s.Table(ctx, userID, today)
+	if err != nil {
+		return nil, err
+	}
+	m, err := readMarket(ctx, s.db, t)
+	if err != nil || !m.Behind() {
+		return m, err
+	}
+	return s.changeMarket(ctx, userID, today, func(*market.Market) error { return nil })
+}
+
+// ChangeMarket changes what a kitchen remembers. Two people changing it at the same moment take turns.
+func (s *Store) ChangeMarket(ctx context.Context, userID, today string, change func(*market.Market) error) (*market.Market, error) {
+	if _, err := s.Table(ctx, userID, today); err != nil { // plans what has nothing yet
+		return nil, err
+	}
+	return s.changeMarket(ctx, userID, today, change)
+}
+
+func (s *Store) changeMarket(ctx context.Context, userID, today string, change func(*market.Market) error) (m *market.Market, err error) {
+	return m, s.write(ctx, func(tx *sql.Tx) error {
+		kitchen, err := s.kitchenOf(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		t, err := readTable(ctx, tx, userID, kitchen, today)
+		if err != nil {
+			return err
+		}
+		if m, err = readMarket(ctx, tx, t); err != nil {
+			return err
+		}
+		m.MoveOn()
+		if err := change(m); err != nil {
+			return err
+		}
+		raw, err := json.Marshal(m.State)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO kitchen_markets (kitchen_id, state) VALUES (?, ?) ON CONFLICT DO UPDATE SET state = excluded.state", kitchen, string(raw))
+		return err
+	})
+}

@@ -353,7 +353,7 @@ func (s *Store) AskKitchen(ctx context.Context, userID string, ask bool) error {
 	})
 }
 
-// JoinKitchen moves someone into the kitchen of the partner who asked. Their own plan goes. ErrNotFound means nobody asked.
+// JoinKitchen moves someone into the kitchen of the partner who asked. Their own plan and market list go. ErrNotFound means nobody asked.
 func (s *Store) JoinKitchen(ctx context.Context, userID string) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		p, err := readPartner(ctx, tx, userID)
@@ -384,7 +384,7 @@ func (s *Store) JoinKitchen(ctx context.Context, userID string) error {
 	})
 }
 
-// LeaveKitchen gives someone their own kitchen again, with a copy of the plan. Doing it alone changes nothing.
+// LeaveKitchen gives someone their own kitchen again, with a copy of the plan and the market list. Doing it alone changes nothing.
 func (s *Store) LeaveKitchen(ctx context.Context, userID string) error {
 	return s.write(ctx, func(tx *sql.Tx) error { return s.leaveKitchen(ctx, tx, userID) })
 }
@@ -409,7 +409,10 @@ func (s *Store) leaveKitchen(ctx context.Context, tx *sql.Tx, userID string) err
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO kitchen_weeks (kitchen_id, monday, turn) SELECT ?, monday, turn FROM kitchen_weeks WHERE kitchen_id = ?", own, old)
+	if _, err := tx.ExecContext(ctx, "INSERT INTO kitchen_weeks (kitchen_id, monday, turn) SELECT ?, monday, turn FROM kitchen_weeks WHERE kitchen_id = ?", own, old); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO kitchen_markets (kitchen_id, state) SELECT ?, state FROM kitchen_markets WHERE kitchen_id = ?", own, old)
 	return err
 }
 

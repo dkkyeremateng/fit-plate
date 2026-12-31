@@ -2,8 +2,8 @@ import type { Data, Done, Me } from './types';
 
 // Everything the app knows, kept on the phone so a workout never needs a connection.
 // `copies` came from the API and can be fetched again. `own` was made here, and is only safe once it has been sent.
-const copies: (keyof Data)[] = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress', 'recovery', 'meals', 'theirMeals', 'sharing', 'invite', 'theirs', 'notes'];
-const own: (keyof Data)[] = ['draft', 'outbox', 'done', 'earlier', 'choices', 'mePatch', 'days', 'mealLogs', 'mealPics', 'mealsAsked', 'inviteCode', 'linkCodes', 'stale'];
+const copies: (keyof Data)[] = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress', 'recovery', 'meals', 'market', 'theirMeals', 'sharing', 'invite', 'theirs', 'notes'];
+const own: (keyof Data)[] = ['draft', 'outbox', 'done', 'earlier', 'choices', 'mePatch', 'days', 'mealLogs', 'mealPics', 'mealsAsked', 'marketTicks', 'marketExtras', 'inviteCode', 'linkCodes', 'stale'];
 const empty = (): Data => ({
   me: null, partner: null, gear: null, catalogue: null,
   plan: null,                          // what the workouts were made for, and any offer of new ones
@@ -13,6 +13,7 @@ const empty = (): Data => ({
   progress: null,                      // the answer to /v1/progress
   recovery: null,                      // the answer to /v1/recovery
   meals: null,                         // the answer to /v1/meals
+  market: null,                        // the answer to /v1/market
   theirMeals: null,                    // what your partner plans to eat, when they share it
   sharing: null,                       // what your partner can see, or null before you choose
   invite: null,                        // your open invite. The code is in inviteCode, on the phone that made it
@@ -28,13 +29,16 @@ const empty = (): Data => ({
   days: {},                            // what the API hasn't got yet: 'weights/2026-03-02' -> kg, or null to remove it. 'recovery/2026-03-02' -> only what changed
   mealLogs: {},                        // meals you logged that the API hasn't got yet, by ID. null: remove it
   mealPics: {},                        // pictures it hasn't got yet, by the ID of their log. The pictures themselves are in core/photos.ts
+  marketTicks: {},                     // ticks the API hasn't got yet: 'list/id' -> how much was bought, and when
+  marketExtras: {},                    // things you put on the market list that it hasn't got yet, by ID. null: take it off
   mealsAsked: false,                   // you said "not now" to the questions about food
   stale: false,                        // targets need fetching again
   // hiddenDemos: exercises shown without their figure. cooled: the last workout whose cool-down was done to the end
   // seenTheirs: your partner's last workout you looked at. walkedTogether: the last day you marked a walk for both
   // kept: exercises at their heaviest weight or most reps, and the weight, where you said no to a harder one
+  // shopFor: the market list on show. folded: the parts of it that are shut
   // swaps: exercises changed before starting, for the next time only: { A: { planned: use }, B: {} }
-  choices: { kept: {}, swaps: {}, together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null, seenTheirs: null, walkedTogether: null }
+  choices: { kept: {}, swaps: {}, together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null, seenTheirs: null, walkedTogether: null, shopFor: 'week', folded: {} }
 });
 
 export const data = $state(empty());

@@ -74,7 +74,7 @@ export function unlinkPartner() {
   const { name } = data.partner;
   ask({
     title: `Unlink from ${name}?`, yes: 'Unlink', no: 'Stay linked', danger: true,
-    body: `Sharing stops right away and your streak together ends. You each keep your own workouts, walks, weights and logged meals.${data.meals?.kitchen.shared ? ' You each get a copy of the planned meals.' : ''}`,
+    body: `Sharing stops right away and your streak together ends. You each keep your own workouts, walks, weights and logged meals.${data.meals?.kitchen.shared ? ' You each get a copy of the planned meals and the market list.' : ''}`,
     onYes: () => send(() => call('DELETE', '/v1/partner'), () => {
       usePartner({ partner: null, sharing: null, invite: null });
       closeSheet('partner');

@@ -3,6 +3,7 @@ import { mount } from 'svelte';
 import './look/fonts.css';
 import './look/daybook.css';
 import './look/meals.css';
+import './look/market.css';
 import './core/text';
 import App from './App.svelte';
 import { backChanged, startBack } from './core/back';

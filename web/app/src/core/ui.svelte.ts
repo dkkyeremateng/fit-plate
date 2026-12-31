@@ -3,7 +3,7 @@ import { tick } from 'svelte';
 import { backChanged } from './back';
 import { reducedMotion } from './words';
 
-export type Tab = 'today' | 'workout' | 'recovery' | 'meals' | 'progress';
+export type Tab = 'today' | 'workout' | 'recovery' | 'meals' | 'market' | 'progress';
 export interface Sheet { id: string; title: string; close: string; pop: boolean; tone?: string; onClose?: () => void }
 export interface Question { title: string; body: string; yes?: string; no: string; danger?: boolean; onYes?: () => void; onNo?: () => void }
 

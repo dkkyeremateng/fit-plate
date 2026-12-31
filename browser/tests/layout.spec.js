@@ -46,6 +46,12 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     }
     await tap(page, 'Next week');
     await fits('Next week');
+    await tab(page, 'Market');
+    await fits('Market');
+    await look(/^How long this lasts/);
+    await look('How long your food lasts');
+    await look(/^Kitchen basics$/);
+    for (const name of ['Next week', '2 weeks', 'Month']) { await tap(page, name); await fits(name); }
     await tab(page, 'Us');
     await fits('Us');
     for (const name of ['Just me', 'Kofi']) {

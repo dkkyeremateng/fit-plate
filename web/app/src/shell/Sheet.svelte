@@ -27,12 +27,15 @@
   import Swap from '../sheets/Swap.svelte';
   import Watch from '../sheets/Watch.svelte';
   import Weights from '../sheets/Weights.svelte';
+  import Basics from '../market/Basics.svelte';
+  import Keep from '../market/Keep.svelte';
   import FoodSheet from '../meals/FoodSheet.svelte';
   import Options from '../train/Options.svelte';
   // What is inside, and the colour of the top.
   const INSIDE: Record<string, [Component, string?]> = {
     account: [Account, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
     add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
+    basics: [Basics, 'tang'], keep: [Keep, 'tang'],
     block: [Block], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], log: [Log, 'tang'], picker: [Picker, 'tang'],
     partner: [Partner, 'berry'], plus: [Plus], weights: [Weights]
   };

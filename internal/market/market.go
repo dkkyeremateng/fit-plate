@@ -1,0 +1,546 @@
+// Package market works out what a kitchen has to buy from what it plans to eat, and remembers what was bought.
+// Only the sums. It saves nothing, so every app gets the same lists from the API.
+package market
+
+import (
+	"math"
+	"slices"
+
+	"fitplate/internal/meals"
+	"fitplate/internal/training"
+)
+
+// The lists. A week is also named by its Monday, so a tick made without a connection lands in the right one.
+const (
+	ThisWeek = "week"
+	NextWeek = "next"
+	TwoWeeks = "two"
+	Month    = "month"
+)
+
+// Big is a bigger shop: what keeps that long is bought once for all of it.
+type Big struct {
+	ID   string
+	Days int
+}
+
+var bigs = []Big{{TwoWeeks, 14}, {Month, 28}}
+
+func bigOf(id string) (Big, bool) {
+	i := slices.IndexFunc(bigs, func(b Big) bool { return b.ID == id })
+	if i < 0 {
+		return Big{}, false
+	}
+	return bigs[i], true
+}
+
+// IsBig says if a list is a bigger shop.
+func IsBig(id string) bool { _, ok := bigOf(id); return ok }
+
+// The places food is kept.
+const (
+	Cupboard = "cupboard"
+	Fridge   = "fridge"
+	Freezer  = "freezer"
+)
+
+const (
+	coldDays = 2 // raw fish and meat in the fridge: never longer, whatever someone is used to
+	lasting  = 28
+)
+
+// Tick is how much of something was bought, and when.
+type Tick struct {
+	Bought float64 `json:"bought"`
+	On     string  `json:"on"`
+}
+
+// Shop is a bigger shop, from the day the first thing was ticked.
+type Shop struct {
+	Start  string          `json:"start"`
+	Bought map[string]Tick `json:"bought"`
+}
+
+// Own is what a kitchen chose for a food. Was is how the one they already have is kept, until their next shop.
+type Own struct {
+	Keep *meals.Keeping `json:"keep,omitempty"`
+	Was  *meals.Keeping `json:"was,omitempty"`
+}
+
+// Basic is something for the whole house. Every is nil until someone chooses, and 0 when they don't buy it.
+type Basic struct {
+	Every *int   `json:"every,omitempty"`
+	Got   string `json:"got,omitempty"` // the last time, from lists that are over
+}
+
+// Extra is something people added themselves.
+type Extra struct {
+	ID       string `json:"id"`
+	List     string `json:"list"` // week, two or month
+	Monday   string `json:"monday,omitempty"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+	On       string `json:"on,omitempty"` // when it was bought
+}
+
+// State is what a kitchen remembers. The lists themselves are worked out each time.
+type State struct {
+	Freezer bool                       `json:"freezer,omitempty"`
+	Seen    string                     `json:"seen,omitempty"` // the last Monday the lists moved on
+	Weeks   map[string]map[string]Tick `json:"weeks,omitempty"`
+	Shops   map[string]*Shop           `json:"shops,omitempty"`
+	Keeps   map[string]*Own            `json:"keeps,omitempty"`
+	Basics  map[string]*Basic          `json:"basics,omitempty"`
+	Extras  []Extra                    `json:"extras,omitempty"`
+}
+
+// Market is a kitchen's lists on one day.
+type Market struct {
+	State
+	Today  string
+	Eaters []meals.Eater
+	Plan   meals.Days // from last week to the next
+	needs  map[string]map[string]float64
+}
+
+// New puts what a kitchen remembers next to what it plans to eat.
+func New(state State, today string, eaters []meals.Eater, plan meals.Days) *Market {
+	m := &Market{State: state, Today: today, Eaters: eaters, Plan: plan, needs: map[string]map[string]float64{}}
+	if m.Weeks == nil {
+		m.Weeks = map[string]map[string]Tick{}
+	}
+	if m.Shops == nil {
+		m.Shops = map[string]*Shop{}
+	}
+	if m.Keeps == nil {
+		m.Keeps = map[string]*Own{}
+	}
+	if m.Basics == nil {
+		m.Basics = map[string]*Basic{}
+	}
+	return m
+}
+
+func (m *Market) monday() string { return training.Monday(m.Today) }
+func (m *Market) next() string   { return training.AddDays(m.monday(), 7) }
+
+/* ---- How long food lasts ---- */
+
+// Usual is how a food is kept until someone says otherwise.
+func (m *Market) Usual(f meals.Food) meals.Keeping {
+	if f.Freezes && m.Freezer {
+		return meals.Keeping{Place: Freezer, Days: lasting}
+	}
+	return f.Keep
+}
+
+// Places lists where a food can be kept.
+func (m *Market) Places(f meals.Food) []string {
+	var list []string
+	if f.Raw == "" && !f.Chilled {
+		list = append(list, Cupboard)
+	}
+	if list = append(list, Fridge); m.Freezer {
+		list = append(list, Freezer)
+	}
+	return list
+}
+
+// DaysIn lists how long a food can last in a place. Raw fish and meat never get more than two days in the fridge.
+func DaysIn(f meals.Food, place string) []int {
+	switch {
+	case place == Freezer:
+		return []int{7, 14, lasting}
+	case f.Raw != "":
+		return []int{1, coldDays}
+	}
+	return []int{3, 7, 14, lasting}
+}
+
+// Fits says if a food can be kept like that here.
+func (m *Market) Fits(f meals.Food, k meals.Keeping) bool {
+	return slices.Contains(m.Places(f), k.Place) && slices.Contains(DaysIn(f, k.Place), k.Days)
+}
+
+// Chosen is what someone chose for a food, if anything, and whether that waits until what they have runs out.
+func (m *Market) Chosen(f meals.Food) (keep *meals.Keeping, waits, ok bool) {
+	o := m.Keeps[f.ID]
+	if o == nil {
+		return nil, false, false
+	}
+	if now, own := m.chosen(f); own {
+		keep = &now
+	}
+	waits = o.Was != nil && m.IsIn(f.ID) && m.Fits(f, *o.Was)
+	return keep, waits, keep != nil || waits
+}
+
+// chosen is what someone chose for their next shop, or how it is usually kept.
+func (m *Market) chosen(f meals.Food) (keep meals.Keeping, own bool) {
+	if o := m.Keeps[f.ID]; o != nil && o.Keep != nil && m.Fits(f, *o.Keep) {
+		return *o.Keep, true
+	}
+	return m.Usual(f), false
+}
+
+// keepOf is how a food is kept now. Something already bought keeps its place on the lists, and a change starts at the next shop.
+func (m *Market) keepOf(f meals.Food) (keep meals.Keeping, own bool) {
+	if o := m.Keeps[f.ID]; o != nil && o.Was != nil && m.IsIn(f.ID) && m.Fits(f, *o.Was) {
+		return *o.Was, *o.Was != m.Usual(f)
+	}
+	return m.chosen(f)
+}
+
+// IsIn says if something was bought and hasn't run out.
+func (m *Market) IsIn(id string) bool {
+	for _, monday := range []string{m.monday(), m.next()} {
+		if m.Weeks[monday][id].Bought > 0 {
+			return true
+		}
+	}
+	for _, b := range bigs {
+		if m.boughtBig(b.ID, m.Today)[id].Bought > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// SetKeep changes how a food is kept. Nil goes back to the usual.
+func (m *Market) SetKeep(f meals.Food, keep *meals.Keeping) {
+	o := &Own{}
+	if m.IsIn(f.ID) {
+		now, _ := m.keepOf(f)
+		o.Was = &now
+	}
+	if keep != nil && *keep != m.Usual(f) {
+		o.Keep = keep
+	}
+	if m.Keeps[f.ID] = o; o.Keep == nil && (o.Was == nil || *o.Was == m.Usual(f)) {
+		delete(m.Keeps, f.ID)
+	}
+}
+
+/* ---- The bigger shops ---- */
+
+func (m *Market) running(id, on string) bool {
+	b, _ := bigOf(id)
+	s := m.Shops[id]
+	return s != nil && on < training.AddDays(s.Start, b.Days)
+}
+
+func (m *Market) boughtBig(id, on string) map[string]Tick {
+	if m.running(id, on) {
+		return m.Shops[id].Bought
+	}
+	return nil
+}
+
+// elsewhere is what the bigger shops other than this list cover, so nothing is bought twice.
+func (m *Market) elsewhere(list string) map[string]bool {
+	have, on := map[string]bool{}, m.Today
+	if list == NextWeek {
+		on = m.next()
+	}
+	for _, b := range bigs {
+		if b.ID != list {
+			for id := range m.boughtBig(b.ID, on) {
+				have[id] = true
+			}
+		}
+	}
+	return have
+}
+
+/* ---- What the plan needs ---- */
+
+func (m *Market) day(date string) map[string]float64 {
+	if m.needs[date] == nil {
+		m.needs[date] = meals.Needs(m.Eaters, m.Plan[date])
+	}
+	return m.needs[date]
+}
+
+func (m *Market) sum(dates []string) map[string]float64 {
+	all := map[string]float64{}
+	for _, date := range dates {
+		for id, n := range m.day(date) {
+			all[id] += n
+		}
+	}
+	return all
+}
+
+func datesTo(from, to string) (list []string) {
+	for ; from <= to; from = training.AddDays(from, 1) {
+		list = append(list, from)
+	}
+	return list
+}
+
+// usual is a usual week from a Monday on: the middle of that week and the one after. Days nobody planned, before someone
+// started, don't count.
+func (m *Market) usual(monday string) map[string]float64 {
+	var days []string
+	for _, date := range datesTo(monday, training.AddDays(monday, 13)) {
+		if len(m.Plan[date]) > 0 {
+			days = append(days, date)
+		}
+	}
+	all := m.sum(days)
+	for id := range all {
+		all[id] *= 7 / float64(len(days))
+	}
+	return all
+}
+
+// buy rounds an amount up to what can be bought: whole ones of what is counted, quarter cups, 5 g.
+func buy(f meals.Food, amount float64) float64 {
+	if amount <= 0 {
+		return 0
+	}
+	up := func(step float64) float64 { return math.Ceil(amount/step-1e-6) * step }
+	unit := ""
+	if len(f.Unit) > 0 {
+		unit = f.Unit[0]
+	}
+	switch {
+	case len(unit) >= 3 && unit[:3] == "cup":
+		return up(0.25)
+	case unit == "g":
+		return up(5)
+	case unit == "tsp" || unit == "tbsp":
+		return tidy(amount)
+	}
+	return up(1)
+}
+
+func tidy(n float64) float64 { return math.Round(n*100) / 100 }
+
+/* ---- Kitchen basics ---- */
+
+// Every is how many weeks lie between two shops for a basic. 0 means they don't buy it.
+func (m *Market) Every(f meals.Food) int {
+	if b := m.Basics[f.ID]; b != nil && b.Every != nil {
+		return *b.Every
+	}
+	if f.FirstBasic {
+		return f.UsualWeeks
+	}
+	return 0
+}
+
+// SetBasic changes how often a basic is bought.
+func (m *Market) SetBasic(id string, every int) {
+	if m.Basics[id] == nil {
+		m.Basics[id] = &Basic{}
+	}
+	m.Basics[id].Every = &every
+}
+
+// lastGot is the last time a basic was bought, apart from the tick on one list. While it is ticked there, that list
+// counts from the time before, so it stays on it.
+func (m *Market) lastGot(id, except string) string {
+	got := ""
+	if b := m.Basics[id]; b != nil {
+		got = b.Got
+	}
+	for monday, ticks := range m.Weeks {
+		if monday != except {
+			got = max(got, ticks[id].On)
+		}
+	}
+	for list, shop := range m.Shops {
+		if list != except {
+			got = max(got, shop.Bought[id].On)
+		}
+	}
+	return got
+}
+
+// NextBasic is the day a basic is due again. Empty means it is due already.
+func (m *Market) NextBasic(f meals.Food) string {
+	if got := m.lastGot(f.ID, ""); got != "" {
+		if next := training.AddDays(got, m.Every(f)*7); next > m.Today {
+			return next
+		}
+	}
+	return ""
+}
+
+// withBasics adds the packs that fall in the days a list covers.
+func (m *Market) withBasics(needs map[string]float64, tickList, from string, days int) {
+	end := training.AddDays(from, days)
+	for _, f := range meals.Foods() {
+		every := m.Every(f)
+		if every == 0 {
+			continue
+		}
+		at := from
+		if got := m.lastGot(f.ID, tickList); got != "" {
+			at = max(at, training.AddDays(got, every*7))
+		}
+		for ; at < end; at = training.AddDays(at, every*7) {
+			needs[f.ID]++
+		}
+	}
+}
+
+/* ---- Changes ---- */
+
+// boughtOn is the day something was ticked on a weekly list, so the days it lasts don't move along with today.
+func (m *Market) boughtOn(monday, id string) string {
+	at := m.Weeks[monday][id].On
+	if at == "" || at > m.Today || training.AddDays(at, 7) <= m.Today {
+		return ""
+	}
+	return at
+}
+
+// Tick remembers how much of something was bought in all. 0 takes the tick away. The list is a Monday, two or month.
+// A tick that comes too late, for a week or a shop that is over, changes nothing.
+func (m *Market) Tick(list, item string, bought float64, on string) {
+	if on == "" || on > m.Today {
+		on = m.Today
+	}
+	extra := slices.IndexFunc(m.Extras, func(x Extra) bool { return x.ID == item })
+	if extra >= 0 {
+		list = m.Extras[extra].List
+	}
+	b, big := bigOf(list)
+	if big && !m.running(list, m.Today) && (bought <= 0 || training.AddDays(on, b.Days) <= m.Today) {
+		return
+	}
+	if big && !m.running(list, m.Today) {
+		m.fold(list)
+		m.Shops[list] = &Shop{Start: on, Bought: map[string]Tick{}}
+	}
+	if extra >= 0 {
+		if m.Extras[extra].On = ""; bought > 0 {
+			m.Extras[extra].On = on
+		}
+		m.closeEmpty(list)
+		return
+	}
+	if !m.IsIn(item) && m.Keeps[item] != nil {
+		if m.Keeps[item].Was = nil; m.Keeps[item].Keep == nil { // it ran out, so this is the next shop
+			delete(m.Keeps, item)
+		}
+	}
+	if !big && list != m.monday() && list != m.next() {
+		return
+	}
+	var ticks map[string]Tick
+	if big {
+		ticks = m.Shops[list].Bought
+	} else {
+		if at := m.boughtOn(list, item); at != "" {
+			on = at
+		}
+		if ticks = m.Weeks[list]; ticks == nil {
+			ticks = map[string]Tick{}
+			m.Weeks[list] = ticks
+		}
+	}
+	if bought > 0 {
+		ticks[item] = Tick{bought, on}
+	} else {
+		delete(ticks, item)
+	}
+	m.closeEmpty(list)
+}
+
+// closeEmpty ends a bigger shop when its last tick is taken away.
+func (m *Market) closeEmpty(list string) {
+	s := m.Shops[list]
+	if s != nil && len(s.Bought) == 0 && !slices.ContainsFunc(m.Extras, func(x Extra) bool { return x.List == list && x.On >= s.Start }) {
+		delete(m.Shops, list)
+	}
+}
+
+// fold remembers when basics were bought from a list that is over.
+func (m *Market) fold(list string) {
+	ticks := m.Weeks[list]
+	if s := m.Shops[list]; s != nil {
+		ticks = s.Bought
+	}
+	for id, t := range ticks {
+		if f, ok := meals.FindFood(id); ok && f.UsualWeeks > 0 {
+			if m.Basics[id] == nil {
+				m.Basics[id] = &Basic{}
+			}
+			m.Basics[id].Got = max(m.Basics[id].Got, t.On)
+		}
+	}
+}
+
+// HasExtra says if someone added that.
+func (m *Market) HasExtra(id string) bool {
+	return slices.ContainsFunc(m.Extras, func(x Extra) bool { return x.ID == id })
+}
+
+// Add puts something people thought of themselves on a list, or changes it.
+func (m *Market) Add(x Extra) {
+	if !IsBig(x.List) {
+		x.List, x.Monday = ThisWeek, max(x.List, m.monday())
+	}
+	if i := slices.IndexFunc(m.Extras, func(old Extra) bool { return old.ID == x.ID }); i >= 0 {
+		x.On = m.Extras[i].On
+		m.Extras[i] = x
+		return
+	}
+	m.Extras = append(m.Extras, x)
+}
+
+// Remove takes it off again.
+func (m *Market) Remove(id string) {
+	i := slices.IndexFunc(m.Extras, func(x Extra) bool { return x.ID == id })
+	if i < 0 {
+		return
+	}
+	list := m.Extras[i].List
+	m.Extras = slices.Delete(m.Extras, i, i+1)
+	m.closeEmpty(list)
+}
+
+// Behind says if a new week began since the lists last moved on.
+func (m *Market) Behind() bool { return m.Seen < m.monday() }
+
+// MoveOn starts a new week. What was ticked for next week is this week's now, because ticks go by their Monday.
+func (m *Market) MoveOn() {
+	if !m.Behind() {
+		return
+	}
+	now, was := m.monday(), m.Seen
+	// A new week's meals need slightly other amounts. That alone never sends anyone back to the shop for what a bigger one covers.
+	for _, b := range bigs {
+		if !m.running(b.ID, m.Today) {
+			continue
+		}
+		var before map[string]float64
+		if was == training.AddDays(now, -7) {
+			before = m.bigNeeds(b, was)
+		}
+		after := m.bigNeeds(b, now)
+		for id, t := range m.Shops[b.ID].Bought {
+			f, _ := meals.FindFood(id)
+			if before == nil || before[id] > 0 && t.Bought >= buy(f, before[id]) {
+				t.Bought = max(t.Bought, buy(f, after[id]))
+				m.Shops[b.ID].Bought[id] = t
+			}
+		}
+	}
+	for monday := range m.Weeks {
+		if monday < now {
+			m.fold(monday)
+			delete(m.Weeks, monday)
+		}
+	}
+	m.Extras = slices.DeleteFunc(m.Extras, func(x Extra) bool { return x.List == ThisWeek && x.On != "" && x.Monday < now && x.On < now })
+	for i, x := range m.Extras {
+		if x.List == ThisWeek && x.On == "" {
+			m.Extras[i].Monday = max(x.Monday, now)
+		}
+	}
+	m.Seen = now
+}
