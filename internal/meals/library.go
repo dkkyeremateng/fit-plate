@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
+	"unicode"
 )
 
 //go:embed library.json
@@ -84,6 +86,17 @@ type Amount struct {
 	Amount float64 `json:"amount"`
 }
 
+// namedIn says if a recipe names a food.
+func (f Food) namedIn(steps []string) bool {
+	name, _, _ := strings.Cut(strings.ToLower(f.Name), ",")
+	name, _, _ = strings.Cut(name, " (")
+	name = strings.TrimSuffix(strings.TrimPrefix(name, "iodised "), " bags")
+	return slices.ContainsFunc(steps, func(step string) bool {
+		words := strings.FieldsFunc(strings.ToLower(step), func(r rune) bool { return !unicode.IsLetter(r) })
+		return strings.Contains(" "+strings.Join(words, " ")+" ", " "+name+" ")
+	})
+}
+
 // Side is the cooked part of a plate that each person gets their own amount of.
 type Side struct {
 	ID    string   `json:"id"`
@@ -96,6 +109,14 @@ type Side struct {
 	Most  float64  `json:"most"`             // the biggest portion
 	InPot bool     `json:"in_pot,omitempty"` // cooks in the stew, so it only goes with its own meal
 	How   string   `json:"how"`
+
+	Basics []Pinch `json:"basics,omitempty"`
+}
+
+// Pinch is a kitchen basic that the steps use without counting it, such as salt.
+type Pinch struct {
+	Food string `json:"food"`
+	Much string `json:"much"` // in words
 }
 
 // AvoidFood is something people can say they don't eat, with every food that has it or may have it.
@@ -126,6 +147,7 @@ type Meal struct {
 	Veg         string   `json:"veg"`     // the veg half of the plate, in words
 	Protein     string   `json:"protein"` // and the protein quarter
 	Ingredients []Amount `json:"ingredients"`
+	Basics      []Pinch  `json:"basics,omitempty"` // every one the steps name, so it gets bought
 	Steps       []string `json:"steps"`
 	Unknown     []string `json:"unknown,omitempty"` // foods in it that nobody knows the food values of, so its figures leave them out
 	Own         bool     `json:"own,omitempty"`     // a kitchen added it

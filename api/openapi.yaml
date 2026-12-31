@@ -1648,7 +1648,11 @@ paths:
               additionalProperties: false
               required: [every_weeks]
               properties:
-                every_weeks: { type: integer, enum: [0, 1, 2, 4, 8, 12], description: 0 means you don't buy it. }
+                every_weeks:
+                  type: integer
+                  nullable: true
+                  enum: [0, 1, 2, 4, 8, 12, null]
+                  description: '0 means you don''t buy it. Null leaves it to the app: some are always on the list when due, the others only when a planned meal uses them.'
       responses:
         '200': { $ref: '#/components/responses/Market' }
         default: { $ref: '#/components/responses/Problem' }
@@ -2870,13 +2874,14 @@ components:
             place: { type: string, enum: [cupboard, fridge, freezer] }
             days: { type: integer }
             own: { type: boolean, description: Someone in the kitchen chose this. }
+        for: { type: array, items: { type: string }, description: 'For a kitchen basic that is only here because planned meals use it: those meals.' }
     ShopFor:
       type: string
       enum: [week, two, month]
       description: 'How often the kitchen shops. With `week`, show the lists `week` and `next`. With `two` or `month`, show only that one: the fresh things for each week are on it.'
     Market:
       type: object
-      required: [today, shared, has_freezer, shop_for, lists, keeps, basics]
+      required: [today, shared, has_freezer, shop_for, lists, keeps, basics, never]
       properties:
         today: { type: string, format: date }
         shared: { type: boolean, description: Two people have this list. }
@@ -2922,12 +2927,14 @@ components:
           description: What the kitchen buys however it eats.
           items:
             type: object
-            required: [food_id, every_weeks, ticked, next_on]
+            required: [food_id, every_weeks, ticked, by_meal, next_on]
             properties:
               food_id: { type: string }
               every_weeks: { type: integer }
               ticked: { type: boolean }
+              by_meal: { type: boolean, description: 'Nobody chose how often. It is only bought because a planned meal uses it.' }
               next_on: { type: string, format: date, nullable: true, description: Null when it is due. }
+        never: { type: array, items: { type: string }, description: Kitchen basics they said they don't buy. }
     LibraryFood:
       type: object
       required: [id, name, category, unit, keep]
@@ -2960,7 +2967,7 @@ components:
             day_g: { type: number }
         spoon:
           type: object
-          description: 'For basics that are bought by the packet: how a recipe counts them, and what one of those gives. A meal never puts them on the market list.'
+          description: 'For basics that are bought by the packet: how a recipe counts them, and what one of those gives. A meal doesn''t put that amount on the market list, but a planned one can put a new pack on it.'
           required: [unit, per]
           properties:
             unit: { $ref: '#/components/schemas/Unit' }
@@ -2990,6 +2997,7 @@ components:
               takes: { type: array, items: { $ref: '#/components/schemas/FoodAmount' }, description: From the market for one unit. }
               most: { type: number }
               in_pot: { type: boolean, description: 'It cooks in the stew, so it only goes with the meals that come with it.' }
+              basics: { type: array, items: { $ref: '#/components/schemas/Pinch' } }
               how: { type: string }
         avoid:
           type: array
@@ -3032,6 +3040,13 @@ components:
               from_minute: { type: integer }
               meals_that_fit: { type: integer }
               strict: { type: boolean, description: 'Not with low carb or keto, or to lose weight.' }
+    Pinch:
+      type: object
+      description: A kitchen basic a recipe uses.
+      required: [food, much]
+      properties:
+        food: { type: string }
+        much: { type: string, description: In words., example: a pinch }
     Meal:
       type: object
       description: A recipe for two servings.
@@ -3054,6 +3069,7 @@ components:
         veg: { type: string }
         protein: { type: string }
         ingredients: { type: array, items: { $ref: '#/components/schemas/FoodAmount' } }
+        basics: { type: array, items: { $ref: '#/components/schemas/Pinch' }, description: Kitchen basics its steps use without counting them. }
         steps: { type: array, items: { type: string } }
         unknown: { type: array, items: { type: string }, description: 'Foods in it whose values nobody knows. The figures leave them out, so they are too low. Don''t show them.' }
         own: { type: boolean, description: Your kitchen added it. }

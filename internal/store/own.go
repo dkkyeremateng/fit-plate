@@ -93,7 +93,7 @@ func (s *Store) SetOwnMeal(ctx context.Context, userID, today string, meal meals
 	}, func(m *market.Market) {
 		for _, i := range meal.Foods {
 			if f, ok := m.Library.FindFood(i.Food); ok && f.Spoon != nil && m.Every(f) == 0 {
-				m.SetBasic(f.ID, f.UsualWeeks)
+				m.AnyBasic(f.ID) // they cook with it now, so a planned meal puts it on the list
 			}
 		}
 	})

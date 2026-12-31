@@ -126,6 +126,14 @@ func (l *Library) with(own Own, theirs bool) *Library {
 			meal.StarchFirst = was.StarchFirst && was.Side == m.Side
 			meal.SideAhead = was.SideAhead && was.Side == m.Side && was.Ahead == m.Ahead
 		}
+		if was, ok := l.Find(m.From); ok { // its steps still name them, and they aren't counted
+			for _, b := range was.Basics {
+				f, _ := l.FindFood(b.Food)
+				if f.namedIn(meal.Steps) && !slices.ContainsFunc(meal.Ingredients, func(i Amount) bool { return i.Food == b.Food }) {
+					meal.Basics = append(meal.Basics, b)
+				}
+			}
+		}
 		if meal.from = m.From; m.Instead && theirs {
 			meal.instead = m.From
 		}

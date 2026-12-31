@@ -72,13 +72,16 @@ test('a phone with data from before people chose how often they cook opens as us
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
   await page.evaluate(() => {
     const food = JSON.parse(localStorage.getItem('fitplate:food'));
-    for (const m of food.meals) for (const name of ['ahead', 'freezes', 'side_ahead']) delete m[name];
+    for (const m of food.meals) for (const name of ['ahead', 'freezes', 'side_ahead', 'basics']) delete m[name];
+    for (const s of food.sides) delete s.basics;
     localStorage.setItem('fitplate:food', JSON.stringify(food));
     for (const key of Object.keys(localStorage).filter(k => k.endsWith(':copies'))) {
       const { meals } = JSON.parse(localStorage.getItem(key)), kept = JSON.parse(localStorage.getItem(key));
       delete meals.pots;
       delete meals.kitchen.cooking;
       delete kept.market.shop_for;
+      delete kept.market.never;
+      for (const b of kept.market.basics) delete b.by_meal;
       for (const w of meals.weeks) for (const d of w.days) for (const m of d.meals) delete m.cook_on;
       localStorage.setItem(key, JSON.stringify({ ...kept, meals }));
     }
@@ -89,7 +92,13 @@ test('a phone with data from before people chose how often they cook opens as us
   await page.locator('.mrow-main').nth(1).click();
   await tap(page, 'Cook');
   await expect(page.getByRole('heading', { name: 'For one serving' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'From your kitchen basics' })).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await tab(page, 'Market');
+  await tap(page, 'Kitchen basics');
+  await expect(page.getByLabel('How often you buy honey')).toHaveValue('0');
+  await page.keyboard.press('Escape');
+  await tab(page, 'Meals');
   await tap(page, 'Swap lunch');
   await expect(page.getByRole('button', { name: 'Pick one for me' })).toBeVisible();
   await page.keyboard.press('Escape');

@@ -25,7 +25,8 @@ type Row struct {
 	CookBy  string
 	KeepOut *float64 // of what goes in the freezer: how much is for the next days
 	Keep    meals.Keeping
-	OwnKeep bool // someone chose it
+	OwnKeep bool     // someone chose it
+	For     []string // the meals it is for, when a basic is only bought because of them
 }
 
 // Done says if it is bought.
@@ -108,7 +109,11 @@ func (m *Market) weekRows(list string) []Row {
 	m.withBasics(needs, s.first, s.from, len(datesTo(s.from, s.to)))
 	for _, f := range m.Library.Foods {
 		if needs[f.ID] > 0 && !have[f.ID] && f.Raw == "" {
-			rows = append(rows, m.row(f, needs[f.ID], s.first, m.Weeks[s.first][f.ID]))
+			r := m.row(f, needs[f.ID], s.first, m.Weeks[s.first][f.ID])
+			if m.ByMeal(f) {
+				r.For = m.mealsFor(f, s.first, s.from, len(datesTo(s.from, s.to)))
+			}
+			rows = append(rows, r)
 		}
 	}
 	return append(rows, m.extraRows(ThisWeek, s.first)...)
@@ -296,7 +301,11 @@ func (m *Market) bigRows(b Big) []Row {
 	var rows []Row
 	for _, f := range m.Library.Foods {
 		if needs[f.ID] > 0 && m.buysOnce(f, b) && (have[f.ID].Bought > 0 || !other[f.ID]) {
-			rows = append(rows, m.row(f, needs[f.ID], b.ID, have[f.ID]))
+			r := m.row(f, needs[f.ID], b.ID, have[f.ID])
+			if m.ByMeal(f) {
+				r.For = m.mealsFor(f, b.ID, "", 0)
+			}
+			rows = append(rows, r)
 		}
 	}
 	return append(rows, m.extraRows(b.ID, b.ID)...)

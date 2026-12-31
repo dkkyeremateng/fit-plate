@@ -15,11 +15,12 @@ export interface Food {
   per?: Per; spoon?: { unit: [string, string]; per: Per }; unknown?: boolean; own?: boolean;
   shared?: boolean; like?: string; // someone added it, and it was checked for everyone
 }
-export interface Side { id: string; name: string; title: string; short: string; unit: [string, string] | null; takes: Amount[]; most: number; how: string; in_pot?: boolean }
+export interface Pinch { food: string; much: string } // a kitchen basic the steps use. Not in recipes kept from before they said so
+export interface Side { id: string; name: string; title: string; short: string; unit: [string, string] | null; takes: Amount[]; most: number; how: string; in_pot?: boolean; basics?: Pinch[] }
 export interface Avoid { id: string; name: string; words: string; foods: string[]; note?: string }
 export interface Meal {
   id: string; name: string; short_name: string; suits: Size[]; side: string; minutes: number; oil: string; tip: string; veg: string; protein: string;
-  only_chosen?: boolean; ingredients: Amount[]; steps: string[]; own?: boolean;
+  only_chosen?: boolean; ingredients: Amount[]; steps: string[]; own?: boolean; basics?: Pinch[];
   shared?: boolean; look?: string; // someone added it, and it was checked for everyone. look: the meal of ours whose drawing it has
   ahead?: number; freezes?: boolean; side_ahead?: boolean; // days it lasts in the fridge with the day it is cooked, if it can be frozen, and if its side cooks with it
   unknown?: string[]; // foods in it whose values nobody knows, so its figures are too low

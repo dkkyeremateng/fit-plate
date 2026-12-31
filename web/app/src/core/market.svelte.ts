@@ -1,11 +1,11 @@
 // The market list: what the planned meals need. The API works it out, this puts what you just did on top and into words.
 import { why } from './api';
-import { amountOf, foodOf, fraction, type Food, type Keeping, type Place } from './food.svelte';
+import { amountOf, foodOf, fraction, mealOf, type Food, type Keeping, type Place } from './food.svelte';
 import { newID } from './session.svelte';
 import { addDays, data, dayWords, save, sub, today, weekOf } from './store.svelte';
 import { market, marketBusy, syncSoon } from './sync.svelte';
 import { toast, toTop } from './ui.svelte';
-import { listWords } from './words';
+import { listWords, plural } from './words';
 import type { MarketList, MarketRow } from './types';
 
 export type ListID = MarketList['id'];
@@ -125,6 +125,8 @@ const onTrip = (r: Shown) => !!r.food?.raw && r.row.keep?.place !== 'freezer';
 export function hintOf(r: Shown): string {
   const { food, row } = r, keep = row.keep;
   if (!food || !keep) return '';
+  const meals = (row.for || []).map(id => mealOf(id)?.short_name).filter(name => !!name) as string[];
+  if (meals.length) return `For ${meals[0]}${meals.length > 1 ? ` and ${plural(meals.length - 1, 'more meal')}` : ''}`; // their names have commas of their own
   const own = keep.own ? ' (your choice)' : '';
   if (isBig(row.list)) return (keep.place === 'freezer' ? 'Freeze in weekly packs' : keep.place === 'fridge' ? 'Keep in the fridge' : food.dry ? 'Keep somewhere dry' : 'Keeps in the cupboard') + own;
   if (food.raw) {
@@ -205,9 +207,26 @@ export function setPlace(food: Food, place: Place) {
   return setKeep(food, { place, days: place === usual.place ? usual.days : place === 'freezer' ? 28 : all.includes(now.days) ? now.days : all.includes(7) ? 7 : all.at(-1)! });
 }
 
-/* ---- Kitchen basics ---- Things for the whole house that no meal works out. */
+/* ---- Kitchen basics ---- Things for the whole house. A pack lasts for weeks, so no meal works out how much. */
 export const HOW_OFTEN: [number, string][] = [[0, "We don't buy it"], [1, 'Every week'], [2, 'Every 2 weeks'], [4, 'Every month'], [8, 'Every 2 months'], [12, 'Every 3 months']];
 export const basicOf = (id: string) => data.market?.basics.find(b => b.food_id === id);
+// The choices for one. Null leaves it to the meals. What a recipe counts, like a tin of milk, comes with the meal anyway.
+export const oftenFor = (food: Food): [number | null, string][] => {
+  const words = 'When a meal needs it', [, ...weeks] = HOW_OFTEN;
+  return !food.spoon ? [[0, words], ...weeks] : food.first_basic || !data.market?.never ? HOW_OFTEN : [[null, words], ...HOW_OFTEN];
+};
+export function oftenOf(food: Food): number | null {
+  const basic = basicOf(food.id), { never } = data.market!;
+  return basic?.by_meal || !basic && never && food.spoon && !food.first_basic && !never.includes(food.id) ? null : basic?.every_weeks || 0;
+}
+// Where it is now, on the lists as this phone has them.
+export function basicWords(food: Food) {
+  const basic = basicOf(food.id), on = (id: ListID) => !!lists.find(l => l.id === id)?.rows.some(r => r.id === food.id);
+  if (!basic) return '';
+  if (basic.ticked) return 'Ticked on your list';
+  if (basic.next_on && basic.next_on >= addDays(today(), 7)) return `Next on ${shortDay(basic.next_on)}`;
+  return on('week') || !basic.by_meal ? "On this week's list" : on('next') ? "On next week's list" : '';
+}
 // For sugar and salt: what a pack comes to for each person, and whether that is over the guideline.
 export function eachDay(food: Food) {
   const every = basicOf(food.id)?.every_weeks;

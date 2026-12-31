@@ -201,6 +201,35 @@ test('people say how long food lasts in their kitchen, and what basics they buy'
   await expect(stall(page, 'Kitchen basics').getByText('Iodised salt')).toHaveCount(0);
 });
 
+test('a kitchen basic comes with the meal that uses it', async ({ ama, open }) => {
+  const today = (await ama.api('GET', '/v1/meals')).today;
+  await ama.api('PUT', `/v1/meals/plan/${today}/lunch`, { meal_id: 'jollof_chicken' });
+  const page = await open(ama), sheet = page.getByRole('dialog'), basics = stall(page, 'Kitchen basics');
+  await tab(page, 'Meals');
+  await page.locator('.mrow-main').filter({ hasText: /jollof/i }).first().click();
+  await tap(page, 'Cook');
+  const uses = page.locator('.uses');
+  await expect(uses.getByRole('heading', { name: 'From your kitchen basics' })).toBeVisible();
+  await expect(uses.getByRole('listitem').filter({ hasText: 'Vinegar' })).toContainText('1 cup for washing');
+  await expect(uses.getByRole('listitem').filter({ hasText: 'Iodised salt' })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+
+  await tab(page, 'Market');
+  await expect(basics.locator('.shop-row').filter({ hasText: 'Vinegar' })).toContainText(/For .*Jollof/);
+  await tap(page, 'Change these');
+  const choice = sheet.getByLabel('How often you buy vinegar'), honey = sheet.getByLabel('How often you buy honey');
+  await expect(choice.locator('option:checked')).toHaveText('When a meal needs it');
+  await expect(honey.locator('option:checked')).toHaveText('When a meal needs it');
+  await expect(sheet.getByLabel('How often you buy sugar').locator('option').first()).toHaveText("We don't buy it");
+  await choice.selectOption("We don't buy it");
+  await expect.poll(async () => (await ama.api('GET', '/v1/market')).never).toEqual(['vinegar']);
+  await expect(basics.getByText('Vinegar', { exact: true })).toHaveCount(0);
+  await choice.selectOption('When a meal needs it');
+  await expect.poll(async () => (await ama.api('GET', '/v1/market')).never).toEqual([]);
+  await tap(page, 'Close');
+  await expect(basics.getByText('Vinegar', { exact: true })).toBeVisible();
+});
+
 test('things people add can be taken off, and emptying the basket asks first', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Market');

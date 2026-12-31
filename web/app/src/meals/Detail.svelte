@@ -33,6 +33,15 @@
   const frozen = $derived(batch ? count(batch, 'freezer') : 0), chilled = $derived(batch && lastFrom(batch, 'fridge'));
   const amount = (p: Dished) => { const side = sideOf(p.side); return side ? withUnit(p.amount, side.unit) : `${withUnit(p.amount, ['serving', 'servings'])}`; };
   const sideNow = (id: string) => plates.filter(p => p.plate.side === id).reduce((sum, p) => sum + p.plate.amount, 0);
+  // What the steps use without counting it. A side can have a pinch of its own.
+  const basics = $derived.by(() => {
+    const list = (meal?.basics || []).map(b => ({ ...b }));
+    for (const side of batch && from ? withPot : sides) for (const b of side.basics || []) {
+      const same = list.find(x => x.food === b.food);
+      if (!same) list.push({ ...b }); else if (!same.much.includes(b.much)) same.much += `, and ${b.much} for the ${side.short}`;
+    }
+    return list;
+  });
   const foodName = (id: string) => foodOf(id)?.name || id, much = (id: string, n: number) => amountOf(id, n, potUnit(foodOf(id))), unknown = $derived(unknownIn(meal)), known = $derived(numbers() && !unknown);
   const problem = $derived(day ? plan?.misfit : data.meals?.sizes[id]?.misfit), oily = $derived(!batch && !ours && !!meal?.ingredients.some(i => /_oil$|shea_butter/.test(i.food)));
 </script>
@@ -83,6 +92,7 @@
         <ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), much(i.food, i.amount * servings))}{/each}
           {#if batch}{#each withPot as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(Math.round(sideInPot(batch, side.id) * 4) / 4, side.unit))}{/each}{/if}
           {#each batch ? [] : sides as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(sideNow(side.id), side.unit))}{/each}</ul></div>
+      {#if basics.length}<div class="uses"><h3>From your kitchen basics</h3><ul class="rule">{#each basics as b (b.food)}{@render row(b.food, foodName(b.food), b.much)}{/each}</ul></div>{/if}
       {@render foods()}
       {#if batch && !from && fresh.length}<div><h3>Fresh for this meal</h3><ul class="rule">{#each fresh as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(sideNow(side.id), side.unit))}{/each}</ul></div>{/if}
       <div class="recipe-steps"><h3>How to make it</h3>{#if meal.steps.length}<ol>{#each meal.steps as step, i (i)}<li><p>{step}</p></li>{/each}</ol>{:else}<p class="muted">No steps yet. You can add them under "Change this meal".</p>{/if}

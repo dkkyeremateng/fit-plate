@@ -133,6 +133,18 @@ func TestMarketSettings(t *testing.T) {
 	same(t, "honey", got.row("month", "honey")["amount"], 1.0)
 	ama.refused(422, "invalid", "PUT", "/v1/market/basics/honey", obj{"every_weeks": 3}, "every_weeks")
 	ama.refused(404, "not_found", "PUT", "/v1/market/basics/rice", obj{"every_weeks": 4})
+
+	// Vinegar only comes along with a meal that has it.
+	same(t, "no salad", got.row("week", "vinegar"), obj(nil))
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-04/lunch", obj{"meal_id": "jollof_chicken"})
+	got = ama.market()
+	same(t, "for the jollof", got.row("week", "vinegar")["for"], []any{"jollof_chicken"})
+	got = ama.want(200, "PUT", "/v1/market/basics/vinegar", obj{"every_weeks": 0})
+	same(t, "they don't buy it", got.row("week", "vinegar"), obj(nil))
+	same(t, "both of them", got.get("never"), []any{"sugar", "vinegar"})
+	got = ama.want(200, "PUT", "/v1/market/basics/vinegar", obj{"every_weeks": nil})
+	same(t, "with a meal again", got.row("week", "vinegar")["amount"], 1.0)
+	ama.refused(422, "invalid", "PUT", "/v1/market/basics/vinegar", obj{}, "every_weeks")
 }
 
 func TestMarketExtras(t *testing.T) {

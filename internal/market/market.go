@@ -124,7 +124,6 @@ type Market struct {
 	Plan    meals.Days // from last week to the next
 	Cooked  meals.Days // the day a planned meal is cooked, where that is another day
 	needs   map[string]map[string]float64
-	inPlan  map[string]bool // every food in the meals from this week on
 }
 
 // New puts what a kitchen remembers next to what it plans to eat.
@@ -363,37 +362,66 @@ func (m *Market) Every(f meals.Food) int {
 	if b := m.Basics[f.ID]; b != nil && b.Every != nil {
 		return *b.Every
 	}
-	if f.FirstBasic || f.Spoon != nil && m.cooked(f.ID) {
+	if f.FirstBasic || len(m.cooked(f, m.monday(), "")) > 0 {
 		return f.UsualWeeks
 	}
 	return 0
 }
 
-// cooked says if a planned meal has a food in it. A meal that was added for everyone can have honey in it, and then a
-// kitchen that never bought any needs a bottle.
-func (m *Market) cooked(id string) bool {
-	if m.inPlan == nil {
-		m.inPlan = map[string]bool{}
-		for date, day := range m.Plan {
-			for _, meal := range day {
-				if meal, ok := m.Library.Find(meal); ok && date >= m.monday() {
-					for _, i := range meal.Ingredients {
-						m.inPlan[i.Food] = true
-					}
-				}
+// ByMeal says if a basic is only bought because a planned meal has it: nobody chose how often.
+func (m *Market) ByMeal(f meals.Food) bool {
+	b := m.Basics[f.ID]
+	return !f.FirstBasic && (b == nil || b.Every == nil) && m.Every(f) > 0
+}
+
+// Never lists the basics someone said they don't buy.
+func (m *Market) Never() []string {
+	list := []string{}
+	for _, f := range m.Library.Foods {
+		if b := m.Basics[f.ID]; f.UsualWeeks > 0 && b != nil && b.Every != nil && *b.Every == 0 {
+			list = append(list, f.ID)
+		}
+	}
+	return list
+}
+
+// cooked lists the planned meals that need a basic, from one day up to another, or to the end of the plan. Some name it in
+// their steps, like vinegar to wash a salad. Others have it by the spoon, like honey, and then a kitchen that never bought
+// any needs a bottle. What is counted in tins is on the list already.
+func (m *Market) cooked(f meals.Food, from, end string) []string {
+	var list []string
+	if f.UsualWeeks == 0 {
+		return nil
+	}
+	for _, date := range slices.Sorted(maps.Keys(m.Plan)) {
+		if date < from || end != "" && date >= end {
+			continue
+		}
+		for _, time := range slices.Sorted(maps.Keys(m.Plan[date])) {
+			meal, ok := m.Library.Find(m.Plan[date][time])
+			if ok && !slices.Contains(list, meal.ID) && (slices.ContainsFunc(meal.Basics, func(b meals.Pinch) bool { return b.Food == f.ID }) ||
+				f.Spoon != nil && slices.ContainsFunc(meal.Ingredients, func(i meals.Amount) bool { return i.Food == f.ID })) {
+				list = append(list, meal.ID)
 			}
 		}
 	}
-	return m.inPlan[id]
+	return list
 }
 
-// SetBasic changes how often a basic is bought.
+// SetBasic changes how often a basic is bought. AnyBasic goes back to how it was before someone chose.
 func (m *Market) SetBasic(id string, every int) {
 	if m.Basics[id] == nil {
 		m.Basics[id] = &Basic{}
 	}
 	m.Basics[id].Every = &every
 	clear(m.needs) // what comes out of a packet isn't counted
+}
+
+func (m *Market) AnyBasic(id string) {
+	if b := m.Basics[id]; b != nil {
+		b.Every = nil
+	}
+	clear(m.needs)
 }
 
 // lastGot is the last time a basic was bought, apart from the tick on one list. While it is ticked there, that list
@@ -438,10 +466,26 @@ func (m *Market) withBasics(needs map[string]float64, tickList, from string, day
 		if got := m.lastGot(f.ID, tickList); got != "" {
 			at = max(at, training.AddDays(got, every*7))
 		}
+		if m.ByMeal(f) && len(m.mealsFor(f, tickList, from, days)) == 0 {
+			continue
+		}
 		for ; at < end; at = training.AddDays(at, every*7) {
 			needs[f.ID]++
 		}
 	}
+}
+
+// mealsFor are the meals a list buys a basic for. One that is ticked stays on its list when those days are over. A bigger
+// shop is for days that have no plan yet, so it goes by all the meals there are.
+func (m *Market) mealsFor(f meals.Food, tickList, from string, days int) []string {
+	if _, big := bigOf(tickList); big {
+		return m.cooked(f, m.monday(), "")
+	}
+	end := training.AddDays(from, days)
+	if at := m.Weeks[tickList][f.ID].On; at != "" {
+		from = min(from, at)
+	}
+	return m.cooked(f, from, end)
 }
 
 /* ---- Changes ---- */

@@ -476,3 +476,62 @@ func TestBasics(t *testing.T) {
 		t.Error("they don't buy milk")
 	}
 }
+
+// Vinegar to wash a salad is only bought for the days that have one, until someone says how often they buy it.
+func TestBasicsOfMeals(t *testing.T) {
+	at := func(s State, today string, plan meals.Days) func(string) *Row {
+		m := New(meals.BuiltIn(), s, today, []meals.Eater{{ID: "ama", Kcal: 2000, Times: []meals.Time{meals.UsualTimes()[2]}}}, plan, nil)
+		return func(list string) *Row {
+			rows := m.list(list).Rows
+			if i := slices.IndexFunc(rows, func(r Row) bool { return r.ID == "vinegar" }); i >= 0 {
+				return &rows[i]
+			}
+			return nil
+		}
+	}
+	salad := meals.Days{wed: {"lunch": "jollof_chicken"}, sun: {"lunch": beans}, "2026-03-12": {"lunch": "waakye_bowl"}, "2026-03-13": {"lunch": "jollof_chicken"}}
+	row := at(State{}, mon, salad)
+	if r := row(ThisWeek); r == nil || r.Amount != 1 || !slices.Equal(r.For, []string{"jollof_chicken"}) {
+		t.Errorf("this week: %+v", r)
+	}
+	if r := row(NextWeek); r == nil || !slices.Equal(r.For, []string{"waakye_bowl", "jollof_chicken"}) {
+		t.Errorf("next week: %+v", r)
+	}
+	if r := row(Month); r == nil || r.Amount != 2 || !slices.Equal(r.For, []string{"jollof_chicken", "waakye_bowl"}) {
+		t.Errorf("a month: %+v", r)
+	}
+	if r := at(State{}, sun, salad)(ThisWeek); r != nil {
+		t.Errorf("after the jollof: %+v", r)
+	}
+	if r := at(State{}, mon, meals.Days{wed: {"lunch": beans}})(ThisWeek); r != nil {
+		t.Errorf("no salad: %+v", r)
+	}
+
+	// Bought on Monday, it stays ticked after the jollof, and lasts for next week too.
+	got := State{Weeks: map[string]map[string]Tick{mon: {"vinegar": {1, mon}}}}
+	if r := at(got, sun, salad)(ThisWeek); r == nil || !r.Done() {
+		t.Errorf("ticked: %+v", r)
+	}
+	if r := at(got, mon, salad)(NextWeek); r != nil {
+		t.Errorf("bought last week: %+v", r)
+	}
+
+	// What someone says goes first.
+	m := New(meals.BuiltIn(), State{}, mon, nil, salad, nil)
+	vinegar, _ := m.Library.FindFood("vinegar")
+	if m.Every(vinegar) != 2 || !m.ByMeal(vinegar) || len(m.Never()) > 0 {
+		t.Error("nobody chose yet")
+	}
+	m.SetBasic("vinegar", 0)
+	if r := at(m.State, mon, salad)(ThisWeek); r != nil || m.ByMeal(vinegar) || !slices.Equal(m.Never(), []string{"vinegar"}) {
+		t.Errorf("they don't buy it: %+v", r)
+	}
+	m.SetBasic("vinegar", 4)
+	if r := at(m.State, sun, meals.Days{})(ThisWeek); r == nil || r.For != nil {
+		t.Errorf("every month, whatever they eat: %+v", r)
+	}
+	m.AnyBasic("vinegar")
+	if m.Every(vinegar) != 2 || !m.ByMeal(vinegar) {
+		t.Error("back to how it was")
+	}
+}

@@ -54,6 +54,7 @@ type marketRow struct {
 	CookBy   string        `json:"cook_by,omitempty"`
 	KeepOut  *float64      `json:"keep_out,omitempty"`
 	Keep     *keepingReply `json:"keep,omitempty"`
+	For      []string      `json:"for,omitempty"`
 }
 
 type keepingReply struct {
@@ -85,6 +86,7 @@ type basicReply struct {
 	FoodID string  `json:"food_id"`
 	Every  int     `json:"every_weeks"`
 	Ticked bool    `json:"ticked"`
+	ByMeal bool    `json:"by_meal"`
 	NextOn *string `json:"next_on"`
 }
 
@@ -97,14 +99,15 @@ func replyMarket(w http.ResponseWriter, r *http.Request, m *market.Market) error
 		Lists   []marketList `json:"lists"`
 		Keeps   []keepReply  `json:"keeps"`
 		Basics  []basicReply `json:"basics"`
-	}{Today: m.Today, Shared: len(m.Eaters) > 1, Freezer: m.Freezer, ShopFor: m.ShopFor(), Keeps: []keepReply{}, Basics: []basicReply{}}
+		Never   []string     `json:"never"`
+	}{Today: m.Today, Shared: len(m.Eaters) > 1, Freezer: m.Freezer, ShopFor: m.ShopFor(), Keeps: []keepReply{}, Basics: []basicReply{}, Never: m.Never()}
 	for _, l := range m.Lists() {
 		list := marketList{ID: l.ID, TickList: l.TickList, From: l.From, To: l.To, Started: orNil(l.Started), RanOut: orNil(l.RanOut), Rows: []marketRow{}, Covered: append([]string{}, l.Covered...), By: append([]string{}, l.By...), Short: orNil(l.Short)}
 		if l.Days > 0 {
 			list.Days = &l.Days
 		}
 		for _, x := range l.Rows {
-			row := marketRow{ID: x.ID, List: x.List, Weekly: x.Weekly, Amount: x.Amount, Before: x.Before, Bought: x.Bought, Total: x.Total, BuyOn: x.BuyOn, CookBy: x.CookBy, KeepOut: x.KeepOut}
+			row := marketRow{ID: x.ID, List: x.List, Weekly: x.Weekly, Amount: x.Amount, Before: x.Before, Bought: x.Bought, Total: x.Total, BuyOn: x.BuyOn, CookBy: x.CookBy, KeepOut: x.KeepOut, For: x.For}
 			if x.Enough != x.Amount {
 				row.Enough = x.Enough
 			}
@@ -122,7 +125,7 @@ func replyMarket(w http.ResponseWriter, r *http.Request, m *market.Market) error
 			out.Keeps = append(out.Keeps, keepReply{f.ID, keep, waits})
 		}
 		if every := m.Every(f); every > 0 {
-			out.Basics = append(out.Basics, basicReply{f.ID, every, m.IsIn(f.ID), orNil(m.NextBasic(f))})
+			out.Basics = append(out.Basics, basicReply{f.ID, every, m.IsIn(f.ID), m.ByMeal(f), orNil(m.NextBasic(f))})
 		}
 	}
 	raw, err := json.Marshal(out)
@@ -286,20 +289,25 @@ func (s *server) dropKeep(w http.ResponseWriter, r *http.Request, u store.User) 
 
 func (s *server) setBasic(w http.ResponseWriter, r *http.Request, u store.User) error {
 	var in struct {
-		Every *int `json:"every_weeks"`
+		Every json.RawMessage `json:"every_weeks"` // null isn't the same as nothing
 	}
 	if err := read(r, &in); err != nil {
 		return err
 	}
-	if in.Every == nil || !slices.Contains(basicWeeks, *in.Every) {
-		return invalid(fieldError{"every_weeks", "Use 1, 2, 4, 8 or 12 weeks, or 0 when you don't buy it."})
+	var every *int
+	if err := json.Unmarshal(in.Every, &every); err != nil || every != nil && !slices.Contains(basicWeeks, *every) {
+		return invalid(fieldError{"every_weeks", "Use 1, 2, 4, 8 or 12 weeks, 0 when you don't buy it, or null to leave it to the app."})
 	}
 	return s.changeMarket(w, r, u, func(m *market.Market) error {
 		f, ok := m.Library.FindFood(r.PathValue("food_id"))
 		if !ok || f.UsualWeeks == 0 {
 			return notFound("That isn't one of the kitchen basics.")
 		}
-		m.SetBasic(f.ID, *in.Every)
+		if every == nil {
+			m.AnyBasic(f.ID)
+		} else {
+			m.SetBasic(f.ID, *every)
+		}
 		return nil
 	})
 }

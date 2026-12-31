@@ -202,7 +202,7 @@ Stretches have `once: true`: the figure eases in and stays there, instead of sta
 In `moves.ts`, `main` lists the muscles a move is for (painted red) and `helps` the ones that help (orange). Keep them the same as in the picture.
 The source has no band row, one-kettlebell row, single-leg squat to a chair or lunge to knee drive, so `compose.py` puts those together from other moves.
 
-**Meals.** Correct foods and recipes in `internal/meals/library.json`. Never rename or remove an ID: plans and logs use them. The tests there check every recipe, and that no plan ever has a food someone avoids.
+**Meals.** Correct foods and recipes in `internal/meals/library.json`. Never rename or remove an ID: plans and logs use them. A kitchen basic that the steps name, such as vinegar, also belongs in the `basics` of that recipe, so it shows on the meal and gets bought. The tests there check every recipe, and that no plan ever has a food someone avoids.
 The pictures of the meals are drawn by `web/static/food/dishes.js` and `foods.js`. The food figures come from FAO, so keep the credit in Your account.
 
 ## Check it
