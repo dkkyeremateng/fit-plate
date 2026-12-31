@@ -117,6 +117,7 @@ type Eater struct {
 	Plans []string
 	Avoid []string
 	Times []Time
+	Taste map[string]string // meals they want More of or Never, by ID
 }
 
 func (e Eater) kcal() float64 { return float64(cmp.Or(e.Kcal, StandardKcal)) }

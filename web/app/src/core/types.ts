@@ -70,12 +70,14 @@ export interface MealSettings {
 }
 export interface Figures { kcal: number; protein_g: number; fat_g: number; carbs_g: number }
 export interface CheckIn { state: 'care' | 'none' | 'low' | 'waiting' | 'data' | 'ready'; due_on: string | null; recent_days: number; earlier_days: number; weekly_kg: number; from_kcal: number; to_kcal: number; why: string | null; see: string | null }
+export type Taste = 'more' | 'usual' | 'never'; // how often someone wants a meal planned
 export interface Meals {
   today: string; settings: MealSettings; numbers: boolean; day: Figures | null; carb_limit_g: number | null; check_in: CheckIn;
   kitchen: { shared: boolean; ask: 'me' | 'partner' | null; times: (MealTime & { me: boolean; partner: boolean })[]; cooking?: { every: number; from: string | null; next: string | null; has_freezer: boolean } };
   pots?: Pot[]; // like cooking, not in an answer kept from before there was a choice
   weeks: { monday: string; misfits: number; days: { date: string; meals: Planned[] }[] }[];
   sizes: Record<string, { plates: Record<string, Plate>; misfit: Misfit | null; suits_partner: boolean | null }>; logs: MealLog[];
+  had_before?: MealLog[]; tastes?: Record<string, { me: Taste | null; partner: Taste | null }>; // not in an answer from before you could say so
   own?: Own; // not in an answer kept from before people could add their own
 }
 export interface TheirMeals { today: string; days: { date: string; meals: { time_name: string; meal_id: string; name?: string }[] }[] }

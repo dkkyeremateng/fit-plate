@@ -23,6 +23,12 @@ const (
 	KeepNone                // start again
 )
 
+// How often someone wants a meal planned. Without either of these it is as usual.
+const (
+	More  = "more"
+	Never = "never"
+)
+
 // Order is a week to plan.
 type Order struct {
 	Library *Library
@@ -84,6 +90,7 @@ const (
 	costAgain     = 12.0 // it was planned here before
 	costNewFood   = 1.2  // one more thing to buy
 	costOffBy     = 60.0 // this many kcal away from the share of the day counts as one
+	costMore      = -8.0 // someone wants it more often
 	costMood      = 14.0 // how far one week's favourites differ from the next
 	costChance    = 4.0
 	mostTries     = 2000
@@ -207,12 +214,50 @@ func (p *planner) pool(t KitchenTime) []Meal {
 					list = append(list, m)
 				}
 			}
-			if list = instead(list); len(list) > 0 {
+			if list = wanted(instead(list), t.Who); len(list) > 0 {
 				return list
 			}
 		}
 	}
 	return nil
+}
+
+// wanted takes out what one of these people never wants planned. When that would be everything, it stays: a meal they would
+// rather not have is better than none.
+func wanted(list []Meal, who []Eater) []Meal {
+	if left := slices.DeleteFunc(slices.Clone(list), func(m Meal) bool { return Unwanted(m.ID, who) }); len(left) > 0 {
+		return left
+	}
+	return list
+}
+
+// Unwanted says if one of these people never wants a meal planned.
+func Unwanted(meal string, who []Eater) bool {
+	return slices.ContainsFunc(who, func(e Eater) bool { return e.Taste[meal] == Never })
+}
+
+func wantsMore(meal string, who []Eater) bool {
+	return slices.ContainsFunc(who, func(e Eater) bool { return e.Taste[meal] == More })
+}
+
+// Left counts the meals the app can still plan at a time when someone leaves this one out, or -1 when it doesn't plan that one then anyway.
+func (o Order) Left(time, meal string) int {
+	p, list := &planner{Order: o, plans: map[string]EatingPlan{}}, []Meal{}
+	p.Eaters = slices.Clone(o.Eaters)
+	for i, e := range p.Eaters {
+		p.plans[e.ID] = Combine(e.Plans)
+		p.Eaters[i].Taste = maps.Clone(e.Taste)
+		delete(p.Eaters[i].Taste, meal)
+	}
+	for _, t := range KitchenTimes(p.Eaters) {
+		if t.ID == time {
+			list = p.pool(t)
+		}
+	}
+	if !has(list, meal) {
+		return -1
+	}
+	return len(list) - 1
 }
 
 // instead takes out every meal that someone's own version in the list took the place of. Where theirs can't be planned, ours still is.
@@ -398,6 +443,9 @@ func (p *planner) day(day string, near map[string]bool) map[string]string {
 			if near[m.ID] {
 				cost += costNear
 			}
+			if wantsMore(m.ID, s.Who) {
+				cost += costMore
+			}
 			if p.Keep == KeepNone && p.Now[day][s.ID] == m.ID || p.Before[training.AddDays(day, -7)][s.ID] == m.ID {
 				cost += costAgain
 			}
@@ -530,7 +578,7 @@ func Pick(o Order, day, time string, lasts, roll int) string {
 			fits = append(fits, m)
 		}
 	}
-	fits = instead(fits)
+	fits = wanted(instead(fits), times[i].Who)
 	tooShort := func(m Meal) bool { return !o.Cooking.Lasts(m, lasts) }
 	if lasts > 0 && !slices.ContainsFunc(fits, func(m Meal) bool { return !tooShort(m) }) {
 		lasts = 0
@@ -541,6 +589,11 @@ func Pick(o Order, day, time string, lasts, roll int) string {
 		least = min(least, planned(m.ID))
 	}
 	fits = slices.DeleteFunc(fits, func(m Meal) bool { return planned(m.ID) > least+1 })
+	for _, m := range fits { // what someone wants more often comes up three times as easily
+		if wantsMore(m.ID, times[i].Who) {
+			fits = append(fits, m, m)
+		}
+	}
 	if len(fits) == 0 {
 		return ""
 	}

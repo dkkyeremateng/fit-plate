@@ -434,3 +434,50 @@ func TestVariety(t *testing.T) {
 		}
 	}
 }
+
+// A meal someone wants more often is there in most weeks, but still not every day. One they left out never comes.
+func TestTastes(t *testing.T) {
+	for _, every := range []int{1, 3} {
+		who := eater("a", 1900, FirstTimes())
+		count := func() map[string]int {
+			var before Days
+			weeks := map[string]int{}
+			for turn := range 30 {
+				day := training.AddDays(monday, turn*7)
+				o := Order{Library: BuiltIn(), Monday: day, Today: day, Before: before, Eaters: []Eater{who}, Leads: "a", Turn: turn, Seed: "x"}
+				if every > 1 {
+					o.Cooking = Cooking{Every: every, From: monday}
+				}
+				before = Plan(o)
+				here := map[string]int{}
+				for _, all := range before {
+					for _, id := range all {
+						here[id]++
+					}
+				}
+				for id, n := range here {
+					weeks[id]++
+					if every == 1 && who.Taste[id] == More && n > 3 {
+						t.Errorf("%s is there %d times in a week", id, n)
+					}
+				}
+			}
+			return weeks
+		}
+		usual := count()
+		for _, id := range []string{"waakye_bowl", "kontomire_agushi", "goat_light_soup", "jollof_chicken", "hausa_koko_egg"} {
+			if _, ok := BuiltIn().Find(id); !ok {
+				t.Fatalf("no %s", id)
+			}
+			who.Taste = map[string]string{id: More}
+			more := count()[id]
+			who.Taste = map[string]string{id: Never}
+			never := count()[id]
+			t.Logf("every %d, %s: usually in %d of 30 weeks, more: %d, never: %d", every, id, usual[id], more, never)
+			if more < usual[id]+8 && more < 25 || never != 0 {
+				t.Errorf("every %d, %s: usually in %d of 30 weeks, more: %d, never: %d", every, id, usual[id], more, never)
+			}
+		}
+		who.Taste = nil
+	}
+}

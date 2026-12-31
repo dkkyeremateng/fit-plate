@@ -118,6 +118,8 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 9. `PUT /v1/kitchen/cooking` says how often a kitchen cooks: every 1, 2, 3 or 7 days, and from which day. Seven needs a freezer. `pots` in `GET /v1/meals` then says what is cooked on which day and where each later meal comes from. Swapping with `whole_pot` changes all of it. When someone saves their own version of a meal that is already cooked, ask if they cooked it that way, and send `in_pot`.
 10. `PUT /v1/kitchen/meals/{id}/request` asks to add a meal for everyone, and `DELETE` takes that back. Foods have the same. The answer is under `request`, next to the meal or food. Nobody else sees it before someone who checks these has added it.
 11. When `can_review` in `GET /v1/me` is true, `GET /v1/review` has what is waiting. Send back the corrected version to add it, or a reason not to. Every change answers with the whole list. What is added comes with `GET /v1/food` from then on, with `shared`.
+12. `PUT /v1/meals/tastes/{meal_id}` says someone wants a meal planned `more` often, as `usual` or `never`. Ask before you send `change_planned`, because the food may be bought already. The answers are under `tastes`. Never guess them from what someone skips or swaps.
+13. To log something again, offer what is in `logs` and `had_before`, each thing once, with its figures filled in. For a meal in the library take today's portion instead.
 
 **The market list:** `GET /v1/market` has the four lists: this week, next week, two weeks and a month. People who share a kitchen share them, and `shop_for`, how often they shop. With `week` show this week and next week, else only the list it names. [`docs/market.md`](docs/market.md) says how they are made.
 

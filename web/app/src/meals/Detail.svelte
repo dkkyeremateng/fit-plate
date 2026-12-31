@@ -19,6 +19,7 @@
   import { changeFoods, insteadOf, openOwn } from './own.svelte';
   import { picked } from './picked.svelte';
   import Pie from './Pie.svelte';
+  import Taste from './Taste.svelte';
   let { day = '', time = '', id = '' }: { day?: string; time?: string; id?: string } = $props();
   const plan = $derived(day ? planned(day, time) : undefined), meal = $derived(mealOf(day ? plan?.meal_id : id)), slot = $derived(kitchenTimes().find(t => t.id === time)), mine = $derived(day ? plan?.plate : meal && plateFor(meal));
   // Something else was logged, so that is what shows. The planned meal is still there for whoever cooks it.
@@ -112,6 +113,7 @@
     {/if}
     {#if meal.tip}<p class="note info"><b>Tip:</b> {meal.tip}</p>{/if}
     {#if meal.shared}<p class="sm muted">Someone who uses the app added this meal. It was checked before everyone got it.</p>{/if}
+    {#if data.meals?.tastes && !meal.only_chosen}<Taste {meal} />{/if}
     {#if meal.own}<button type="button" onclick={() => openOwn('meal', meal.id)} class="btn quiet">Change this meal</button>{/if}
   </section>
   {#if day && myTimes().some(t => t.id === time)}<Mover id={time} name={slot!.name} words="You have this at" at={mealHours()[time]} />{/if}

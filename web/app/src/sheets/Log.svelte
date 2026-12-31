@@ -75,13 +75,14 @@
 
 <script lang="ts">
   import { library } from '../core/food.svelte';
-  import { AMOUNTS, clockWords, removeLog, saveLog, settings } from '../core/meals.svelte';
+  import { AMOUNTS, clockWords, hadLately, logTitle, removeLog, saveLog, settings } from '../core/meals.svelte';
   import { niceDay } from '../core/store.svelte';
   import { listWords } from '../core/words';
   import Choice from '../parts/Choice.svelte';
   import Radio from '../parts/Radio.svelte';
   import SwitchRow from '../parts/SwitchRow.svelte';
   import NumInput from '../parts/NumInput.svelte';
+  import LogPic from '../parts/LogPic.svelte';
   const d = $derived(open.now), quiet = $derived(!numbers()), first = $derived(!!d && (!!d.offer || !!d.old?.partner_first)); // first: they logged it before you
   // Only a meal that was typed in: one from the list has a portion for each of you already.
   const typed = $derived(!!d && d.what === 'other' && !d.meal_id), split = $derived(!!d && typed && d.together && d.shared && !first);
@@ -89,6 +90,13 @@
   const mine = $derived(d ? ([[d.kcal, ' kcal'], [d.protein, ' g protein'], [d.carbs, ' g carbs'], [d.fat, ' g fat']] as [number | null, string][]).filter(([n]) => n !== null).map(([n, unit]) => Math.round(Math.round(n!) * PART[d.share]) + unit) : []);
   const list = $derived([...library()!.meals].sort((a, b) => a.short_name.localeCompare(b.short_name)));
   const days = $derived(d ? [...new Set([...Array(7).keys()].map(n => addDays(today(), -n)).concat(d.date))].sort().reverse() : []);
+  // Filled in from the last time they had it. For what was typed in, that is what they had themselves then.
+  const lately = $derived(d && !d.offer && !d.old ? hadLately(d.date).filter(l => !d.plan?.meal_id || l.meal_id !== d.plan.meal_id).slice(0, 6) : []);
+  const isAgain = (l: MealLog) => !!d && (mealOf(l.meal_id) ? d.meal_id === l.meal_id : !d.meal_id && d.name === l.name);
+  function again(l: MealLog) {
+    const whole = (n?: number | null) => typeof n === 'number' ? Math.round(n / BY[l.amount]) : null, listed = mealOf(l.meal_id)?.id || '';
+    Object.assign(d!, { what: 'other', wrong: '', meal_id: listed, amount: 'all', shared: false, ...(listed ? { name: '', kcal: null, protein: null, carbs: null, fat: null } : { name: l.name, kcal: whole(l.kcal), protein: whole(l.protein_g), carbs: whole(l.carbs_g), fat: whole(l.fat_g) }) });
+  }
   async function add(event: Event & { currentTarget: HTMLInputElement }) {
     const box = event.currentTarget, file = box.files?.[0], mine = open.now;
     if (!file || !mine) return;
@@ -170,6 +178,8 @@
       <Radio name={d.plan ? 'Something else' : 'I had something'} on={d.what === 'other'} pick={() => { d.what = 'other'; }} />
       {#if d.time_id && !d.offer}<Radio name="I skipped it" about={quiet ? 'Your other meals stay as they are' : 'It counts as 0 kcal, and your other meals stay as they are'} on={d.what === 'skip'} pick={() => { d.what = 'skip'; d.wrong = ''; }} />{/if}</div>{/if}
     {#if d.what === 'other'}
+      {#if lately.length}<div class="stack" style="gap:8px"><p class="b">Have it again</p><div class="plus-meals again">{#each lately as l (l.id)}
+        <button type="button" onclick={() => again(l)} aria-pressed={isAgain(l)} class="plus-meal"><LogPic log={l} /><span class="b">{logTitle(l)}</span>{#if !quiet && !mealOf(l.meal_id) && l.kcal !== null}<span class="sm">{Math.round(l.kcal / BY[l.amount])} kcal</span>{/if}</button>{/each}</div></div>{/if}
       <label class="field-l">A meal from the list<select bind:value={d.meal_id} class="input"><option value="">Not on the list</option>{#each list as m (m.id)}<option value={m.id}>{m.short_name}</option>{/each}</select></label>
       {#if !d.meal_id}<label class="field-l">What was it?<input bind:value={d.name} maxlength="60" autocomplete="off" placeholder="Jollof and chicken, for example" class="input" /></label>
         {#if !quiet}{#if d.offer?.figures}<p class="note info">{d.who} filled in your part of the plate. Change it if you had more or less.</p>{/if}

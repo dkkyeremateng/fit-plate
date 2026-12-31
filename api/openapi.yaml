@@ -1419,6 +1419,28 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Meals' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/tastes/{meal_id}:
+    parameters:
+      - { name: meal_id, in: path, required: true, description: 'From the library, or one of your own.', schema: { type: string, maxLength: 60 }, example: waakye_bowl }
+    put:
+      tags: [Meals]
+      operationId: setTaste
+      summary: Say how often you want a meal planned
+      description: In a shared kitchen the plan is for both of you, so what either of you never wants isn't planned at times when you both eat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan]
+              additionalProperties: false
+              properties:
+                plan: { type: string, enum: [more, usual, never], description: '`more` brings it back in most weeks. `never` can answer with `too_few_meals`.' }
+                change_planned: { type: boolean, description: 'With `never`: also plan something else on the days to come that have it. What is cooked already stays.' }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/meals/logs:
     get:
       tags: [Meals]
@@ -2276,7 +2298,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, already_in_workout, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, no_freezer, cut_short, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, too_many, in_a_meal, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, already_in_workout, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, too_few_meals, no_freezer, cut_short, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, too_many, in_a_meal, server_error]
         title: { type: string }
         fields:
           type: array
@@ -3219,7 +3241,7 @@ components:
         partner_first: { type: boolean, description: "It answered your partner's `offer`, so they aren't asked about it." }
     Meals:
       type: object
-      required: [today, settings, numbers, day, carb_limit_g, check_in, kitchen, weeks, pots, sizes, logs, own]
+      required: [today, settings, numbers, day, carb_limit_g, check_in, kitchen, weeks, pots, sizes, tastes, logs, had_before, own]
       properties:
         today: { type: string, format: date }
         settings:
@@ -3354,6 +3376,16 @@ components:
               misfit: { $ref: '#/components/schemas/Misfit' }
               suits_partner: { type: boolean, nullable: true, description: Null when you plan on your own. }
         logs: { type: array, items: { $ref: '#/components/schemas/MealLog' }, description: The last two weeks. }
+        had_before: { type: array, items: { $ref: '#/components/schemas/MealLog' }, description: 'Up to 20 things you had in the ten weeks before those two that were not planned, each once, newest first. For logging one again.' }
+        tastes:
+          type: object
+          description: The meals someone wants planned more often or never. Any other one comes as usual.
+          additionalProperties:
+            type: object
+            required: [me, partner]
+            properties:
+              me: { type: string, nullable: true, enum: [more, never, null] }
+              partner: { type: string, nullable: true, enum: [more, never, null], description: Always null when you plan on your own. }
         own:
           type: object
           description: What your kitchen added. Only the people who share it get this. Put it next to the library.

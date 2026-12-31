@@ -79,6 +79,8 @@ test('a phone with data from before people chose how often they cook opens as us
     for (const key of Object.keys(localStorage).filter(k => k.endsWith(':copies'))) {
       const { meals } = JSON.parse(localStorage.getItem(key)), kept = JSON.parse(localStorage.getItem(key));
       delete meals.pots;
+      delete meals.tastes;
+      delete meals.had_before;
       delete meals.kitchen.cooking;
       delete kept.market.shop_for;
       delete kept.market.never;

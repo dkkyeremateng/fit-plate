@@ -54,6 +54,12 @@ export const extrasOn = (day: string) => logsOn(day).filter(l => !myTimes().some
 export const loggedCount = (day: string) => myTimes().filter(t => logged(day, t.id)).length;
 export const skippedCount = (day: string) => myTimes().filter(t => logged(day, t.id)?.skipped).length;
 export const loggedWords = (day: string) => `${loggedCount(day)} of ${plural(myTimes().length, 'meal')} logged${skippedCount(day) ? `, ${skippedCount(day)} skipped` : ''}`;
+// Different things they had, to log one again: first what wasn't planned, because that isn't in the plan or had to be typed in. Newest first.
+export function hadLately(day = today()) {
+  const seen = new Set<string>(), one = (l: MealLog) => { const key = mealOf(l.meal_id)?.id || l.name.toLowerCase(); return !l.skipped && !seen.has(key) && !!seen.add(key); };
+  const all = [...logs, ...(data.meals?.had_before || [])].filter(l => l.date <= day).sort((a, b) => b.date.localeCompare(a.date));
+  return [...all.filter(l => !l.planned), ...all.filter(l => l.planned)].filter(one);
+}
 export const AMOUNTS = { half: ['About half', 0.5], all: ['All of it', 1], more: ['Extra', 1.5] } as const;
 export const logTitle = (l: MealLog) => mealOf(l.meal_id)?.short_name || l.name;
 export const logWords = (l: MealLog) => l.skipped ? 'Skipped' : [l.amount === 'all' ? '' : AMOUNTS[l.amount][0], numbers() && l.kcal !== null ? `${l.kcal} kcal` : '', l.with ? `with ${l.with}` : ''].filter(Boolean).join(', ').replace(/^with/, 'With');

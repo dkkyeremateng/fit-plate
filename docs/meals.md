@@ -37,6 +37,8 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **Skipped meals.** Someone can say they skipped a meal. It counts as 0, gets a dash instead of a tick, and changes nothing else: not the other meals, the calorie target or what the kitchen cooks. A day with nothing but a skipped meal is left out of the averages. A partner never sees it.
 
+**Meals someone wants more often, or never.** For each meal in the library someone can say so. More often brings it back in most weeks, still with a day in between. Never means the app doesn't pick it, and everyone can still choose it. In a shared kitchen what either person never wants isn't planned when both eat. Two meals always stay for each meal time. Skipping or swapping a meal is never read as not liking it.
+
 ## Food
 
 - Food figures come from the FAO/INFOODS table [17] and, for a few foods, the US food database and published studies. They are estimates, and depend on how someone cooks.

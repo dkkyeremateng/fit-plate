@@ -128,6 +128,7 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("POST /v1/meals/check-in", s.answerCheckIn)
 	mine("POST /v1/meals/plan", s.planWeek)
 	mine("PUT /v1/meals/plan/{date}/{time_id}", s.pickMeal)
+	mine("PUT /v1/meals/tastes/{meal_id}", s.setTaste)
 	mine("GET /v1/meals/logs", s.listMealLogs)
 	mine("PUT /v1/meals/logs/{id}", s.saveMealLog)
 	mine("DELETE /v1/meals/logs/{id}", s.removeMealLog)

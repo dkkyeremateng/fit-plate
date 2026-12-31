@@ -447,3 +447,70 @@ test('without a fast nobody is asked when they ate', async ({ ama, open }) => {
   await expect(sheet(page).getByRole('button', { name: 'Save' })).toBeVisible();
   await expect(sheet(page).getByLabel('When did you finish eating?')).toHaveCount(0);
 });
+
+const ago = (page, n) => page.evaluate(n => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA'); }, n);
+const had = (who, date, name, more = {}) => who.api('PUT', `/v1/meals/logs/${crypto.randomUUID()}`, { date, time_id: null, time_name: 'Extra', planned: false, meal_id: null, name, amount: 'all', kcal: 380, protein_g: 9, carbs_g: 52, fat_g: 15, ...more });
+
+test('something you had before is logged again with one tap', async ({ ama, open }) => {
+  const page = await open(ama);
+  await had(ama, await ago(page, 40), 'Kelewele');
+  await had(ama, await ago(page, 41), 'kelewele', { kcal: 111 });
+  await had(ama, await ago(page, 3), 'Fried rice', { kcal: 900, protein_g: null });
+  await had(ama, await ago(page, 2), 'Waakye', { meal_id: 'waakye_bowl' });
+  await had(ama, await ago(page, 2), 'Dinner', { skipped: true, time_id: 'dinner', kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
+  await page.reload();
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Log something else' }).first().click();
+  const again = sheet(page).locator('.again button');
+  await expect(again).toHaveCount(3); // each once, and nothing they skipped
+  await expect(again.last()).toContainText('380 kcal');
+  await again.filter({ hasText: 'Waakye' }).click();
+  await expect(sheet(page).getByLabel('A meal from the list')).toHaveValue('waakye_bowl');
+  await again.filter({ hasText: 'Kelewele' }).click();
+  await expect(sheet(page).getByLabel('What was it?')).toHaveValue('Kelewele');
+  await expect(sheet(page).getByLabel('Calories, if you know them')).toHaveValue('380');
+  await expect(sheet(page).getByLabel('Carbs')).toHaveValue('52');
+  await sheet(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await says(page, 'Meal logged');
+  const date = await today(page);
+  await expect.poll(async () => (await logs(ama)).find(l => l.date === date)).toMatchObject({ name: 'Kelewele', kcal: 380, protein_g: 9, carbs_g: 52, fat_g: 15, amount: 'all' });
+  // With calories hidden the names are still there.
+  await ama.api('PATCH', '/v1/meals/settings', { hide_kcal: true });
+  await page.reload();
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Log something else' }).first().click();
+  await expect(again.first()).toContainText('Kelewele');
+  await expect(sheet(page)).not.toContainText('kcal');
+});
+
+test('a meal you want more often, and one the app should leave out', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', 'ama@example.com', 'kofi@example.com');
+  await ama.api('PUT', '/v1/kitchen/ask');
+  await kofi.api('POST', '/v1/kitchen/join');
+  const page = await open(ama), date = await ago(page, -5), at = `/v1/meals/plan/${date}`;
+  await ama.api('PUT', `${at}/lunch`, { meal_id: 'jollof_chicken' });
+  await page.reload();
+  await tab(page, 'Meals');
+  const card = name => page.locator('.library .meal-card').filter({ hasText: name }), taste = page.locator('.taste').filter({ visible: true }).last();
+  const where = async () => (await plan(ama)).filter(d => d.date >= date).flatMap(d => d.meals).filter(m => m.meal_id === 'jollof_chicken').length;
+  await card('Jollof').first().click();
+  await taste.getByRole('button', { name: 'More often' }).click();
+  await says(page, "You'll see it more often");
+  await expect(taste).toContainText('It comes back in most weeks');
+  await taste.getByRole('button', { name: 'Never' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText(/is planned (on \d days|for .+), for you and Kofi/);
+  await question(page).getByRole('button', { name: 'Keep it there' }).click();
+  await says(page, "The app won't plan it");
+  expect(await where()).toBeGreaterThan(0);
+  await taste.getByRole('button', { name: 'As usual' }).click();
+  await says(page, 'Planned as usual');
+  await taste.getByRole('button', { name: 'Never' }).click();
+  await question(page).getByRole('button', { name: 'Plan something else' }).click();
+  await says(page, 'Left out, and other meals are planned');
+  expect(await where()).toBe(0);
+  // Whoever shares the kitchen sees why.
+  const his = await open(kofi);
+  await tab(his, 'Meals');
+  await expect(his.getByRole('heading', { name: 'Left out' })).toBeVisible();
+  await expect(his.locator('.library .meal-card').filter({ hasText: 'Ama left it out' })).toHaveCount(1);
+});

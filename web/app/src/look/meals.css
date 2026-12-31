@@ -177,6 +177,10 @@
 .plus-meal .dish { width: 78px; margin-bottom: 4px; }
 .plus-meal .tock { position: absolute; right: 10px; top: 62px; }
 .plus-meal.done { background: var(--mint); }
+.again { grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); }
+.again .plus-meal { padding-inline: 4px; font-size: 14px; hyphens: auto; }
+.again .dish { width: 54px; }
+.again [aria-pressed="true"] { background: var(--act); color: var(--act-ink); }
 .foods { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: 16px; }
 .grams { margin: 8px 0; }
 .grams div { padding-top: 9px; border-top: 6px solid var(--c); display: grid; gap: 4px; }

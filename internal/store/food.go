@@ -37,6 +37,7 @@ type FoodProfile struct {
 	EatingFrom *int
 	LaterOn    *string // one day they start eating later than that, after a late meal
 	LaterFrom  *int
+	Tastes     map[string]string // meals they want more often or never, by ID. SetTaste saves them
 }
 
 // Male is for the formula and the lowest target.
@@ -44,7 +45,7 @@ func (p FoodProfile) Male() bool { return p.Sex != nil && *p.Sex == "male" }
 
 // Eater is what planning and sizing need to know.
 func (p FoodProfile) Eater() meals.Eater {
-	e := meals.Eater{ID: p.UserID, Plans: p.Plans, Avoid: p.Avoid, Times: p.Times}
+	e := meals.Eater{ID: p.UserID, Plans: p.Plans, Avoid: p.Avoid, Times: p.Times, Taste: p.Tastes}
 	if p.Kcal != nil {
 		e.Kcal = *p.Kcal
 	}
@@ -293,6 +294,20 @@ func (t *Table) fill() {
 const profileColumns = "user_id, health_condition, sex, birth_year, height_cm, activity, weight_goal, kcal_target, kcal_by_hand, hide_kcal, eating_plans, carbs_since, avoid, meal_times, hours, fast_hours, eating_from, later_on, later_from"
 
 func readProfile(ctx context.Context, q querier, userID string) (FoodProfile, error) {
+	p, err := readSettings(ctx, q, userID)
+	if err != nil {
+		return p, err
+	}
+	p.Tastes = map[string]string{}
+	return p, each(ctx, q, func(r *sql.Rows) error {
+		var meal, taste string
+		err := r.Scan(&meal, &taste)
+		p.Tastes[meal] = taste
+		return err
+	}, "SELECT meal_id, taste FROM meal_tastes WHERE user_id = ?", userID)
+}
+
+func readSettings(ctx context.Context, q querier, userID string) (FoodProfile, error) {
 	var p FoodProfile
 	var plans, avoid, times, hours string
 	err := q.QueryRowContext(ctx, "SELECT "+profileColumns+" FROM food_profiles WHERE user_id = ?", userID).Scan(&p.UserID, &p.Health, &p.Sex, &p.BirthYear, &p.HeightCm, &p.Activity, &p.Goal, &p.Kcal, &p.ByHand, &p.HideKcal,
@@ -498,6 +513,40 @@ func (s *Store) changeTable(ctx context.Context, userID, today string, change fu
 	})
 }
 
+// SetTaste says how often someone wants a meal planned: meals.More, meals.Never, or empty for as usual. With change, the days
+// to come that have a meal they never want get another one. Check looks at the kitchen with the answer in it, and can refuse.
+func (s *Store) SetTaste(ctx context.Context, userID, today, meal, taste string, change bool, check func(*Table) error) (*Table, error) {
+	return s.changeTable(ctx, userID, today, func(tx *sql.Tx, t *Table) (*Checked, error) {
+		if t.Me.Tastes[meal] = taste; taste == "" {
+			delete(t.Me.Tastes, meal)
+		}
+		if err := check(t); err != nil {
+			return nil, err
+		}
+		if change && taste == meals.Never {
+			t.leaveOut(meal)
+		}
+		if taste == "" {
+			_, err := tx.ExecContext(ctx, "DELETE FROM meal_tastes WHERE user_id = ? AND meal_id = ?", userID, meal)
+			return nil, err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO meal_tastes (user_id, meal_id, taste) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET taste = excluded.taste", userID, meal, taste)
+		return nil, err
+	})
+}
+
+// leaveOut takes a meal off the days to come of whoever is asking. What is cooked still gets eaten.
+func (t *Table) leaveOut(meal string) {
+	for day, all := range t.Plan {
+		for time, now := range all {
+			if now == meal && t.isToCome(day, time) && slices.ContainsFunc(t.Me.Times, func(x meals.Time) bool { return x.ID == time }) {
+				delete(all, time)
+				t.forget(day, time)
+			}
+		}
+	}
+}
+
 // LastChecked is the last time someone's target was set, changed or kept. Nil means never.
 func (s *Store) LastChecked(ctx context.Context, userID string) (*meals.Past, error) {
 	var p meals.Past
@@ -670,6 +719,10 @@ const logColumns = `l.id, logged_on, time_id, time_name, planned, meal_id, name,
 
 // MealLogs reads what someone ate from one day up to another, newest day first. Only ever for the person themselves.
 func (s *Store) MealLogs(ctx context.Context, userID, from, before string) ([]MealLog, error) {
+	return s.readLogs(ctx, "user_id = ? AND logged_on >= ? AND logged_on < ? ORDER BY logged_on DESC, updated_at, l.id", userID, from, before)
+}
+
+func (s *Store) readLogs(ctx context.Context, where string, args ...any) ([]MealLog, error) {
 	list := []MealLog{}
 	return list, each(ctx, s.db, func(r *sql.Rows) error {
 		var l MealLog
@@ -680,7 +733,13 @@ func (s *Store) MealLogs(ctx context.Context, userID, from, before string) ([]Me
 		}
 		list = append(list, l)
 		return err
-	}, "SELECT "+logColumns+" FROM meal_logs l LEFT JOIN meal_photos p ON p.log_id = l.id WHERE user_id = ? AND logged_on >= ? AND logged_on < ? ORDER BY logged_on DESC, updated_at, l.id", userID, from, before)
+	}, "SELECT "+logColumns+" FROM meal_logs l LEFT JOIN meal_photos p ON p.log_id = l.id WHERE "+where, args...)
+}
+
+// HadBefore lists what someone had from one day up to another that wasn't planned, each thing once with the newest log of it.
+func (s *Store) HadBefore(ctx context.Context, userID, from, before string, most int) ([]MealLog, error) {
+	return s.readLogs(ctx, `l.id IN (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY coalesce(meal_id, lower(name)) ORDER BY logged_on DESC, updated_at DESC, id) AS n
+		FROM meal_logs WHERE user_id = ? AND logged_on >= ? AND logged_on < ? AND skipped = 0 AND planned = 0) WHERE n = 1) ORDER BY logged_on DESC, updated_at DESC, l.id LIMIT ?`, userID, from, before, most)
 }
 
 // LastLogBefore is the newest day with a log before another day, or empty.

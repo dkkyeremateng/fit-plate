@@ -23,6 +23,9 @@ const (
 	mostTimes  = 8  // meals in a day
 	logDays    = 14 // days of logs that come with the plan
 	weightDays = 183
+	beforeDays = 90 // how far back something can be logged again
+	mostBefore = 20
+	fewest     = 2         // meals that stay for a meal time when someone leaves some out
 	workoutAt  = "workout" // has an hour of the day too
 )
 
@@ -249,18 +252,20 @@ type sizeReply struct {
 }
 
 type mealsReply struct {
-	Today    string               `json:"today"`
-	Settings settingsReply        `json:"settings"`
-	Numbers  bool                 `json:"numbers"` // may calories and grams be shown?
-	Day      *nutritionReply      `json:"day"`
-	Carbs    *int                 `json:"carb_limit_g"`
-	CheckIn  checkInReply         `json:"check_in"`
-	Kitchen  kitchenReply         `json:"kitchen"`
-	Weeks    []mealWeek           `json:"weeks"`
-	Pots     []batchReply         `json:"pots"`
-	Sizes    map[string]sizeReply `json:"sizes"`
-	Logs     []mealLogReply       `json:"logs"`
-	Own      ownReply             `json:"own"`
+	Today    string                `json:"today"`
+	Settings settingsReply         `json:"settings"`
+	Numbers  bool                  `json:"numbers"` // may calories and grams be shown?
+	Day      *nutritionReply       `json:"day"`
+	Carbs    *int                  `json:"carb_limit_g"`
+	CheckIn  checkInReply          `json:"check_in"`
+	Kitchen  kitchenReply          `json:"kitchen"`
+	Weeks    []mealWeek            `json:"weeks"`
+	Pots     []batchReply          `json:"pots"`
+	Sizes    map[string]sizeReply  `json:"sizes"`
+	Logs     []mealLogReply        `json:"logs"`
+	Before   []mealLogReply        `json:"had_before"`
+	Tastes   map[string]tasteReply `json:"tastes"`
+	Own      ownReply              `json:"own"`
 }
 
 func orNil(text string) *string {
@@ -393,7 +398,11 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 	if err != nil {
 		return err
 	}
-	out.Logs, out.Own = replyLogs(logs), replyOwn(u, t)
+	before, err := s.store.HadBefore(r.Context(), u.ID, training.AddDays(t.Today, -beforeDays), training.AddDays(t.Today, 1-logDays), mostBefore)
+	if err != nil {
+		return err
+	}
+	out.Logs, out.Before, out.Own, out.Tastes = replyLogs(logs), replyLogs(before), replyOwn(u, t), replyTastes(t)
 	return reply(w, out)
 }
 
@@ -862,6 +871,11 @@ func (s *server) planWeek(w http.ResponseWriter, r *http.Request, u store.User) 
 				for time, id := range t.Plan[meals.Week(weeks[at-1])[i]] {
 					t.Plan[day][time] = id
 				}
+				for _, x := range meals.KitchenTimes(t.Eaters()) { // what was left out since then doesn't come again
+					if meals.Unwanted(t.Plan[day][x.ID], x.Who) {
+						delete(t.Plan[day], x.ID)
+					}
+				}
 			}
 		default:
 			return nil, invalid(fieldError{"how", "Use again, fix or copy."})
@@ -913,6 +927,66 @@ func (s *server) pickMeal(w http.ResponseWriter, r *http.Request, u store.User) 
 		}
 		put(id)
 		return nil, nil
+	})
+	if err != nil {
+		return err
+	}
+	return s.replyMeals(w, r, u, t)
+}
+
+// tasteReply is who wants a meal more often or never. The partner's is there in a shared kitchen, because it changes both plans.
+type tasteReply struct {
+	Me      *string `json:"me"`
+	Partner *string `json:"partner"`
+}
+
+func replyTastes(t *store.Table) map[string]tasteReply {
+	out := map[string]tasteReply{}
+	put := func(p store.FoodProfile, set func(*tasteReply, *string)) {
+		for id, taste := range p.Tastes {
+			if _, ok := t.Library.Find(id); ok {
+				x := out[id]
+				set(&x, &taste)
+				out[id] = x
+			}
+		}
+	}
+	put(t.Me, func(x *tasteReply, taste *string) { x.Me = taste })
+	if t.Partner != nil {
+		put(*t.Partner, func(x *tasteReply, taste *string) { x.Partner = taste })
+	}
+	return out
+}
+
+// setTaste says how often someone wants a meal planned.
+func (s *server) setTaste(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		Plan   string `json:"plan"`
+		Change bool   `json:"change_planned"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	id, taste := r.PathValue("meal_id"), in.Plan
+	if taste == "usual" {
+		taste = ""
+	} else if taste != meals.More && taste != meals.Never {
+		return invalid(fieldError{"plan", "Use more, usual or never."})
+	}
+	t, err := s.store.SetTaste(r.Context(), u.ID, s.today(u), id, taste, in.Change, func(t *store.Table) error {
+		if _, ok := t.Library.Find(id); !ok {
+			return notFound("There is no such meal.")
+		}
+		if taste != meals.Never {
+			return nil
+		}
+		order := t.Order(training.Monday(t.Today), meals.KeepAll)
+		for _, x := range t.Me.Times {
+			if n := order.Left(x.ID, id); n >= 0 && n < fewest {
+				return problem{Status: http.StatusConflict, Code: "too_few_meals", Title: "Too few meals would be left for " + strings.ToLower(x.Name) + ". Add another one of your own first, or use one you left out again."}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return err
