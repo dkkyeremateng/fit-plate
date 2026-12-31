@@ -1,4 +1,4 @@
-import type { Keeping, MealTime } from './food.svelte';
+import type { Amount, Food, Keeping, Meal, MealTime, Size } from './food.svelte';
 import type { RecoveryDay } from './recovery.svelte';
 
 // The shapes that come from the API or are kept on the phone. Fields nobody reads are left out.
@@ -38,7 +38,7 @@ export interface Notes { cheered: string[]; shared: string[]; cheers: { workout_
 // A plate has a side in units, or a share of the whole portion when there is no side. Figures are missing on a partner's.
 export interface Plate { side: string | null; amount: number; scale: number; kcal: number; protein_g: number; fat_g: number; carbs_g: number }
 export type Dished = Pick<Plate, 'side' | 'amount' | 'scale'>;
-export interface Misfit { why: 'avoided' | 'meat' | 'starch' | 'protein' | 'carbs'; foods?: string[]; grams?: number }
+export interface Misfit { why: 'avoided' | 'meat' | 'starch' | 'protein' | 'carbs' | 'unknown'; foods?: string[]; grams?: number }
 export interface Planned { time_id: string; meal_id: string | null; plate: Plate | null; partner_plate: Dished | null; misfit: Misfit | null }
 export interface MealLog { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null }
 export interface MealSettings {
@@ -52,8 +52,15 @@ export interface Meals {
   kitchen: { shared: boolean; ask: 'me' | 'partner' | null; times: (MealTime & { me: boolean; partner: boolean })[] };
   weeks: { monday: string; misfits: number; days: { date: string; meals: Planned[] }[] }[];
   sizes: Record<string, { plates: Record<string, Plate>; misfit: Misfit | null; suits_partner: boolean | null }>; logs: MealLog[];
+  own?: Own; // not in an answer kept from before people could add their own
 }
-export interface TheirMeals { today: string; days: { date: string; meals: { time_name: string; meal_id: string }[] }[] }
+export interface TheirMeals { today: string; days: { date: string; meals: { time_name: string; meal_id: string; name?: string }[] }[] }
+// What your kitchen added: each as it is in the library, and as it was typed.
+export interface TypedFood {
+  name: string; category: string; count: string; raw?: string; has: string[]; like?: string; packet?: { kcal: number; protein: number; fat: number; carbs: number }; grams?: number; keep?: Keeping;
+}
+export interface TypedMeal { name: string; suits: Size; serves: number; foods: Amount[]; side?: string; steps: string[]; minutes: number; planned: boolean; look?: string }
+export interface Own { foods: { food: Food; typed: TypedFood }[]; meals: { meal: Meal; typed: TypedMeal; photo: string | null }[] }
 // A row of the market list. Whoever ticks it has `amount` in all. `before` belongs to an earlier trip. Empty fields are left out.
 export interface MarketRow {
   id: string; name?: string; category?: string; list: string; weekly?: boolean; amount: number; before?: number; bought?: number; enough?: number; total?: number;

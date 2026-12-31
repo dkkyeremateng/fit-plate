@@ -7,15 +7,15 @@
   const name = $derived(data.partner.name), kitchen = $derived(ready() ? data.meals!.kitchen : null);
   const askThem = () => change('PUT', '/v1/kitchen/ask', undefined, `${name} will see it on their Meals page`);
   const takeBack = () => change('DELETE', '/v1/kitchen/ask', undefined, 'Taken back');
-  const join = () => ask({ title: `Share a kitchen with ${name}?`, body: `${name}'s planned meals become the plan for both of you, and the ones planned for you go. The market list with your ticks goes too, and you both use ${name}'s. What you both logged stays.`, yes: 'Share a kitchen', no: 'Not now', onYes: () => change('POST', '/v1/kitchen/join', undefined, 'You share a kitchen now') });
-  const leave = () => ask({ title: 'Go back to your own kitchens?', body: 'You each keep a copy of the planned meals and the market list, and change your own from then on.', yes: 'Own kitchens', no: 'Keep sharing', onYes: async () => { if (await change('POST', '/v1/kitchen/leave', undefined, 'You each have your own meals now')) refresh(true); } });
+  const join = () => ask({ title: `Share a kitchen with ${name}?`, body: `${name}'s planned meals become the plan for both of you, and the ones planned for you go. The market list with your ticks goes too, and you both use ${name}'s. Meals and foods that either of you added are there for both. What you both logged stays.`, yes: 'Share a kitchen', no: 'Not now', onYes: () => change('POST', '/v1/kitchen/join', undefined, 'You share a kitchen now') });
+  const leave = () => ask({ title: 'Go back to your own kitchens?', body: 'You each keep a copy of the planned meals, the market list, and the meals and foods either of you added, and change your own from then on.', yes: 'Own kitchens', no: 'Keep sharing', onYes: async () => { if (await change('POST', '/v1/kitchen/leave', undefined, 'You each have your own meals now')) refresh(true); } });
 </script>
 
 {#if kitchen}<section class="slab"><h3>Your kitchen</h3>
   {#if kitchen.shared}<p>You and {name} plan and cook from one set of meals, each with your own portion, and shop from one list.</p><button type="button" onclick={leave} disabled={changing.busy} class="btn quiet">Go back to own kitchens</button>
   {:else}
     <p class="muted">If you eat together, you can share one set of meals. Whatever either of you swaps changes for both, and you shop from one list.</p>
-    <p class="sm muted">You would both see the planned meals and the market list, how much of each side the other gets, and when a meal doesn't suit them. Never each other's calories, targets, health answers or what you logged.</p>
+    <p class="sm muted">You would both see the planned meals, the market list, and the meals and foods you add, with their photos. Also how much of each side the other gets, and when a meal doesn't suit them. Never each other's calories, targets, health answers or what you logged.</p>
     {#if kitchen.ask === 'partner'}<p class="note info">{name} asked to share a kitchen.</p><div class="pair"><button type="button" onclick={takeBack} disabled={changing.busy} class="btn quiet">No, thanks</button><button type="button" onclick={join} disabled={changing.busy} class="btn">Share a kitchen</button></div>
     {:else if kitchen.ask === 'me'}<p class="note info">You asked {name}. They can say yes in their own app.</p><button type="button" onclick={takeBack} disabled={changing.busy} class="btn quiet">Take it back</button>
     {:else}<button type="button" onclick={askThem} disabled={changing.busy} class="btn">Ask to share a kitchen</button>{/if}{/if}

@@ -1,20 +1,25 @@
 // What the meals are made of: foods, sides, recipes and eating plans. The same for everyone, so it is kept once on each phone.
 import { call } from './api';
+import { data } from './store.svelte';
+import type { Own } from './types';
 
 export type Size = 'breakfast' | 'main' | 'snack';
 export interface Amount { food: string; amount: number }
 export type Place = 'cupboard' | 'fridge' | 'freezer';
 export interface Keeping { place: Place; days: number }
+export interface Per { grams: number; kcal: number; protein: number; fat: number; carbs: number } // what one weighs, and what 100 g has
 export interface Food {
   id: string; name: string; category: string; unit: [string, string] | null; keep: Keeping;
   raw?: 'fish' | 'shellfish' | 'chicken' | 'meat'; freezes?: boolean; chilled?: boolean; dry?: boolean; bulk?: { size: number; unit: string };
   usual_weeks?: number; first_basic?: boolean; limit?: { pack_g: number; day_g: number };
+  per?: Per; spoon?: { unit: [string, string]; per: Per }; unknown?: boolean; own?: boolean;
 }
-export interface Side { id: string; name: string; title: string; short: string; unit: [string, string] | null; takes: Amount[]; most: number; how: string }
+export interface Side { id: string; name: string; title: string; short: string; unit: [string, string] | null; takes: Amount[]; most: number; how: string; in_pot?: boolean }
 export interface Avoid { id: string; name: string; words: string; foods: string[]; note?: string }
 export interface Meal {
   id: string; name: string; short_name: string; suits: Size[]; side: string; minutes: number; oil: string; tip: string; veg: string; protein: string;
-  only_chosen?: boolean; ingredients: Amount[]; steps: string[];
+  only_chosen?: boolean; ingredients: Amount[]; steps: string[]; own?: boolean;
+  unknown?: string[]; // foods in it whose values nobody knows, so its figures are too low
 }
 export interface EatingPlan { id: string; name: string; about: string; carbs_g: number; vegetarian: boolean; health_check: boolean; under_65: boolean }
 export interface MealTime { id: string; name: string; size: Size; order: number }
@@ -25,7 +30,8 @@ const KEY = 'fitplate:food';
 class Kept { all = $state.raw<Library | null>(read()); }
 function read(): Library | null { try { return JSON.parse(localStorage.getItem(KEY)!); } catch { return null; } }
 const kept = new Kept();
-export const library = () => kept.all;
+// Ours, and what your kitchen added.
+export const library = () => all;
 export async function fetchFood() {
   const got = await call('GET', '/v1/food');
   kept.all = got;
@@ -34,8 +40,12 @@ export async function fetchFood() {
 
 export function forgetFood() { kept.all = null; localStorage.removeItem(KEY); }
 
+const none: Own = { foods: [], meals: [] };
+const own = $derived(data.meals?.own || none);
+export const ownThings = () => own;
+const all = $derived.by((): Library | null => kept.all && (own.foods.length || own.meals.length) ? { ...kept.all, foods: [...own.foods.map(x => x.food), ...kept.all.foods], meals: [...own.meals.map(x => x.meal), ...kept.all.meals] } : kept.all);
 const byId = <T extends { id: string }>(list?: T[]) => new Map((list || []).map(x => [x.id, x]));
-const meals = $derived(byId(kept.all?.meals)), sides = $derived(byId(kept.all?.sides)), foods = $derived(byId(kept.all?.foods)), avoids = $derived(byId(kept.all?.avoid));
+const meals = $derived(byId(all?.meals)), sides = $derived(byId(kept.all?.sides)), foods = $derived(byId(all?.foods)), avoids = $derived(byId(kept.all?.avoid));
 export const mealOf = (id: string | null | undefined) => id ? meals.get(id) : undefined;
 export const sideOf = (id: string | null | undefined) => id ? sides.get(id) : undefined;
 export const foodOf = (id: string) => foods.get(id);
@@ -50,8 +60,9 @@ export function fraction(n: number) {
   return `${Math.floor(quarters / 4) || ''}${PARTS[quarters % 4]}`;
 }
 export const withUnit = (n: number, unit: [string, string] | null) => unit ? `${fraction(n)} ${n <= 1 ? unit[0] : unit[1]}` : fraction(n);
-export function amountOf(id: string, n: number) {
-  const unit = foodOf(id)?.unit ?? null;
+// Sugar is bought by the bag and cooked by the spoon.
+export const potUnit = (food?: Food) => food?.spoon?.unit ?? food?.unit ?? null;
+export function amountOf(id: string, n: number, unit = foodOf(id)?.unit ?? null) {
   if (n < 0.125) return 'a little';
   if (unit?.[0] === 'g') return n >= 1000 ? `${+(n / 1000).toFixed(2)} kg` : `${Math.round(n / 5) * 5} g`;
   if (unit?.[0] === 'tsp' && n >= 3) return `${fraction(n / 3)} tbsp`;
@@ -71,5 +82,25 @@ export function wantArt() {
     console.warn('The pictures of the meals could not be loaded', error);
   });
 }
-export const dishArt = (id: string) => art.dish?.(id) || '';
-export const foodArt = (id: string) => art.food[id] || '';
+// A meal of your own looks like the one that was chosen for it, or like the closest of ours.
+export function lookFor(foods: Amount[], side = '') {
+  const score = (m: Meal) => m.ingredients.filter(i => foods.some(f => f.food === i.food)).length / Math.max(foods.length, m.ingredients.length) + (side && m.side === side ? 0.25 : 0);
+  const [best] = (kept.all?.meals || []).map((m): [string, number] => [m.id, score(m)]).sort((a, b) => b[1] - a[1]);
+  return best && best[1] >= 0.4 ? best[0] : 'plain';
+}
+const looks = $derived(new Map(own.meals.map(({ meal, typed }) => [meal.id, typed.look || lookFor(typed.foods, typed.side)])));
+export const lookOf = (id: string) => looks.get(id) || id;
+export const dishArt = (id: string) => art.dish?.(lookOf(id)) || '';
+export function photoOf(id: string | null | undefined) {
+  const mine = id && own.meals.find(x => x.meal.id === id);
+  return mine && mine.photo ? `/v1/kitchen/meals/${id}/photo?v=${mine.photo}` : '';
+}
+// A food of your own: a food we know in its name, or the one it is most like. Otherwise a bag.
+const BAG = '<path d="M24 26h32l4 38H20z" fill="#D9B98C"/><path d="M24 26h32l1 9H23z" fill="#B98F5C"/><path d="M33 31v-6a7 7 0 0 1 14 0v6" fill="none" stroke="#7A5A33" stroke-width="3" stroke-linecap="round"/>';
+function artOf(id: string) {
+  const mine = own.foods.find(x => x.food.id === id)?.typed;
+  if (!mine) return '';
+  const name = ` ${mine.name.toLowerCase().replace(/[^\p{L}]+/gu, ' ')} `, found = Object.keys(art.food).filter(key => name.includes(` ${key.replaceAll('_', ' ')} `)).sort((a, b) => b.length - a.length)[0];
+  return art.food[found || mine.like || ''] || BAG;
+}
+export const foodArt = (id: string) => art.food[id] || artOf(id);

@@ -140,6 +140,13 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("DELETE /v1/kitchen/ask", s.unaskKitchen)
 	mine("POST /v1/kitchen/join", s.joinKitchen)
 	mine("POST /v1/kitchen/leave", s.leaveKitchen)
+	mine("PUT /v1/kitchen/foods/{id}", s.setOwnFood)
+	mine("DELETE /v1/kitchen/foods/{id}", s.removeOwnFood)
+	mine("PUT /v1/kitchen/meals/{id}", s.setOwnMeal)
+	mine("DELETE /v1/kitchen/meals/{id}", s.removeOwnMeal)
+	mine("GET /v1/kitchen/meals/{id}/photo", s.getOwnPhoto)
+	mine("PUT /v1/kitchen/meals/{id}/photo", s.setOwnPhoto)
+	mine("DELETE /v1/kitchen/meals/{id}/photo", s.removeOwnPhoto)
 	mine("GET /v1/partner/meals", s.partnerMeals)
 
 	// Stops other websites from using someone's cookie. Phone apps are not affected.

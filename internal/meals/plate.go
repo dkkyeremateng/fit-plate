@@ -153,7 +153,7 @@ func (p EatingPlan) sideFor(m Meal) *Side {
 	if p.Side != "" && !m.StarchFirst {
 		id = p.Side
 	}
-	s := read().side[id]
+	s := BuiltIn().side[id] // nobody adds sides
 	return &s
 }
 
@@ -212,7 +212,14 @@ func (e Eater) plateFor(m Meal, t Time, p EatingPlan) Plate {
 	if side != nil {
 		one, fixed, step, most = side.Per.times(1), base, 0.25, side.Most
 	}
-	amount := min(most, math.Round((e.kcal()*e.share(t)-fixed.Kcal)/one.Kcal/step)*step)
+	room := e.kcal()*e.share(t) - fixed.Kcal
+	if len(m.Unknown) > 0 {
+		room = e.kcal() * e.share(t) / 2 // the rest of the plate fills the other half, as far as anyone knows
+	}
+	amount := min(most, math.Round(room/one.Kcal/step)*step)
+	if side == nil && (one.Kcal <= 0 || len(m.Unknown) > 0) {
+		amount = 1 // nothing to go by
+	}
 	if p.Carbs > 0 && one.Carbs > 0 {
 		amount = min(amount, math.Floor((p.carbLimit(m)-fixed.Carbs)/one.Carbs/step)*step)
 	}
@@ -221,7 +228,7 @@ func (e Eater) plateFor(m Meal, t Time, p EatingPlan) Plate {
 
 // Day sizes everything someone has on a day: meal time to meal. Portions shrink when the day would go over their
 // calories or a carb limit.
-func (e Eater) Day(planned map[string]string) map[string]Plate {
+func (e Eater) Day(l *Library, planned map[string]string) map[string]Plate {
 	p := Combine(e.Plans)
 	type item struct {
 		time  string
@@ -230,7 +237,7 @@ func (e Eater) Day(planned map[string]string) map[string]Plate {
 	}
 	var list []*item
 	for _, t := range e.Times {
-		if m, ok := Find(planned[t.ID]); ok {
+		if m, ok := l.Find(planned[t.ID]); ok {
 			list = append(list, &item{t.ID, m, e.plateFor(m, t, p)})
 		}
 	}
@@ -281,19 +288,19 @@ func (e Eater) Day(planned map[string]string) map[string]Plate {
 }
 
 // Needs is what one day takes from the market for everyone who eats: food to amount, before any rounding.
-func Needs(eaters []Eater, planned map[string]string) map[string]float64 {
+func Needs(l *Library, eaters []Eater, planned map[string]string) map[string]float64 {
 	need := map[string]float64{}
 	for _, e := range eaters {
-		day := e.Day(planned)
+		day := e.Day(l, planned)
 		for _, t := range e.Times {
 			plate, ok := day[t.ID]
 			if !ok {
 				continue
 			}
-			for _, i := range read().meal[plate.MealID].Ingredients { // recipes are for two servings
+			for _, i := range l.meal[plate.MealID].Ingredients { // recipes are for two servings
 				need[i.Food] += i.Amount / 2 * plate.Scale
 			}
-			for _, i := range read().side[plate.Side].Takes {
+			for _, i := range l.side[plate.Side].Takes {
 				need[i.Food] += i.Amount * plate.Amount
 			}
 		}
@@ -308,6 +315,7 @@ const (
 	NeedsStarch  = "starch"  // built around a starch they don't eat
 	TooLittle    = "protein"
 	TooManyCarbs = "carbs"
+	NotKnown     = "unknown" // some food values aren't known, so nobody can say
 )
 
 // Misfit is why a meal doesn't suit someone. The zero value means it does.
@@ -321,10 +329,11 @@ const breakfastProtein = 15 // on the high protein plan
 
 func (e Eater) avoided(m Meal, p EatingPlan) []string {
 	var found []string
-	has := m.allFoods(p.sideFor(m))
-	for _, id := range e.Avoid {
-		if slices.ContainsFunc(read().avoid[id].Foods, func(f string) bool { return slices.Contains(has, f) }) {
-			found = append(found, id)
+	side := p.sideFor(m)
+	for _, a := range BuiltIn().Avoid {
+		beside := side != nil && slices.ContainsFunc(side.Takes, func(i Amount) bool { return slices.Contains(a.Foods, i.Food) })
+		if slices.Contains(e.Avoid, a.ID) && (beside || slices.Contains(m.avoid, a.ID)) {
+			found = append(found, a.ID)
 		}
 	}
 	return found
@@ -342,6 +351,9 @@ func (e Eater) misfit(m Meal, p EatingPlan) Misfit {
 	}
 	if p.Side != "" && m.StarchFirst {
 		return Misfit{Why: NeedsStarch}
+	}
+	if (p.MealProtein > 0 || p.Carbs > 0) && len(m.Unknown) > 0 {
+		return Misfit{Why: NotKnown}
 	}
 	if p.MealProtein > 0 {
 		enough := map[string]float64{Main: p.MealProtein, Breakfast: breakfastProtein}[m.Suits[0]]

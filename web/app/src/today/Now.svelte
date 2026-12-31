@@ -1,12 +1,12 @@
 <script lang="ts">
   // The big block for what to do now: a meal or the workout.
   import { adviceToday, trainWords } from '../core/advice.svelte';
-  import { clock, leftWords, numbers, planned } from '../core/meals.svelte';
+  import { clock, kcalWords, leftWords, planned } from '../core/meals.svelte';
   import { extraWords, minutes } from '../core/pace.svelte';
   import { exercises } from '../core/session.svelte';
   import { openTab } from '../core/ui.svelte';
   import { setsDone, startWorkout } from '../core/workout.svelte';
-  import { lower, plural } from '../core/words';
+  import { lower, plural, upper } from '../core/words';
   import Figure from '../figures/Figure.svelte';
   import Dish from '../parts/Dish.svelte';
   import Icon from '../parts/Icon.svelte';
@@ -26,7 +26,7 @@
   </section>
 {:else if x.kind === 'meal'}
   <section class="now-block tang">
-    <button type="button" onclick={() => openItem(x, day)} aria-label="{x.name}, open it" class="now-top"><span class="now-words"><span class="at">{x.name}, {clock(x.at)}</span><b class="now-t">{titleOf(x)}</b>{#if x.meal}<span>{#if plate && numbers()}{plate.kcal} kcal, {plate.protein_g} g protein<br />{/if}{leftWords(x.meal.minutes)} to make</span>{/if}</span></button>
+    <button type="button" onclick={() => openItem(x, day)} aria-label="{x.name}, open it" class="now-top"><span class="now-words"><span class="at">{x.name}, {clock(x.at)}</span><b class="now-t">{titleOf(x)}</b>{#if x.meal}<span>{#if kcalWords(plate, x.meal)}{upper(kcalWords(plate, x.meal, true))}<br />{/if}{leftWords(x.meal.minutes)} to make</span>{/if}</span></button>
     {#if x.meal}<Dish id={x.meal.id} look="now-dish" />{/if}
     <div class="now-do duo-do"><button type="button" onclick={() => openLog(day, x.id)} aria-label="Log {lower(x.name)}" class="btn big">Log it</button><button type="button" onclick={() => openPicker(day, x.id)} aria-label="Swap {lower(x.name)}" class="btn big glass"><Icon name="swap" />Swap</button></div>
   </section>

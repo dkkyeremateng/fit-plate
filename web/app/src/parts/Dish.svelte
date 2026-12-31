@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The picture of a finished meal. `later`: drawn when it is about to come into view, so long lists open quickly.
-  import { dishArt, wantArt } from '../core/food.svelte';
+  // The picture of a finished meal: a drawing, or the photo someone gave their own meal. `later`: drawn when it is about to come into view, so long lists open quickly.
+  import { dishArt, photoOf, wantArt } from '../core/food.svelte';
   let { id, look = '', later = false }: { id?: string | null; look?: string; later?: boolean } = $props();
-  let near = $state(false);
+  let near = $state(false), failed = $state(''); // a photo that can't be fetched now, without a connection
+  const photo = $derived(photoOf(id));
   const art = $derived(!later || near ? dishArt(id || 'plain') : '');
   $effect(wantArt);
   function watch(node: HTMLElement) {
@@ -13,4 +14,4 @@
   }
 </script>
 
-<span class="dish {look}" {@attach watch}>{@html art}</span>
+{#if photo && photo !== failed}<span class="dish photo {look}"><img src={photo} alt="" loading="lazy" onerror={() => { failed = photo; }} /></span>{:else}<span class="dish {look}" {@attach watch}>{@html art}</span>{/if}

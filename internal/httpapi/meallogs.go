@@ -129,7 +129,7 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 	}
 	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs})
 	if errors.Is(err, store.ErrTaken) {
-		return problem{Status: http.StatusConflict, Code: "id_taken", Title: "That ID is in use. Make a new one."}
+		return idTaken
 	} else if err != nil {
 		return err
 	}
@@ -157,6 +157,10 @@ func (s *server) getMealPhoto(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	raw, tag, err := s.store.MealPhoto(r.Context(), u.ID, id)
+	return replyPicture(w, r, raw, tag, err)
+}
+
+func replyPicture(w http.ResponseWriter, r *http.Request, raw []byte, tag string, err error) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return noPhoto
 	} else if err != nil {
@@ -173,32 +177,38 @@ func (s *server) getMealPhoto(w http.ResponseWriter, r *http.Request, u store.Us
 	return nil
 }
 
-// setMealPhoto draws the picture again before keeping it. That leaves out everything a phone hides in one, such as the place and time.
+// readPicture draws a picture again before it is kept. That leaves out everything a phone hides in one, such as the place and time.
+func readPicture(r *http.Request) ([]byte, error) {
+	raw, err := io.ReadAll(r.Body)
+	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
+		return nil, problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Title: "Make the picture smaller first."}
+	} else if err != nil {
+		return nil, badRequest("The picture didn't arrive in one piece.")
+	}
+	bad := invalid(fieldError{"picture", "Send a JPEG of at most 1200 by 1200."})
+	size, kind, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || kind != "jpeg" || size.Width < 1 || size.Height < 1 || size.Width > photoSide || size.Height > photoSide {
+		return nil, bad
+	}
+	picture, err := jpeg.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return nil, bad
+	}
+	var clean bytes.Buffer
+	err = jpeg.Encode(&clean, picture, &jpeg.Options{Quality: photoGrade})
+	return clean.Bytes(), err
+}
+
 func (s *server) setMealPhoto(w http.ResponseWriter, r *http.Request, u store.User) error {
 	id, err := logID(r)
 	if err != nil {
 		return err
 	}
-	raw, err := io.ReadAll(r.Body)
-	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
-		return problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Title: "Make the picture smaller first."}
-	} else if err != nil {
-		return badRequest("The picture didn't arrive in one piece.")
-	}
-	bad := invalid(fieldError{"picture", "Send a JPEG of at most 1200 by 1200."})
-	size, kind, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || kind != "jpeg" || size.Width < 1 || size.Height < 1 || size.Width > photoSide || size.Height > photoSide {
-		return bad
-	}
-	picture, err := jpeg.Decode(bytes.NewReader(raw))
+	picture, err := readPicture(r)
 	if err != nil {
-		return bad
-	}
-	var clean bytes.Buffer
-	if err := jpeg.Encode(&clean, picture, &jpeg.Options{Quality: photoGrade}); err != nil {
 		return err
 	}
-	tag, err := s.store.SetMealPhoto(r.Context(), u.ID, id, clean.Bytes(), mostPhotos)
+	tag, err := s.store.SetMealPhoto(r.Context(), u.ID, id, picture, mostPhotos)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return notFound("Save the meal before its picture.")

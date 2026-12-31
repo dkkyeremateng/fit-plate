@@ -3,6 +3,7 @@
 package market
 
 import (
+	"maps"
 	"math"
 	"slices"
 
@@ -97,15 +98,16 @@ type State struct {
 // Market is a kitchen's lists on one day.
 type Market struct {
 	State
-	Today  string
-	Eaters []meals.Eater
-	Plan   meals.Days // from last week to the next
-	needs  map[string]map[string]float64
+	Library *meals.Library
+	Today   string
+	Eaters  []meals.Eater
+	Plan    meals.Days // from last week to the next
+	needs   map[string]map[string]float64
 }
 
 // New puts what a kitchen remembers next to what it plans to eat.
-func New(state State, today string, eaters []meals.Eater, plan meals.Days) *Market {
-	m := &Market{State: state, Today: today, Eaters: eaters, Plan: plan, needs: map[string]map[string]float64{}}
+func New(l *meals.Library, state State, today string, eaters []meals.Eater, plan meals.Days) *Market {
+	m := &Market{Library: l, State: state, Today: today, Eaters: eaters, Plan: plan, needs: map[string]map[string]float64{}}
 	if m.Weeks == nil {
 		m.Weeks = map[string]map[string]Tick{}
 	}
@@ -256,10 +258,15 @@ func (m *Market) elsewhere(list string) map[string]bool {
 
 func (m *Market) day(date string) map[string]float64 {
 	if m.needs[date] == nil {
-		m.needs[date] = meals.Needs(m.Eaters, m.Plan[date])
+		m.needs[date] = meals.Needs(m.Library, m.Eaters, m.Plan[date])
+		maps.DeleteFunc(m.needs[date], func(id string, _ float64) bool { f, _ := m.Library.FindFood(id); return m.fromPack(f) })
 	}
 	return m.needs[date]
 }
+
+// fromPack says if a meal takes something out of a packet that is bought now and then, like sugar. Then the meals of a
+// week don't put it on the list.
+func (m *Market) fromPack(f meals.Food) bool { return f.Spoon != nil || f.Own && m.Every(f) > 0 }
 
 func (m *Market) sum(dates []string) map[string]float64 {
 	all := map[string]float64{}
@@ -336,6 +343,7 @@ func (m *Market) SetBasic(id string, every int) {
 		m.Basics[id] = &Basic{}
 	}
 	m.Basics[id].Every = &every
+	clear(m.needs) // what comes out of a packet isn't counted
 }
 
 // lastGot is the last time a basic was bought, apart from the tick on one list. While it is ticked there, that list
@@ -371,7 +379,7 @@ func (m *Market) NextBasic(f meals.Food) string {
 // withBasics adds the packs that fall in the days a list covers.
 func (m *Market) withBasics(needs map[string]float64, tickList, from string, days int) {
 	end := training.AddDays(from, days)
-	for _, f := range meals.Foods() {
+	for _, f := range m.Library.Foods {
 		every := m.Every(f)
 		if every == 0 {
 			continue
@@ -465,13 +473,26 @@ func (m *Market) fold(list string) {
 		ticks = s.Bought
 	}
 	for id, t := range ticks {
-		if f, ok := meals.FindFood(id); ok && f.UsualWeeks > 0 {
+		if f, ok := m.Library.FindFood(id); ok && f.UsualWeeks > 0 {
 			if m.Basics[id] == nil {
 				m.Basics[id] = &Basic{}
 			}
 			m.Basics[id].Got = max(m.Basics[id].Got, t.On)
 		}
 	}
+}
+
+// Forget takes away everything about a food that is gone.
+func (m *Market) Forget(id string) {
+	for _, ticks := range m.Weeks {
+		delete(ticks, id)
+	}
+	for list, s := range m.Shops {
+		delete(s.Bought, id)
+		m.closeEmpty(list)
+	}
+	delete(m.Keeps, id)
+	delete(m.Basics, id)
 }
 
 // HasExtra says if someone added that.
@@ -523,7 +544,7 @@ func (m *Market) MoveOn() {
 		}
 		after := m.bigNeeds(b, now)
 		for id, t := range m.Shops[b.ID].Bought {
-			f, _ := meals.FindFood(id)
+			f, _ := m.Library.FindFood(id)
 			if before == nil || before[id] > 0 && t.Bought >= buy(f, before[id]) {
 				t.Bought = max(t.Bought, buy(f, after[id]))
 				m.Shops[b.ID].Bought[id] = t

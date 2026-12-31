@@ -6,6 +6,7 @@
   import Choice from '../parts/Choice.svelte';
   import Find from '../parts/Find.svelte';
   import FoodPic from '../parts/FoodPic.svelte';
+  import { openOwn } from '../meals/own.svelte';
   import { keeping, seeFood } from './keeping.svelte';
   let typed = $state('');
   const food = $derived(keeping.id ? foodOf(keeping.id) : undefined), both = $derived(data.market?.shared && data.partner ? ` ${data.partner.name} sees the same times.` : '');
@@ -27,9 +28,11 @@
     {#if food.raw && now.place === 'fridge'}<p class="sm muted">2 days is the most for raw fish and meat in the fridge. They can make you ill before they smell or look bad.</p>{/if}</div>
   <p class="keep-say" role="status">{buys(food, now.days, now.place)}{now.waits ? ' You already have some, so this starts at your next shop.' : ''}</p>
   {#if now.own}<button type="button" onclick={() => change('DELETE', `/keeps/${food.id}`)} disabled={changing.busy} class="btn quiet">Go back to our suggestion</button>{/if}
+  {#if food.own}<button type="button" onclick={() => openOwn('food', food.id)} class="btn quiet">Change this food</button>{/if}
   <button type="button" onclick={() => seeFood(null)} class="btn quiet">{keeping.fromAll ? 'Back to all foods' : 'See all foods'}</button>
 {:else}
   <p class="muted">These times are a guide. Change any that are different in your kitchen, and your lists follow.{both}</p>
+  <div><button type="button" onclick={() => openOwn('food')} class="chip">Add a food of your own</button></div>
   <div class="found"><Find label="Find a food" bind:value={typed} none={!list.length} />
     {#each STALLS as [category, title] (category)}{const these = $derived(list.filter(f => f.category === category))}{#if these.length}
       <section><h3 class="keep-h">{title}</h3><div class="rule">{#each these as f (f.id)}{const now = $derived(chosenKeep(f))}<button type="button" data-food={f.id} onclick={() => seeFood(f.id)} class="keep-row"><FoodPic id={f.id} /><span class="grow"><span class="b">{f.name}</span><br /><span class="sm {now.own ? 'mine' : 'muted'}">{keepWords(now)}{now.own ? ' (your choice)' : ''}</span></span></button>{/each}</div></section>{/if}{/each}</div>

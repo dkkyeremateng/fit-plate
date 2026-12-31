@@ -109,6 +109,7 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 4. Then `PUT /v1/meals/logs/{id}/photo`, if there is a picture. Make it small on the phone first. The server makes it again from its pixels, so nothing about where or when it was taken is kept. Only the person themselves can get it.
 5. Two linked people can share a kitchen: one asks, the other joins. They then have one plan, a portion each, and never see each other's figures. `GET /v1/partner/meals` has only the names of planned meals, for partners who live apart.
 6. The app only suggests, and never praises eating less. The rules and limits are health advice, in `internal/meals/calories.go`, and [`docs/meals.md`](docs/meals.md) has what they are based on. Have someone qualified check any change to them.
+7. What a kitchen added itself is under `own` in `GET /v1/meals`. Put it next to the library. A food or meal with `unknown` has values nobody knows: say so, and never show or log its figures. Change them with `PUT` and `DELETE /v1/kitchen/foods/{id}` and `/v1/kitchen/meals/{id}`, with a UUID from the phone. The server checks everything and names the field to fix. Send the photo of a meal after the meal itself.
 
 **The market list:** `GET /v1/market` has the four lists: this week, next week, two weeks and a month. People who share a kitchen share them. [`docs/market.md`](docs/market.md) says how they are made.
 

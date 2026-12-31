@@ -1,7 +1,7 @@
 <script lang="ts">
   // The week on a computer: seven columns with hours, and what you tapped at the side.
   import { minutes } from '../core/pace.svelte';
-  import { clock, eatingHours, loggedCount, logWords, minuteNow, myTimes, numbers, planned, ready } from '../core/meals.svelte';
+  import { clock, eatingHours, loggedCount, logWords, kcalWords, minuteNow, myTimes, planned, ready } from '../core/meals.svelte';
   import { DAY_NAMES } from '../core/progress.svelte';
   import { exercises } from '../core/session.svelte';
   import { data, today, weekOf } from '../core/store.svelte';
@@ -30,7 +30,7 @@
   const more = (x: Item, day: string) => {
     if (x.kind === 'workout') return x.state === 'rest' ? '' : x.done ? 'Done' : x.state === 'plan' ? '' : `${minutes()} min`;
     const plate = x.kind === 'meal' ? planned(day, x.id)?.plate : null;
-    return [x.kind === 'extra' ? '' : x.name, x.log ? lower(logWords(x.log)) : plate && numbers() ? `${plate.kcal} kcal` : ''].filter(Boolean).join(', ');
+    return [x.kind === 'extra' ? '' : x.name, x.log ? lower(logWords(x.log)) : x.kind === 'meal' ? kcalWords(plate, x.meal) : ''].filter(Boolean).join(', ');
   };
 </script>
 

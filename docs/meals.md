@@ -59,3 +59,14 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 17. Vincent, A. et al. 2020. [FAO/INFOODS Food Composition Table for Western Africa (2019)](https://openknowledge.fao.org/handle/20.500.14283/ca7779b). Rome, FAO
 18. [FAO and WHO, priority allergens](https://openknowledge.fao.org/3/cb9070en/cb9070en.pdf)
 19. [UK government, 14 allergens](https://www.gov.uk/government/publications/food-allergy-and-intolerance-advice-for-consumers/food-allergy-and-intolerance-advice-for-consumers)
+
+## What people add themselves
+
+In `own.go`. A kitchen can add foods and meals. Only the people who share it see them. They sit next to the library, so plans, portions, foods to avoid and the market list treat them the same way.
+
+- Food values come from a similar food in the library or from the packet. Without either they are not known, and the app never guesses. A meal with such a food shows no figures, is logged without them, and is only planned when someone chooses it.
+- The figures from a packet have to fit together: 4 kcal for each gram of protein and carbs and 9 for fat, within 35% or 60 kcal. That also finds kJ typed as kcal.
+- Raw fish and meat keep for 2 days in the fridge, whatever anyone types.
+- A meal is saved as it was typed, for as many people as it feeds, and worked out for two like the other recipes.
+- When two people join their kitchens, both have everything. When they part, both keep a copy.
+- Stock cubes count as something that may have milk, wheat and soya. That is a cautious choice and not from a checked source.

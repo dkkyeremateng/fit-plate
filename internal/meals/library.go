@@ -39,6 +39,23 @@ type Food struct {
 	UsualWeeks int    `json:"usual_weeks,omitempty"` // how long one lasts two people
 	FirstBasic bool   `json:"first_basic,omitempty"` // on the list until someone says they don't buy it
 	Limit      *Limit `json:"limit,omitempty"`
+	Spoon      *Spoon `json:"spoon,omitempty"`   // a basic that is bought by the packet and cooked by the spoon
+	Unknown    bool   `json:"unknown,omitempty"` // nobody knows its food values
+	Own        bool   `json:"own,omitempty"`     // a kitchen added it
+}
+
+// Spoon is how a recipe counts something that is bought by the packet, and what one of those gives.
+type Spoon struct {
+	Unit []string `json:"unit"`
+	Per  Per      `json:"per"`
+}
+
+// inPot is what one unit of a food gives in a recipe. Nil counts for nothing.
+func (f Food) inPot() *Per {
+	if f.Spoon != nil {
+		return &f.Spoon.Per
+	}
+	return f.Per
 }
 
 // Keeping is where a food is kept and how many days it lasts there. 28 is a month or more.
@@ -73,8 +90,9 @@ type Side struct {
 	Short string   `json:"short"`
 	Unit  []string `json:"unit"`
 	Per   Per      `json:"per"`
-	Takes []Amount `json:"takes"` // from the market, for one unit
-	Most  float64  `json:"most"`  // the biggest portion
+	Takes []Amount `json:"takes"`            // from the market, for one unit
+	Most  float64  `json:"most"`             // the biggest portion
+	InPot bool     `json:"in_pot,omitempty"` // cooks in the stew, so it only goes with its own meal
 	How   string   `json:"how"`
 }
 
@@ -104,68 +122,88 @@ type Meal struct {
 	Protein     string   `json:"protein"` // and the protein quarter
 	Ingredients []Amount `json:"ingredients"`
 	Steps       []string `json:"steps"`
+	Unknown     []string `json:"unknown,omitempty"` // foods in it that nobody knows the food values of, so its figures leave them out
+	Own         bool     `json:"own,omitempty"`     // a kitchen added it
+
+	// Worked out from what is in it.
+	base  Nutrition
+	main  string   // what it is about, so one day doesn't have the same thing twice
+	avoid []string // every food to avoid that is in the pot
 }
 
-type library struct {
+// Library is everything to cook with: what comes with the app, and what a kitchen added.
+type Library struct {
 	Foods []Food      `json:"foods"`
 	Sides []Side      `json:"sides"`
 	Avoid []AvoidFood `json:"avoid"`
 	Meals []Meal      `json:"meals"`
 
-	food  map[string]Food
-	side  map[string]Side
-	meal  map[string]Meal
-	base  map[string]Nutrition
-	avoid map[string]AvoidFood
+	food map[string]Food
+	meal map[string]Meal
+	side map[string]Side
 }
 
 // The file comes with each release, so a mistake in it is a mistake in the program.
-var read = sync.OnceValue(func() *library {
-	l := &library{food: map[string]Food{}, side: map[string]Side{}, meal: map[string]Meal{}, base: map[string]Nutrition{}, avoid: map[string]AvoidFood{}}
+var builtIn = sync.OnceValue(func() *Library {
+	l := &Library{side: map[string]Side{}}
 	if err := json.Unmarshal(libraryJSON, l); err != nil {
 		panic(fmt.Errorf("library.json: %w", err))
-	}
-	for _, f := range l.Foods {
-		l.food[f.ID] = f
 	}
 	for _, s := range l.Sides {
 		l.side[s.ID] = s
 	}
-	for _, a := range l.Avoid {
-		l.avoid[a.ID] = a
-	}
-	for _, m := range l.Meals {
-		var sum Nutrition
-		for _, i := range m.Ingredients {
-			if per := l.food[i.Food].Per; per != nil {
-				sum = sum.plus(per.times(i.Amount / 2))
-			}
-		}
-		l.meal[m.ID], l.base[m.ID] = m, sum
-	}
+	l.index()
 	return l
 })
 
-// Foods lists every food. The caller must not change it. So for the other lists.
-func Foods() []Food { return read().Foods }
+// BuiltIn is what comes with the app. The caller must not change it.
+func BuiltIn() *Library { return builtIn() }
 
-// Sides lists the cooked starches, and the avocado that takes their place on keto.
-func Sides() []Side { return read().Sides }
-
-// AvoidFoods lists what people can say they don't eat.
-func AvoidFoods() []AvoidFood { return read().Avoid }
-
-// Library lists every meal.
-func Library() []Meal { return read().Meals }
+// index makes everything easy to find, and works out what each meal has in it.
+func (l *Library) index() {
+	l.food, l.meal = map[string]Food{}, map[string]Meal{}
+	for _, f := range l.Foods {
+		l.food[f.ID] = f
+	}
+	for n, m := range l.Meals {
+		m.base, m.main, m.avoid = Nutrition{}, "", nil
+		for _, i := range m.Ingredients {
+			f := l.food[i.Food]
+			if per := f.inPot(); per != nil {
+				m.base = m.base.plus(per.times(i.Amount / 2))
+			}
+			if m.main == "" && f.Category == Proteins {
+				m.main = i.Food
+			}
+		}
+		if m.main == "" && len(m.Ingredients) > 0 {
+			m.main = m.Ingredients[0].Food
+		}
+		for _, a := range l.Avoid {
+			if slices.ContainsFunc(m.Ingredients, func(i Amount) bool { return slices.Contains(a.Foods, i.Food) }) {
+				m.avoid = append(m.avoid, a.ID)
+			}
+		}
+		l.Meals[n], l.meal[m.ID] = m, m
+	}
+}
 
 // FindFood finds a food.
-func FindFood(id string) (Food, bool) { f, ok := read().food[id]; return f, ok }
+func (l *Library) FindFood(id string) (Food, bool) { f, ok := l.food[id]; return f, ok }
 
 // Find finds a meal.
-func Find(id string) (Meal, bool) { m, ok := read().meal[id]; return m, ok }
+func (l *Library) Find(id string) (Meal, bool) { m, ok := l.meal[id]; return m, ok }
 
 // CanAvoid says if a food to avoid exists.
-func CanAvoid(id string) bool { _, ok := read().avoid[id]; return ok }
+func CanAvoid(id string) bool {
+	return slices.ContainsFunc(BuiltIn().Avoid, func(a AvoidFood) bool { return a.ID == id })
+}
+
+// The categories of food, in the order of a market list.
+const (
+	Proteins = "Proteins"
+	Basics   = "Basics"
+)
 
 // Nutrition is kcal, and grams of protein, fat and carbs.
 type Nutrition struct{ Kcal, Protein, Fat, Carbs float64 }
@@ -184,7 +222,7 @@ func (n Nutrition) by(x float64) Nutrition {
 }
 
 // Base is one serving without its side, worked out from the recipe.
-func (m Meal) Base() Nutrition { return read().base[m.ID] }
+func (m Meal) Base() Nutrition { return m.base }
 
 func (m Meal) suits(size string) bool { return slices.Contains(m.Suits, size) }
 
@@ -200,14 +238,4 @@ func (m Meal) allFoods(side *Side) []string {
 		}
 	}
 	return list
-}
-
-// mainFood is what a meal is about, so one day doesn't have the same thing twice.
-func (m Meal) mainFood() string {
-	for _, i := range m.Ingredients {
-		if read().food[i.Food].Category == "Proteins" {
-			return i.Food
-		}
-	}
-	return m.Ingredients[0].Food
 }

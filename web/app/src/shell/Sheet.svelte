@@ -30,19 +30,20 @@
   import Basics from '../market/Basics.svelte';
   import Keep from '../market/Keep.svelte';
   import FoodSheet from '../meals/FoodSheet.svelte';
+  import OwnSheet from '../meals/OwnSheet.svelte';
   import Options from '../train/Options.svelte';
   // What is inside, and the colour of the top.
   const INSIDE: Record<string, [Component, string?]> = {
     account: [Account, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
     add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
     basics: [Basics, 'tang'], keep: [Keep, 'tang'],
-    block: [Block], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], log: [Log, 'tang'], picker: [Picker, 'tang'],
+    block: [Block], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], log: [Log, 'tang'], own: [OwnSheet, 'tang'], picker: [Picker, 'tang'],
     partner: [Partner, 'berry'], plus: [Plus], weights: [Weights]
   };
 </script>
 
 <script lang="ts">
-  import { closeSheet, closeTopSheet, type Sheet } from '../core/ui.svelte';
+  import { closeTopSheet, leaveSheet, type Sheet } from '../core/ui.svelte';
   import { holdFocus } from './focus';
   let { sheet }: { sheet: Sheet } = $props();
   const [Inside, tone] = $derived(INSIDE[sheet.id]);
@@ -50,5 +51,5 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
 <div id={sheet.id} role="dialog" aria-modal="true" aria-labelledby="{sheet.id}-title" class={['sheet', { pop: sheet.pop, bare: sheet.id === 'block' }]} data-tone={sheet.tone || tone} onclick={event => { if (event.target === event.currentTarget) closeTopSheet(); }} {@attach holdFocus('.sheet-head .link')}><div class="sheet-panel">
-  <div class="sheet-head"><h2 id="{sheet.id}-title">{sheet.title}</h2><button type="button" onclick={() => closeSheet(sheet.id)} class="link">{sheet.close}</button></div>
+  <div class="sheet-head"><h2 id="{sheet.id}-title">{sheet.title}</h2><button type="button" onclick={() => leaveSheet(sheet)} class="link">{sheet.close}</button></div>
   <div class="sheet-body"><Inside /></div></div></div>

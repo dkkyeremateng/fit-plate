@@ -36,6 +36,30 @@ test('a phone with data from before there were meals opens as usual', async ({ a
   await expect(page.locator('.mrow-main').first()).toBeVisible({ timeout: 15_000 });
 });
 
+test('a phone with data from before people could add their own food opens as usual', async ({ ama, open }) => {
+  const page = await open(ama);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await page.evaluate(() => {
+    const food = JSON.parse(localStorage.getItem('fitplate:food'));
+    for (const f of food.foods) delete f.spoon;
+    for (const s of food.sides) delete s.in_pot;
+    localStorage.setItem('fitplate:food', JSON.stringify(food));
+    for (const key of Object.keys(localStorage).filter(k => k.endsWith(':copies'))) {
+      const kept = JSON.parse(localStorage.getItem(key));
+      delete kept.meals.own;
+      localStorage.setItem(key, JSON.stringify(kept));
+    }
+  });
+  await page.context().setOffline(true);
+  await page.reload();
+  for (const name of ['Market', 'You', 'Meals']) await tab(page, name);
+  await expect(page.locator('.mrow-main').first()).toBeVisible();
+  await tap(page, 'Your own meals and foods');
+  await expect(page.getByText(/^None yet\. You can also/)).toBeVisible();
+  await tap(page, 'Add a meal');
+  await expect(page.getByLabel('What do you call it?')).toBeVisible();
+});
+
 test('a phone with data from before there was a market opens as usual', async ({ ama, open }) => {
   const page = await open(ama);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));

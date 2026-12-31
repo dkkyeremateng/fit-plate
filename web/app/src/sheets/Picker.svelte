@@ -14,6 +14,7 @@
   import { data } from '../core/store.svelte';
   import { bestFirst, found } from '../meals/find';
   import MealCard from '../meals/MealCard.svelte';
+  import { openOwn } from '../meals/own.svelte';
   import Find from '../parts/Find.svelte';
   let typed = $state('');
   const size = $derived(kitchenTimes().find(t => t.id === at.time)?.size || 'main'), now = $derived(planned(at.day, at.time)?.meal_id);
@@ -23,6 +24,7 @@
 
 <button type="button" onclick={() => use(null)} disabled={changing.busy} class="btn">Pick one for me</button>
 {#if shared()}<p class="sm muted">This changes the meal for you and {data.partner?.name}.</p>{/if}
+<button type="button" onclick={() => openOwn('meal', null, use)} disabled={changing.busy} class="btn quiet">Add your own meal</button>
 <Find label="Find a meal or a food" bind:value={typed} none={!list.length} />
 <div class="pick-list">{#each right as meal (meal.id)}<MealCard {meal} {size} on={meal.id === now} go={() => use(meal.id)} />{/each}</div>
 {#if rest.length}<div class="stack"><h3>Other meals</h3><div class="pick-list">{#each rest as meal (meal.id)}<MealCard {meal} on={meal.id === now} go={() => use(meal.id)} />{/each}</div></div>{/if}

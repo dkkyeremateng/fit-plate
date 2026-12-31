@@ -1,4 +1,5 @@
 // Nothing may stick out at the side, on small phones, large ones and with the phone's largest text.
+import { randomUUID } from 'node:crypto';
 import { expect, next, tab, tap, test } from '../fitplate.js';
 
 const out = page => page.evaluate(() => {
@@ -10,6 +11,9 @@ const out = page => page.evaluate(() => {
 for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844, 100], [390, 844, 200], [1280, 800, 100]]) {
   test(`${width} wide with ${text}% text`, async ({ ama, kofi, server, open }) => {
     server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+    const food = randomUUID();
+    await ama.api('PUT', `/v1/kitchen/foods/${food}`, { name: 'Smoked, salted barracuda from the coast', category: 'Proteins', count: 'packet', has: ['fish'], keep: { place: 'fridge', days: 7 } });
+    await ama.api('PUT', `/v1/kitchen/meals/${randomUUID()}`, { name: "Grandmother's groundnutsoupwithsmokedbarracuda", suits: 'main', serves: 6, side: 'omo_tuo', steps: ['Cook.'], minutes: 90, planned: true, foods: [{ food, amount: 1234.5 }, { food: 'groundnut_paste', amount: 2 }] });
     await ama.did(4, 'A', { goblet_squat: [20, 12, 10] });
     await ama.did(2, 'B', { rdl: [9, 11, 10] });
     const page = await open(ama, { viewport: { width, height }, before: p => p.addInitScript(size => {
@@ -44,6 +48,17 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
       await fits(view);
       await close();
     }
+    // Your own meals and foods, with long names.
+    await tap(page, 'Your own meals and foods');
+    await fits('your own list');
+    await page.getByRole('dialog').getByRole('button', { name: /^Grandmother/ }).click();
+    await page.getByLabel('Add a food').fill('Supercalifragilisticexpialidocious');
+    await tap(page, 'Choose a drawing');
+    await fits('your own meal');
+    await tap(page, /^Add "Super/);
+    await tap(page, 'On the packet');
+    await fits('your own food');
+    for (const name of ['Back', 'Leave', 'Back', 'Done']) await tap(page, name);
     await tap(page, 'Next week');
     await fits('Next week');
     await tab(page, 'Market');

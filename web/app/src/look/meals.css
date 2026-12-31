@@ -374,3 +374,34 @@
 .says { display: grid; gap: 5px; padding-left: 20px; list-style: disc; line-height: 1.4; } .says li::marker { color: var(--mark); }
 .own-time { padding: 10px 0; line-height: 1.3; }
 .sheet .setup-foot { margin-top: 4px; }
+/* What people add themselves. */
+.own-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.own-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.own-part > .btn { justify-self: start; }
+.own-item { width: 100%; min-height: 60px; padding: 8px 0; display: flex; align-items: center; gap: 14px; text-align: left; line-height: 1.3; }
+.own-item .grow, .own-what { overflow-wrap: anywhere; }
+:is(.own-item, .own-row) .food { background: var(--mint); }
+[data-theme="dark"] :is(.own-item, .own-row) .food { background: #C9D8CE; }
+.own-row { min-height: 64px; padding: 8px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; line-height: 1.3; }
+.own-row > .err { flex-basis: 100%; }
+.own-what { flex: 1; min-width: 0; }
+.own-what .link { padding: 0; text-align: left; }
+.own-much { width: 104px; flex: none; display: grid; gap: 2px; }
+.own-much .input { margin: 0; padding-inline: 12px; }
+.own-x { width: 44px; height: 44px; margin-right: -10px; flex: none; display: grid; place-items: center; }
+.own-x .ico { width: 20px; height: 20px; }
+.own-about { display: block; margin-top: 6px; } .own-about.muted { font-weight: 400; }
+.own-found { display: grid; gap: 12px; justify-items: start; }
+.own-found .rule { width: 100%; }
+.own-found .chip { height: auto; max-width: 100%; padding-block: 8px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.own-pic { display: flex; align-items: center; gap: 18px; }
+.dish.own-look { width: 108px; height: 108px; }
+.own-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 8px; max-height: 300px; overflow-y: auto; padding: 4px; }
+.own-looks button { border-radius: 50%; padding: 3px; }
+.own-looks button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--ink); }
+.own-looks .dish { width: 100%; }
+.own-four { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 350px) {
+  .own-much { width: 88px; }
+  .own-row { column-gap: 8px; }
+}

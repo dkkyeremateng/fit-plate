@@ -1,10 +1,10 @@
 <script lang="ts" module>
   // What you had: the planned meal or something else, how much of it, and a picture if you like. Only you see it.
-  import { mealOf } from '../core/food.svelte';
+  import { mealOf, type Meal } from '../core/food.svelte';
   import { fullName, logged, myTimes, pictureUrl, planned } from '../core/meals.svelte';
   import { shrink } from '../core/photos';
   import { today } from '../core/store.svelte';
-  import type { MealLog } from '../core/types';
+  import type { MealLog, Plate } from '../core/types';
   import { openSheet, toast } from '../core/ui.svelte';
   // What one whole portion holds.
   interface Base { meal_id: string | null; name: string; kcal: number | null; protein_g: number | null; carbs_g: number | null }
@@ -19,12 +19,14 @@
     if (old) return editLog(old);
     begin(null, day, time, time ? myTimes().find(t => t.id === time)?.name || 'Meal' : 'Extra');
   }
+  // Nothing, when some food values of the meal aren't known.
+  const figures = (meal: Meal, plate: Plate) => meal.unknown ? { kcal: null, protein_g: null, carbs_g: null } : { kcal: plate.kcal, protein_g: plate.protein_g, carbs_g: plate.carbs_g };
   export const editLog = (log: MealLog) => begin(log, log.date, log.time_id, log.time_name);
   function begin(old: MealLog | null, date: string, time_id: string | null, time_name: string) {
     const whole = (n: number | null) => n === null ? null : n / BY[old!.amount];
     const was = old && { meal_id: old.meal_id, name: old.name, kcal: whole(old.kcal), protein_g: whole(old.protein_g), carbs_g: whole(old.carbs_g) };
     const now = time_id ? planned(date, time_id) : undefined, meal = mealOf(now?.meal_id);
-    const plan = old?.planned ? was : meal && now?.plate ? { meal_id: meal.id, name: fullName(meal, now.plate.side), kcal: now.plate.kcal, protein_g: now.plate.protein_g, carbs_g: now.plate.carbs_g } : null;
+    const plan = old?.planned ? was : meal && now?.plate ? { meal_id: meal.id, name: fullName(meal, now.plate.side), ...figures(meal, now.plate) } : null;
     const other = old && !old.planned;
     open.now = {
       old, date, time_id, time_name, plan, was, what: other || !plan ? 'other' : 'plan', meal_id: other && mealOf(old.meal_id) ? old.meal_id! : '', name: other && !mealOf(old.meal_id) ? old.name : '',
@@ -67,7 +69,7 @@
     if (meal) {
       if (d.was && !d.old!.planned && d.was.meal_id === meal.id) return d.was;
       const plate = plateFor(meal, myTimes().find(t => t.id === d.time_id)?.size)!;
-      return { meal_id: meal.id, name: fullName(meal, plate.side), kcal: plate.kcal, protein_g: plate.protein_g, carbs_g: plate.carbs_g };
+      return { meal_id: meal.id, name: fullName(meal, plate.side), ...figures(meal, plate) };
     }
     if (!d.name.trim()) return 'Say what you had, or choose a meal from the list.';
     if (d.kcal !== null && !(d.kcal >= 0 && d.kcal <= 5000)) return 'Enter calories between 0 and 5000, or leave it empty.';

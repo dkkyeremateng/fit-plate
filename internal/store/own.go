@@ -1,0 +1,192 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"maps"
+
+	"fitplate/internal/market"
+	"fitplate/internal/meals"
+
+	"github.com/google/uuid"
+)
+
+// readOwn reads what a kitchen added, oldest first, and the tags of the pictures.
+func readOwn(ctx context.Context, q querier, kitchen string) (own meals.Own, photos map[string]string, err error) {
+	photos = map[string]string{}
+	return own, photos, each(ctx, q, func(r *sql.Rows) error {
+		var id, kind, doc string
+		var tag *string
+		if err := r.Scan(&id, &kind, &doc, &tag); err != nil {
+			return err
+		}
+		if kind == "food" {
+			own.Foods = append(own.Foods, meals.OwnFood{ID: id})
+			return json.Unmarshal([]byte(doc), &own.Foods[len(own.Foods)-1])
+		}
+		own.Meals = append(own.Meals, meals.OwnMeal{ID: id})
+		m := &own.Meals[len(own.Meals)-1]
+		err := json.Unmarshal([]byte(doc), m)
+		if tag != nil {
+			photos[m.ID] = *tag
+		}
+		return err
+	}, "SELECT o.id, kind, doc, tag FROM kitchen_own o LEFT JOIN kitchen_own_photos p ON p.kitchen_id = o.kitchen_id AND p.meal_id = o.id WHERE o.kitchen_id = ? ORDER BY added_at, o.id", kitchen)
+}
+
+func (s *Store) saveOwn(ctx context.Context, tx *sql.Tx, kitchen, id, kind string, item any) error {
+	doc, err := json.Marshal(item)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO kitchen_own (kitchen_id, id, kind, doc, added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT DO UPDATE SET doc = excluded.doc, updated_at = excluded.updated_at", kitchen, id, kind, string(doc), s.now())
+	return err
+}
+
+func dropOwn(ctx context.Context, tx *sql.Tx, kitchen, id, kind string) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM kitchen_own WHERE kitchen_id = ? AND id = ? AND kind = ?", kitchen, id, kind)
+	return err
+}
+
+// SetOwnFood adds a food to someone's kitchen, or changes it. Check looks at it first, with the kitchen as it is at that moment.
+// Every is how many weeks lie between two shops for a kitchen basic.
+func (s *Store) SetOwnFood(ctx context.Context, userID, today string, food meals.OwnFood, every int, check func(*Table, *meals.OwnFood) error) (*Table, error) {
+	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
+		if err := check(t, &food); err != nil {
+			return err
+		}
+		return s.saveOwn(ctx, tx, t.Kitchen, food.ID, "food", food)
+	}, func(m *market.Market) {
+		if food.Category == meals.Basics {
+			m.SetBasic(food.ID, every)
+		} else {
+			delete(m.Basics, food.ID)
+		}
+	})
+}
+
+// SetOwnMeal adds a meal to someone's kitchen, or changes it. What it takes from a packet, like honey, goes on the kitchen basics so it gets bought.
+func (s *Store) SetOwnMeal(ctx context.Context, userID, today string, meal meals.OwnMeal, check func(*Table, *meals.OwnMeal) error) (*Table, error) {
+	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
+		if err := check(t, &meal); err != nil {
+			return err
+		}
+		return s.saveOwn(ctx, tx, t.Kitchen, meal.ID, "meal", meal)
+	}, func(m *market.Market) {
+		for _, i := range meal.Foods {
+			if f, ok := m.Library.FindFood(i.Food); ok && f.Spoon != nil && m.Every(f) == 0 {
+				m.SetBasic(f.ID, f.UsualWeeks)
+			}
+		}
+	})
+}
+
+// RemoveOwnFood takes a food out of someone's kitchen, if it is there. Check can refuse that.
+func (s *Store) RemoveOwnFood(ctx context.Context, userID, today, id string, check func(*Table) error) (*Table, error) {
+	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
+		if err := check(t); err != nil {
+			return err
+		}
+		return dropOwn(ctx, tx, t.Kitchen, id, "food")
+	}, func(m *market.Market) { m.Forget(id) })
+}
+
+// RemoveOwnMeal takes a meal out of someone's kitchen and its weeks, which get something else. What they logged stays.
+func (s *Store) RemoveOwnMeal(ctx context.Context, userID, today, id string) (*Table, error) {
+	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
+		for _, all := range t.Plan {
+			for time, meal := range all {
+				if meal == id {
+					delete(all, time)
+				}
+			}
+		}
+		return dropOwn(ctx, tx, t.Kitchen, id, "meal")
+	}, nil)
+}
+
+// changeOwn changes what a kitchen added, then its plan and its market list, all in one go.
+func (s *Store) changeOwn(ctx context.Context, userID, today string, change func(*sql.Tx, *Table) error, shop func(*market.Market)) (*Table, error) {
+	return s.changeTable(ctx, userID, today, func(tx *sql.Tx, t *Table) (*Checked, error) {
+		if err := change(tx, t); err != nil {
+			return nil, err
+		}
+		if err := t.readOwn(ctx, tx); err != nil {
+			return nil, err
+		}
+		for day, all := range t.Plan { // where nothing fitted, something may now
+			maps.DeleteFunc(all, func(_, meal string) bool { return meal == "" && day >= today })
+		}
+		if shop == nil {
+			return nil, nil
+		}
+		m, err := readMarket(ctx, tx, t)
+		if err != nil {
+			return nil, err
+		}
+		shop(m)
+		return nil, saveMarket(ctx, tx, t.Kitchen, m)
+	})
+}
+
+// OwnPhoto reads the picture of a meal that someone's kitchen added.
+func (s *Store) OwnPhoto(ctx context.Context, userID, id string) (jpeg []byte, tag string, err error) {
+	err = s.db.QueryRowContext(ctx, "SELECT jpeg, tag FROM kitchen_own_photos p JOIN kitchen_members m ON m.kitchen_id = p.kitchen_id WHERE m.user_id = ? AND p.meal_id = ?", userID, id).Scan(&jpeg, &tag)
+	return jpeg, tag, missing(err)
+}
+
+// SetOwnPhoto keeps a picture for an own meal. ErrNotFound means there is no such meal.
+func (s *Store) SetOwnPhoto(ctx context.Context, userID, today, id string, jpeg []byte) (*Table, error) {
+	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
+		if _, ok := t.OwnMeal(id); !ok {
+			return ErrNotFound
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO kitchen_own_photos (kitchen_id, meal_id, jpeg, tag) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET jpeg = excluded.jpeg, tag = excluded.tag", t.Kitchen, id, jpeg, uuid.NewString())
+		return err
+	}, nil)
+}
+
+// RemoveOwnPhoto deletes the picture of an own meal, if there is one.
+func (s *Store) RemoveOwnPhoto(ctx context.Context, userID, today, id string) (*Table, error) {
+	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM kitchen_own_photos WHERE kitchen_id = ? AND meal_id = ?", t.Kitchen, id)
+		return err
+	}, nil)
+}
+
+// copyOwn puts everything one kitchen added in another one too. Where both have the same thing, the newest stays.
+func copyOwn(ctx context.Context, tx *sql.Tx, from, to string) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO kitchen_own (kitchen_id, id, kind, doc, added_at, updated_at) SELECT ?, id, kind, doc, added_at, updated_at FROM kitchen_own WHERE kitchen_id = ?
+		ON CONFLICT DO UPDATE SET doc = excluded.doc, updated_at = excluded.updated_at WHERE excluded.updated_at > updated_at`, to, from); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO kitchen_own_photos (kitchen_id, meal_id, jpeg, tag) SELECT ?, meal_id, jpeg, tag FROM kitchen_own_photos WHERE kitchen_id = ? ON CONFLICT DO NOTHING", to, from)
+	return err
+}
+
+func (t *Table) readOwn(ctx context.Context, q querier) (err error) {
+	t.Own, t.Photos, err = readOwn(ctx, q, t.Kitchen)
+	t.Library = meals.BuiltIn().With(t.Own)
+	return err
+}
+
+// OwnFood finds a food that the kitchen added.
+func (t *Table) OwnFood(id string) (meals.OwnFood, bool) {
+	for _, f := range t.Own.Foods {
+		if f.ID == id {
+			return f, true
+		}
+	}
+	return meals.OwnFood{}, false
+}
+
+// OwnMeal finds a meal that the kitchen added.
+func (t *Table) OwnMeal(id string) (meals.OwnMeal, bool) {
+	for _, m := range t.Own.Meals {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return meals.OwnMeal{}, false
+}

@@ -4,7 +4,7 @@
   import { data, sub, today, weekOf } from '../core/store.svelte';
   import { ask } from '../core/ui.svelte';
   import { wide } from '../core/wide.svelte';
-  import { plural, shortName } from '../core/words';
+  import { plural, shortName, upper } from '../core/words';
   import Ask from '../parts/Ask.svelte';
   import Choice from '../parts/Choice.svelte';
   import GoRow from '../parts/GoRow.svelte';
@@ -17,6 +17,7 @@
   import FastCard from './FastCard.svelte';
   import { openFood } from './food.svelte';
   import Library from './Library.svelte';
+  import { openOwn } from './own.svelte';
   import MealRow from './MealRow.svelte';
   import { picked, type Picked } from './picked.svelte';
   import TheirWeek from './TheirWeek.svelte';
@@ -44,8 +45,9 @@
   {#if canLog}<button type="button" onclick={() => openLog(day, null)} class="chip">Log something else</button>{/if}
   {#if allLogs().length}<button type="button" onclick={openDiary} class="chip">Meals you logged</button>{/if}
   <button type="button" onclick={planAgain} disabled={changing.busy} class="chip">{nextWeek() ? 'Pick other meals' : 'Plan a new week'}</button>
-  {#if nextWeek()}<button type="button" onclick={copyWeek} disabled={changing.busy} class="chip">Copy this week</button>{/if}{/snippet}
-{#snippet plan()}<GoRow name="Your food settings" about="{planNames().replace(/^./, c => c.toUpperCase())} plan{target() ? `, ${target()} kcal a day` : ''}. Meal times, calories, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/snippet}
+  {#if nextWeek()}<button type="button" onclick={copyWeek} disabled={changing.busy} class="chip">Copy this week</button>{/if}
+  <button type="button" onclick={() => openOwn()} class="chip">Your own meals and foods</button>{/snippet}
+{#snippet plan()}<GoRow name="Your food settings" about="{upper(planNames())} plan{target() ? `, ${target()} kcal a day` : ''}. Meal times, calories, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/snippet}
 
 {#if !ready()}<div class="page-in"><div class="empty"><p>{sub.online ? 'Getting your meals.' : 'Go online once to get your meals. After that, they are here without a connection.'}</p></div></div>
 {:else if theirs}<div class="zone tang">{@render week()}{@render who()}</div><div class="page-in">{@render asks()}<TheirWeek /></div>

@@ -50,6 +50,9 @@ func (p FoodProfile) Eater() meals.Eater {
 // Table is a kitchen, as one of the people in it sees it: who eats there and what is planned.
 type Table struct {
 	Kitchen string
+	Library *meals.Library // what comes with the app, and what they added
+	Own     meals.Own
+	Photos  map[string]string // own meal to the tag of its picture
 	Me      FoodProfile
 	Partner *FoodProfile // only in a shared kitchen
 	Today   string
@@ -83,7 +86,7 @@ func (t *Table) week(monday string) meals.Days {
 
 // Order is what planning a week takes.
 func (t *Table) Order(monday string, keep meals.Keep) meals.Order {
-	return meals.Order{Monday: monday, Today: t.Today, Now: t.week(monday), Before: t.week(training.AddDays(monday, -7)), Eaters: t.Eaters(), Leads: t.Me.UserID, Keep: keep, Turn: t.Turns[monday], Seed: t.Kitchen}
+	return meals.Order{Library: t.Library, Monday: monday, Today: t.Today, Now: t.week(monday), Before: t.week(training.AddDays(monday, -7)), Eaters: t.Eaters(), Leads: t.Me.UserID, Keep: keep, Turn: t.Turns[monday], Seed: t.Kitchen}
 }
 
 // Replan plans a week again and puts it in place.
@@ -159,6 +162,9 @@ func readTable(ctx context.Context, q querier, userID, kitchen, today string) (*
 	t := &Table{Kitchen: kitchen, Today: today, Plan: meals.Days{}, Turns: map[string]int{}}
 	var err error
 	if t.Me, err = readProfile(ctx, q, userID); err != nil {
+		return nil, err
+	}
+	if err := t.readOwn(ctx, q); err != nil {
 		return nil, err
 	}
 	var other string
@@ -253,7 +259,11 @@ type Checked struct {
 }
 
 // ChangeTable changes someone's own profile and their kitchen's plan in one go. What the change leaves empty is planned after it.
-func (s *Store) ChangeTable(ctx context.Context, userID, today string, change func(*Table) (*Checked, error)) (t *Table, err error) {
+func (s *Store) ChangeTable(ctx context.Context, userID, today string, change func(*Table) (*Checked, error)) (*Table, error) {
+	return s.changeTable(ctx, userID, today, func(_ *sql.Tx, t *Table) (*Checked, error) { return change(t) })
+}
+
+func (s *Store) changeTable(ctx context.Context, userID, today string, change func(*sql.Tx, *Table) (*Checked, error)) (t *Table, err error) {
 	return t, s.write(ctx, func(tx *sql.Tx) error {
 		kitchen, err := s.kitchenOf(ctx, tx, userID)
 		if err != nil {
@@ -266,7 +276,7 @@ func (s *Store) ChangeTable(ctx context.Context, userID, today string, change fu
 		for day, all := range t.Plan {
 			was[day] = maps.Clone(all)
 		}
-		checked, err := change(t)
+		checked, err := change(tx, t)
 		if err != nil {
 			return err
 		}
@@ -353,7 +363,7 @@ func (s *Store) AskKitchen(ctx context.Context, userID string, ask bool) error {
 	})
 }
 
-// JoinKitchen moves someone into the kitchen of the partner who asked. Their own plan and market list go. ErrNotFound means nobody asked.
+// JoinKitchen moves someone into the kitchen of the partner who asked. Their own plan and market list go. What they added comes along. ErrNotFound means nobody asked.
 func (s *Store) JoinKitchen(ctx context.Context, userID string) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		p, err := readPartner(ctx, tx, userID)
@@ -371,6 +381,13 @@ func (s *Store) JoinKitchen(ctx context.Context, userID string) error {
 		if err != nil {
 			return err
 		}
+		old, err := s.kitchenOf(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		if err := copyOwn(ctx, tx, old, kitchen); err != nil {
+			return err
+		}
 		for _, query := range []string{"DELETE FROM kitchen_asks WHERE from_user_id IN (?1, ?2)", "DELETE FROM kitchen_members WHERE user_id = ?1 AND ?2 <> ''", "INSERT INTO kitchen_members (user_id, kitchen_id) VALUES (?1, ?2)"} {
 			second := p.User.ID
 			if query[:6] == "INSERT" {
@@ -384,7 +401,7 @@ func (s *Store) JoinKitchen(ctx context.Context, userID string) error {
 	})
 }
 
-// LeaveKitchen gives someone their own kitchen again, with a copy of the plan and the market list. Doing it alone changes nothing.
+// LeaveKitchen gives someone their own kitchen again, with a copy of the plan, the market list and what they added. Doing it alone changes nothing.
 func (s *Store) LeaveKitchen(ctx context.Context, userID string) error {
 	return s.write(ctx, func(tx *sql.Tx) error { return s.leaveKitchen(ctx, tx, userID) })
 }
@@ -410,6 +427,9 @@ func (s *Store) leaveKitchen(ctx context.Context, tx *sql.Tx, userID string) err
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO kitchen_weeks (kitchen_id, monday, turn) SELECT ?, monday, turn FROM kitchen_weeks WHERE kitchen_id = ?", own, old); err != nil {
+		return err
+	}
+	if err := copyOwn(ctx, tx, old, own); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO kitchen_markets (kitchen_id, state) SELECT ?, state FROM kitchen_markets WHERE kitchen_id = ?", own, old)

@@ -37,7 +37,7 @@ func planned(weeks int) meals.Days {
 
 func noBasics() State {
 	none, s := 0, State{Basics: map[string]*Basic{}}
-	for _, f := range meals.Foods() {
+	for _, f := range meals.BuiltIn().Foods {
 		if f.FirstBasic {
 			s.Basics[f.ID] = &Basic{Every: &none}
 		}
@@ -57,7 +57,7 @@ func kitchen(t *testing.T, s State, today string) *Market {
 		t.Fatal(err)
 	}
 	eater := meals.Eater{ID: "ama", Kcal: 4500, Times: []meals.Time{meals.UsualTimes()[2], meals.UsualTimes()[4]}}
-	m := New(back, today, []meals.Eater{eater}, planned(5))
+	m := New(meals.BuiltIn(), back, today, []meals.Eater{eater}, planned(5))
 	m.MoveOn()
 	return m
 }
@@ -269,7 +269,7 @@ func TestBiggerShop(t *testing.T) {
 	for i := range 14 {
 		m.Plan[training.AddDays(mon, i)] = map[string]string{"lunch": chicken, "dinner": chicken}
 	}
-	m = New(m.State, mon, m.Eaters, m.Plan)
+	m = New(m.Library, m.State, mon, m.Eaters, m.Plan)
 	if got := m.list(ThisWeek); got.Short != Month {
 		t.Errorf("not enough rice: %q", got.Short)
 	}
@@ -345,7 +345,7 @@ func TestMovingOnNeverAsksForMore(t *testing.T) {
 	for i := 14; i < 21; i++ {
 		m.Plan[training.AddDays(mon, i)] = map[string]string{"lunch": chicken, "dinner": beans}
 	}
-	next := New(m.State, nextMon, m.Eaters, m.Plan)
+	next := New(m.Library, m.State, nextMon, m.Eaters, m.Plan)
 	next.MoveOn()
 	for _, r := range next.list(Month).Rows {
 		if r.ID == "rice" && (!r.Done() || r.Amount <= 9.75) || r.ID == "beans" && (r.Done() || r.Bought != 3) {
@@ -377,8 +377,8 @@ func TestFreezer(t *testing.T) {
 
 func TestKeeping(t *testing.T) {
 	m := kitchen(t, noBasics(), mon)
-	food := func(id string) meals.Food { f, _ := meals.FindFood(id); return f }
-	for _, f := range meals.Foods() {
+	food := func(id string) meals.Food { f, _ := meals.BuiltIn().FindFood(id); return f }
+	for _, f := range meals.BuiltIn().Foods {
 		if f.Raw == "" {
 			continue
 		}
@@ -458,7 +458,7 @@ func TestBasics(t *testing.T) {
 			t.Errorf("sugar on %s: %q", day, got)
 		}
 	}
-	if food, _ := meals.FindFood("sugar"); m.NextBasic(food) != "2026-03-30" {
+	if food, _ := meals.BuiltIn().FindFood("sugar"); m.NextBasic(food) != "2026-03-30" {
 		t.Errorf("next: %s", m.NextBasic(food))
 	}
 	// Salt for the month covers the weeks, and is remembered when the month is over.

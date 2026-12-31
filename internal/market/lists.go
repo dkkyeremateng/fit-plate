@@ -106,7 +106,7 @@ func (m *Market) weekRows(list string) []Row {
 	needs := m.needsFor(s)
 	rows := m.rawRows(s, needs, have)
 	m.withBasics(needs, s.first, s.from, len(datesTo(s.from, s.to)))
-	for _, f := range meals.Foods() {
+	for _, f := range m.Library.Foods {
 		if needs[f.ID] > 0 && !have[f.ID] && f.Raw == "" {
 			rows = append(rows, m.row(f, needs[f.ID], s.first, m.Weeks[s.first][f.ID]))
 		}
@@ -162,7 +162,7 @@ func (m *Market) rawRows(s span, needs map[string]float64, have map[string]bool)
 	var rows []Row
 	var cool []meals.Food
 	start := ""
-	for _, f := range meals.Foods() {
+	for _, f := range m.Library.Foods {
 		if f.Raw == "" || have[f.ID] {
 			continue
 		}
@@ -254,7 +254,7 @@ func (m *Market) cover(l *List, needs map[string]float64, covered func(meals.Foo
 	if l.ID == NextWeek {
 		on = m.next()
 	}
-	for _, f := range meals.Foods() {
+	for _, f := range m.Library.Foods {
 		if needs[f.ID] > 0 && covered(f) {
 			l.Covered = append(l.Covered, f.ID)
 		}
@@ -294,7 +294,7 @@ func (m *Market) bigNeeds(b Big, monday string) map[string]float64 {
 func (m *Market) bigRows(b Big) []Row {
 	needs, have, other := m.bigNeeds(b, m.monday()), m.boughtBig(b.ID, m.Today), m.elsewhere(b.ID)
 	var rows []Row
-	for _, f := range meals.Foods() {
+	for _, f := range m.Library.Foods {
 		if needs[f.ID] > 0 && m.buysOnce(f, b) && (have[f.ID].Bought > 0 || !other[f.ID]) {
 			rows = append(rows, m.row(f, needs[f.ID], b.ID, have[f.ID]))
 		}
@@ -315,7 +315,7 @@ func (m *Market) bigger(b Big, week List) List {
 		parts[r.ID] += r.Amount - r.Before
 	}
 	for _, r := range all {
-		f, isFood := meals.FindFood(r.ID)
+		f, isFood := m.Library.FindFood(r.ID)
 		if isFood && m.buysOnce(f, b) {
 			continue
 		}

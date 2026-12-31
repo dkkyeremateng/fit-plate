@@ -1,12 +1,12 @@
 // Your meals: what is planned, what you had, and your eating hours. The API plans and sizes them, this only shows them.
 import { call, why } from './api';
-import { avoidOf, library, mealOf, nameOf, type Meal, type MealTime, type Size } from './food.svelte';
+import { avoidOf, foodOf, library, mealOf, nameOf, type Meal, type MealTime, type Size } from './food.svelte';
 import { dropPicture, keepPicture, pictureOf } from './photos';
 import { addDays, data, dayWords, niceDay, now, save, today, weekOf } from './store.svelte';
 import { DAY_NAMES, trend, myDays } from './progress.svelte';
 import { putLog, syncSoon, useMeals } from './sync.svelte';
 import { openTab, toast } from './ui.svelte';
-import type { MealLog, Meals, Misfit, Planned } from './types';
+import type { MealLog, Meals, Misfit, Planned, Plate } from './types';
 import { listWords, lower } from './words';
 
 export const ready = () => !!data.meals && !!library();
@@ -100,6 +100,7 @@ export function removeLog(id: string) {
 export const planNames = (ids = settings().eating_plans) => ids.length ? lower(listWords(ids.map(id => lower(library()!.eating_plans.find(p => p.id === id)?.name || id)))) : 'balanced';
 export function misfitWords(m: Misfit) {
   if (m.why === 'avoided') return `Not for you. It has ${listWords((m.foods || []).map(id => avoidOf(id)?.words || id))}.`;
+  if (m.why === 'unknown') return `Some of its food values aren't known, so nobody can say if it fits your ${planNames()} plan.`;
   const about = m.why === 'meat' ? 'It has meat or fish.' : m.why === 'starch' ? 'It is built around its starch.'
     : m.why === 'protein' ? numbers() ? `It has only ${m.grams} g of protein before the starch.` : 'It has too little protein.'
       : numbers() ? `Even a small portion goes over ${m.grams} g of carbs.` : 'It has too many carbs.';
@@ -110,6 +111,13 @@ export function problemsOf(id: string) {
   return size ? [size.misfit && misfitWords(size.misfit), size.suits_partner === false && data.partner && `Doesn't suit ${data.partner.name}.`].filter(Boolean) as string[] : [];
 }
 export const plateFor = (meal: Meal, size?: Size) => { const plates = data.meals?.sizes[meal.id]?.plates; return plates && (plates[size || meal.suits[0]] || plates[meal.suits[0]]); };
+// The foods in a meal whose values nobody knows. Its figures leave them out, so they are never shown as if they were right.
+export const unknownIn = (meal?: Meal) => listWords((meal?.unknown || []).map(id => foodOf(id)?.name || id));
+export function kcalWords(plate?: Plate | null, meal?: Meal, protein = false) {
+  if (!plate || !numbers()) return '';
+  if (meal?.unknown) return protein ? 'food values not known' : 'calories not known';
+  return `${plate.kcal} kcal${protein ? `, ${plate.protein_g} g protein` : ''}`;
+}
 export const fullName = (meal: Meal, side?: string | null) => nameOf(meal, side);
 
 /* ---- The hours of the day ---- In minutes after midnight. */
@@ -141,16 +149,22 @@ export function lowWeight() {
 export const changing = $state({ busy: false });
 export async function change(method: string, path: string, body?: unknown, words = ''): Promise<boolean> {
   if (changing.busy) return false;
-  changing.busy = true;
-  const id = data.me?.id;
   try {
-    const answer: Meals = await call(method, path, body);
-    if (data.me?.id === id) useMeals(answer);
+    await send(method, path, body);
     if (words) toast(words);
     return true;
   } catch (error) {
     toast(why(error));
     return false;
+  }
+}
+// The same, for a page that says by itself what went wrong.
+export async function send(method: string, path: string, body?: unknown) {
+  changing.busy = true;
+  const id = data.me?.id;
+  try {
+    const answer: Meals = await call(method, path, body);
+    if (data.me?.id === id) useMeals(answer);
   } finally { changing.busy = false; }
 }
 export const setMeals = (patch: Record<string, unknown>, words = '') => change('PATCH', '/v1/meals/settings', patch, words);

@@ -1,7 +1,7 @@
 <script lang="ts">
   // One meal: what goes on your plate, and how to cook it. With a day and a time it is the planned one, without them it is from the library.
-  import { amountOf, foodOf, mealOf, sideOf, withUnit } from '../core/food.svelte';
-  import { canSwap, dayName, fullName, kitchenTimes, leftWords, logged, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, plateFor } from '../core/meals.svelte';
+  import { amountOf, foodOf, mealOf, potUnit, sideOf, withUnit } from '../core/food.svelte';
+  import { canSwap, dayName, fullName, kitchenTimes, leftWords, logged, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, plateFor, unknownIn } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import type { Dished } from '../core/types';
   import { lower } from '../core/words';
@@ -13,6 +13,7 @@
   import { openPicker } from '../sheets/Picker.svelte';
   import Macros from './Macros.svelte';
   import Mover from './Mover.svelte';
+  import { copyMeal, openOwn } from './own.svelte';
   import { picked } from './picked.svelte';
   import Pie from './Pie.svelte';
   let { day = '', time = '', id = '' }: { day?: string; time?: string; id?: string } = $props();
@@ -21,7 +22,7 @@
   const plates = $derived([...(mine ? [{ who: 'You', plate: mine as Dished }] : []), ...(plan?.partner_plate ? [{ who: name, plate: plan.partner_plate }] : [])]), ours = $derived(plates.length > 1), first = $derived(plates[0]);
   const sides = $derived([...new Set(plates.map(p => p.plate.side))].map(sideOf).filter(x => !!x)), pot = $derived(plates.reduce((sum, p) => sum + p.plate.scale, 0) / 2), sameSide = $derived(sides.length < 2);
   const amount = (p: Dished) => { const side = sideOf(p.side); return side ? withUnit(p.amount, side.unit) : `${withUnit(p.amount, ['serving', 'servings'])}`; };
-  const foodName = (id: string) => foodOf(id)?.name || id;
+  const foodName = (id: string) => foodOf(id)?.name || id, much = (id: string, n: number) => amountOf(id, n, potUnit(foodOf(id))), unknown = $derived(unknownIn(meal)), known = $derived(numbers() && !unknown);
   const problem = $derived(day ? plan?.misfit : data.meals?.sizes[id]?.misfit), oily = $derived(!ours && !!meal?.ingredients.some(i => /_oil$|shea_butter/.test(i.food)));
 </script>
 
@@ -34,12 +35,12 @@
 {:else}
   <section class="meal-top">{#if photo}<img src={photo} alt="Your picture of {log!.name}" class="log-photo" />{:else}<Dish id={meal.id} look="huge" />{/if}
     <div class="mt-words">{#if day}<p class="at">{dayName(day)}, {lower(slot!.name)}{mine ? '' : ` for ${name}`}</p>{/if}<h2>{fullName(meal, first.plate.side)}</h2>
-      <p>{#if numbers() && mine}<b class="fig">{mine.kcal}</b> kcal on your plate, {' '}{/if}{leftWords(meal.minutes)} to make</p></div>
+      <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal on your plate, {' '}{/if}{leftWords(meal.minutes)} to make</p></div>
     {#if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{/if}
   </section>
   {#if problem && (mine || !day)}<p class="note">{misfitWords(problem)}</p>{/if}
   <section class="meal-in">
-    {#if numbers() && mine}<Macros plate={mine} />{/if}
+    {#if known && mine}<Macros plate={mine} />{:else if numbers() && unknown}<p class="note">We don't know the food values of {unknown}, so this meal shows no calories or protein. If you know them, tap "Change this meal" and then the food.</p>{/if}
     <Choice label="View" options={[['plate', 'Plate'], ['cook', 'Cook']]} value={picked.view} pick={v => { picked.view = v; }} />
     {#if picked.view === 'plate'}
       {#if meal.veg}
@@ -50,18 +51,19 @@
         </dl>
       {:else}
         {#if ours}<div class="pair">{#each plates as p (p.who)}{@render portion(p.who, p.plate)}{/each}</div>{/if}
-        <div><h3>{mine ? 'On your plate' : `On ${name}'s plate`}</h3><ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), amountOf(i.food, i.amount / 2 * first.plate.scale))}{/each}
+        <div><h3>{mine ? 'On your plate' : `On ${name}'s plate`}</h3><ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), much(i.food, i.amount / 2 * first.plate.scale))}{/each}
           {#if sideOf(first.plate.side)}{@render row(sideOf(first.plate.side)!.takes[0].food, sideOf(first.plate.side)!.name, amount(first.plate))}{/if}</ul></div>
       {/if}
     {:else}
       {#if meal.oil}<div class="note"><p class="b">Oil watch</p><p>{meal.oil}.{oily ? ' That is for a pot of two, so use half.' : ''}</p></div>{/if}
       <div><h3>{ours ? 'For both of you' : 'For one serving'}</h3>
-        <ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), amountOf(i.food, i.amount * pot))}{/each}
+        <ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), much(i.food, i.amount * pot))}{/each}
           {#each sides as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(plates.filter(p => p.plate.side === side.id).reduce((sum, p) => sum + p.plate.amount, 0), side.unit))}{/each}</ul></div>
-      <div class="recipe-steps"><h3>How to make it</h3><ol>{#each meal.steps as step (step)}<li><p>{step}</p></li>{/each}</ol>
+      <div class="recipe-steps"><h3>How to make it</h3>{#if meal.steps.length}<ol>{#each meal.steps as step, i (i)}<li><p>{step}</p></li>{/each}</ol>{:else}<p class="muted">No steps yet. You can add them under "Change this meal".</p>{/if}
         {#each sides as side (side.id)}<p class="side-how"><b>{side.name}:</b> {side.how}</p>{/each}</div>
     {/if}
     {#if meal.tip}<p class="note info"><b>Tip:</b> {meal.tip}</p>{/if}
+    {#if meal.own}<button type="button" onclick={() => openOwn('meal', meal.id)} class="btn quiet">Change this meal</button>{:else}<button type="button" onclick={() => copyMeal(meal)} class="btn quiet">Copy it and make it yours</button>{/if}
   </section>
   {#if day && myTimes().some(t => t.id === time)}<Mover id={time} name={slot!.name} words="You have this at" at={mealHours()[time]} />{/if}
 {/if}

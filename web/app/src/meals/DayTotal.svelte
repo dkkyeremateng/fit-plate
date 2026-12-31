@@ -1,14 +1,16 @@
 <script lang="ts">
   // What was logged on a day, next to what the plan adds up to.
-  import { loggedCount, logsOn, myTimes, numbers, platesOn, settings, target, total } from '../core/meals.svelte';
+  import { mealOf } from '../core/food.svelte';
+  import { loggedCount, logsOn, myTimes, numbers, plannedOn, platesOn, settings, target, total } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
-  import { plural } from '../core/words';
+  import { listWords, plural } from '../core/words';
   import { openFood } from './food.svelte';
   let { day }: { day: string } = $props();
   const plates = $derived(platesOn(day)), eaten = $derived(logsOn(day)), planKcal = $derived(total(plates, 'kcal')), kcal = $derived(total(eaten, 'kcal')), planProtein = $derived(total(plates, 'protein_g')), protein = $derived(total(eaten, 'protein_g'));
   const goal = $derived(target()), blank = $derived(eaten.filter(l => l.kcal === null).length), unknown = $derived(eaten.filter(l => l.protein_g === null).length), gap = $derived(goal ? goal - planKcal : 0);
   const carbs = $derived(total(plates, 'carbs_g')), limit = $derived(data.meals?.carb_limit_g), share = (n: number, of: number) => `${Math.min(100, n / Math.max(1, of) * 100)}%`;
   const count = $derived(eaten.length ? `${loggedCount(day)} of ${plural(myTimes().length, 'meal')} logged.` : `${plural(plates.length, 'meal')} planned.`), title = $derived(day === today() ? 'Your day' : 'This day');
+  const part = $derived(listWords([...new Set(plannedOn(day).filter(m => m.plate).map(m => mealOf(m.meal_id)).filter(m => m?.unknown).map(m => m!.short_name))]));
 </script>
 
 <section class="day-total">
@@ -26,6 +28,7 @@
       {#if gap >= 150}<p class="sm muted">That leaves about {Math.round(gap / 50) * 50} kcal. Have a bit more at each meal, or add a snack under Meals in a day.</p>
       {:else if gap <= -150}<p class="sm muted">That is about {Math.round(-gap / 50) * 50} kcal over your target. You can swap in a lighter meal.</p>{/if}
     {:else}<p>These are standard portions, about <b>{planKcal} kcal</b> in all. Work out your calories to get portions that fit you.</p>{/if}
+    {#if part}<p class="sm muted">Some food values of {part} aren't known, so these figures are too low.</p>{/if}
     {#if limit && carbs > limit}<p class="note">That is over {limit} g of carbs. Swap a meal or have fewer in a day.</p>{/if}
     {#if !goal}<button type="button" onclick={() => openFood('calories')} class="btn soft">Work out your calories</button>{/if}
   {/if}

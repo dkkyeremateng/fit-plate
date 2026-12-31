@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"fitplate/internal/meals"
 )
 
 func (p person) meals() answer { p.t.Helper(); return p.want(200, "GET", "/v1/meals", nil) }
@@ -267,7 +269,12 @@ func picture(t *testing.T, side int) []byte {
 
 func (p person) photo(id string, raw []byte) answer {
 	p.t.Helper()
-	r := httptest.NewRequest("PUT", "/v1/meals/logs/"+id+"/photo", bytes.NewReader(raw))
+	return p.sendPhoto("/v1/meals/logs/"+id+"/photo", raw)
+}
+
+func (p person) sendPhoto(path string, raw []byte) answer {
+	p.t.Helper()
+	r := httptest.NewRequest("PUT", path, bytes.NewReader(raw))
 	r.Header.Set("Content-Type", "image/jpeg")
 	r.Header.Set("Authorization", "Bearer "+p.token)
 	return p.send(r)
@@ -413,7 +420,8 @@ func TestPartnerMeals(t *testing.T) {
 	hers := ama.meals()
 	theirs := kofi.want(200, "GET", "/v1/partner/meals", nil)
 	same(t, "two weeks", len(theirs.list("days")), 14)
-	same(t, "her lunch", theirs.get("days", 1, "meals", 1), obj{"time_name": "Lunch", "meal_id": hers.planned("2026-03-03", "lunch")["meal_id"]})
+	lunch, _ := meals.BuiltIn().Find(hers.planned("2026-03-03", "lunch")["meal_id"].(string))
+	same(t, "her lunch", theirs.get("days", 1, "meals", 1), obj{"time_name": "Lunch", "meal_id": hers.planned("2026-03-03", "lunch")["meal_id"], "name": lunch.ShortName})
 }
 
 // Nothing that Kofi can ask for changes when Ama answers the health question, sets a target, fasts, or saves what she ate. Only how much of a

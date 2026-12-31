@@ -18,7 +18,7 @@ func readMarket(ctx context.Context, q querier, t *Table) (*market.Market, error
 	} else if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
-	return market.New(state, t.Today, t.Eaters(), t.Plan), err
+	return market.New(t.Library, state, t.Today, t.Eaters(), t.Plan), err
 }
 
 // Market reads the market lists of someone's kitchen, moved on to this week.
@@ -59,11 +59,15 @@ func (s *Store) changeMarket(ctx context.Context, userID, today string, change f
 		if err := change(m); err != nil {
 			return err
 		}
-		raw, err := json.Marshal(m.State)
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO kitchen_markets (kitchen_id, state) VALUES (?, ?) ON CONFLICT DO UPDATE SET state = excluded.state", kitchen, string(raw))
-		return err
+		return saveMarket(ctx, tx, kitchen, m)
 	})
+}
+
+func saveMarket(ctx context.Context, tx *sql.Tx, kitchen string, m *market.Market) error {
+	raw, err := json.Marshal(m.State)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO kitchen_markets (kitchen_id, state) VALUES (?, ?) ON CONFLICT DO UPDATE SET state = excluded.state", kitchen, string(raw))
+	return err
 }

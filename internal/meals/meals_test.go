@@ -29,7 +29,7 @@ func eater(id string, kcal int, t []Time, plans ...string) Eater {
 
 // Everything the library names exists, and every meal can be cooked and sized.
 func TestLibrary(t *testing.T) {
-	l := read()
+	l := BuiltIn()
 	if len(l.Meals) < 68 || len(l.Foods) < 100 {
 		t.Fatalf("%d meals and %d foods", len(l.Meals), len(l.Foods))
 	}
@@ -50,7 +50,9 @@ func TestLibrary(t *testing.T) {
 		for _, i := range m.Ingredients {
 			if f, ok := l.food[i.Food]; !ok || i.Amount <= 0 {
 				t.Errorf("%s has %v of %q", m.ID, i.Amount, i.Food)
-			} else if m.Vegetarian && slices.ContainsFunc([]string{"fish", "shellfish", "chicken", "beef", "goat", "pork", "game"}, func(a string) bool { return slices.Contains(l.avoid[a].Foods, f.ID) }) {
+			} else if m.Vegetarian && slices.ContainsFunc([]string{"fish", "shellfish", "chicken", "beef", "goat", "pork", "game"}, func(a string) bool {
+				return slices.Contains(l.Avoid[slices.IndexFunc(l.Avoid, func(x AvoidFood) bool { return x.ID == a })].Foods, f.ID)
+			}) {
 				t.Errorf("%s says it is vegetarian and has %s", m.ID, f.Name)
 			}
 		}
@@ -86,7 +88,7 @@ func TestLibrary(t *testing.T) {
 
 // The example in plan.md, by hand: a third of the day, less what the plate has without its waakye, in quarter cups.
 func TestPlate(t *testing.T) {
-	m, _ := Find("waakye_bowl")
+	m, _ := BuiltIn().Find("waakye_bowl")
 	base := m.Base().Kcal
 	for _, kcal := range []int{1500, 1800, 2100, 2800} {
 		e := eater("a", kcal, FirstTimes())
@@ -100,7 +102,7 @@ func TestPlate(t *testing.T) {
 			t.Errorf("%+v", got)
 		}
 	}
-	if keto := eater("a", 2000, FirstTimes(), "keto").PlateFor(Library()[0], usualTimes[2]); keto.Side != "avocado" {
+	if keto := eater("a", 2000, FirstTimes(), "keto").PlateFor(BuiltIn().Meals[0], usualTimes[2]); keto.Side != "avocado" {
 		t.Errorf("keto has %q beside it", keto.Side)
 	}
 }
@@ -119,7 +121,7 @@ func TestShares(t *testing.T) {
 
 // anyFits says if a meal in the library suits everyone, or whoever leads without a food the others avoid.
 func anyFits(s KitchenTime) bool {
-	return slices.ContainsFunc(Library(), func(m Meal) bool {
+	return slices.ContainsFunc(BuiltIn().Meals, func(m Meal) bool {
 		return !m.OnlyChosen && (m.suits(s.Size) || s.Size == Breakfast && m.suits(Main)) && s.Who[0].Misfit(m).Why == "" &&
 			!slices.ContainsFunc(s.Who, func(e Eater) bool { return len(e.avoided(m, Combine(e.Plans))) > 0 })
 	})
@@ -131,7 +133,7 @@ func checkWeek(t *testing.T, name string, week Days, who ...Eater) {
 		seen := map[string]bool{}
 		for _, s := range KitchenTimes(who) {
 			id, there := week[day][s.ID]
-			m, ok := Find(id)
+			m, ok := BuiltIn().Find(id)
 			if there && id == "" && !anyFits(s) {
 				continue // the app says so
 			}
@@ -153,7 +155,7 @@ func checkWeek(t *testing.T, name string, week Days, who ...Eater) {
 			seen[id] = true
 		}
 		for _, e := range who {
-			plan, plates := Combine(e.Plans), e.Day(week[day])
+			plan, plates := Combine(e.Plans), e.Day(BuiltIn(), week[day])
 			kcal, carbs := 0, 0
 			for _, p := range plates {
 				kcal, carbs = kcal+p.Kcal, carbs+p.Carbs
@@ -183,14 +185,14 @@ func TestWeeks(t *testing.T) {
 		}
 	}
 	for _, plans := range ways {
-		if _, by := eater("a", 0, nil, plans...).Fits(); by[Main] == 0 {
+		if _, by := eater("a", 0, nil, plans...).Fits(BuiltIn()); by[Main] == 0 {
 			t.Logf("no main meal fits %v", plans)
 			continue
 		}
 		for _, d := range days {
 			for _, kcal := range []int{1200, 2100, 4500} {
 				e := eater("a", kcal, d, plans...)
-				checkWeek(t, fmt.Sprint(plans, len(d), kcal), Plan(Order{Monday: monday, Today: monday, Eaters: []Eater{e}, Leads: "a"}), e)
+				checkWeek(t, fmt.Sprint(plans, len(d), kcal), Plan(Order{Library: BuiltIn(), Monday: monday, Today: monday, Eaters: []Eater{e}, Leads: "a"}), e)
 			}
 		}
 	}
@@ -198,12 +200,12 @@ func TestWeeks(t *testing.T) {
 
 // Whatever anyone avoids never gets into a week, in a kitchen for one or two.
 func TestAvoided(t *testing.T) {
-	for i, a := range AvoidFoods() {
-		b := AvoidFoods()[(i*5+3)%len(AvoidFoods())]
+	for i, a := range BuiltIn().Avoid {
+		b := BuiltIn().Avoid[(i*5+3)%len(BuiltIn().Avoid)]
 		one, two := eater("a", 1800, FirstTimes()), eater("b", 2400, everyTime, "vegetarian")
 		one.Avoid, two.Avoid = []string{a.ID, b.ID}, []string{b.ID}
-		checkWeek(t, a.ID+" and "+b.ID, Plan(Order{Monday: monday, Today: monday, Eaters: []Eater{one}, Leads: "a"}), one)
-		checkWeek(t, a.ID+" and "+b.ID+" for two", Plan(Order{Monday: monday, Today: monday, Eaters: []Eater{one, two}, Leads: "a"}), one, two)
+		checkWeek(t, a.ID+" and "+b.ID, Plan(Order{Library: BuiltIn(), Monday: monday, Today: monday, Eaters: []Eater{one}, Leads: "a"}), one)
+		checkWeek(t, a.ID+" and "+b.ID+" for two", Plan(Order{Library: BuiltIn(), Monday: monday, Today: monday, Eaters: []Eater{one, two}, Leads: "a"}), one, two)
 	}
 }
 
@@ -212,11 +214,11 @@ func TestTwoPeople(t *testing.T) {
 	for _, a := range eatingPlans {
 		for _, b := range eatingPlans {
 			x, y := eater("a", 1700, FirstTimes(), a.ID), eater("b", 2500, everyTime, b.ID)
-			week := Plan(Order{Monday: monday, Today: monday, Eaters: []Eater{x, y}, Leads: "a"})
+			week := Plan(Order{Library: BuiltIn(), Monday: monday, Today: monday, Eaters: []Eater{x, y}, Leads: "a"})
 			checkWeek(t, a.ID+" with "+b.ID, week, x, y)
 			for day, all := range week {
 				for time, id := range all {
-					if m, _ := Find(id); x.has(time) && x.Misfit(m).Why != "" {
+					if m, _ := BuiltIn().Find(id); x.has(time) && x.Misfit(m).Why != "" {
 						t.Errorf("%s with %s: %s on %s doesn't suit the first", a.ID, b.ID, id, day)
 					}
 				}
@@ -227,7 +229,7 @@ func TestTwoPeople(t *testing.T) {
 
 func TestPlanAgain(t *testing.T) {
 	e := eater("a", 2000, FirstTimes())
-	o := Order{Monday: monday, Today: monday, Eaters: []Eater{e}, Leads: "a"}
+	o := Order{Library: BuiltIn(), Monday: monday, Today: monday, Eaters: []Eater{e}, Leads: "a"}
 	first := Plan(o)
 	if !maps.EqualFunc(first, Plan(o), maps.Equal) {
 		t.Error("the same order gives another week")
@@ -256,7 +258,7 @@ func TestPlanAgain(t *testing.T) {
 		t.Errorf("%d of 15 meals stayed the same", same)
 	}
 	// Next week isn't this week again.
-	next := Plan(Order{Monday: training.AddDays(monday, 7), Today: monday, Before: first, Eaters: []Eater{e}, Leads: "a", Turn: 1})
+	next := Plan(Order{Library: BuiltIn(), Monday: training.AddDays(monday, 7), Today: monday, Before: first, Eaters: []Eater{e}, Leads: "a", Turn: 1})
 	same = 0
 	for i, day := range Week(monday) {
 		for time, id := range first[day] {
@@ -272,7 +274,7 @@ func TestPlanAgain(t *testing.T) {
 	o.Turn, o.Today, o.Keep, o.Eaters[0].Avoid = 0, monday, KeepFitting, []string{"fish"}
 	for day, all := range Plan(o) {
 		for time, id := range all {
-			m, _ := Find(first[day][time])
+			m, _ := BuiltIn().Find(first[day][time])
 			if had := len(o.Eaters[0].avoided(m, eatingPlans[0])) > 0; had == (id == first[day][time]) {
 				t.Errorf("%s %s: %s became %s", day, time, m.ID, id)
 			}
@@ -282,10 +284,10 @@ func TestPlanAgain(t *testing.T) {
 
 func TestPick(t *testing.T) {
 	e := eater("a", 2000, FirstTimes())
-	week := Plan(Order{Monday: monday, Today: monday, Eaters: []Eater{e}, Leads: "a"})
+	week := Plan(Order{Library: BuiltIn(), Monday: monday, Today: monday, Eaters: []Eater{e}, Leads: "a"})
 	for roll := range 40 {
-		id := Pick(Order{Now: week, Eaters: []Eater{e}, Leads: "a"}, monday, "dinner", roll)
-		m, ok := Find(id)
+		id := Pick(Order{Library: BuiltIn(), Now: week, Eaters: []Eater{e}, Leads: "a"}, monday, "dinner", roll)
+		m, ok := BuiltIn().Find(id)
 		if !ok || id == week[monday]["dinner"] || !m.suits(Main) || slices.Contains(slices.Collect(maps.Values(week[monday])), id) {
 			t.Fatalf("picked %q", id)
 		}
@@ -414,7 +416,7 @@ func TestVariety(t *testing.T) {
 		different := 0
 		for turn := range 30 {
 			who := eater("a", 1450+turn%4*300, times("breakfast", "lunch", "dinner"), plans...)
-			week := Plan(Order{Monday: monday, Today: monday, Before: before, Eaters: []Eater{who}, Leads: "a", Keep: KeepNone, Turn: turn, Seed: "x"})
+			week := Plan(Order{Library: BuiltIn(), Monday: monday, Today: monday, Before: before, Eaters: []Eater{who}, Leads: "a", Keep: KeepNone, Turn: turn, Seed: "x"})
 			uses := map[string]int{}
 			for _, day := range week {
 				uses[day["lunch"]]++

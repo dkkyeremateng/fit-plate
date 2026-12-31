@@ -1630,7 +1630,7 @@ paths:
       operationId: joinKitchen
       summary: Share the kitchen of your partner, who asked
       description: |
-        Their plan and market list become the ones for both, and yours go. Say before they join what the other can see: the planned meals, how much of each
+        Their plan and market list become the ones for both, and yours go. Foods and meals that either of you added are there for both. Say before they join what the other can see: the planned meals, how much of each
         side the other one gets, and whether a meal suits them. Never calories, targets, health answers or logs.
       responses:
         '200': { $ref: '#/components/responses/Meals' }
@@ -1640,7 +1640,72 @@ paths:
       tags: [Meals]
       operationId: leaveKitchen
       summary: Plan on your own again
-      description: Both keep a copy of the plan and the market list.
+      description: 'Both keep a copy of the plan, the market list and the foods and meals that either of you added.'
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/foods/{id}:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    put:
+      tags: [Meals]
+      operationId: setOwnFood
+      summary: Add a food to your kitchen, or change it
+      description: Make the ID on the phone. Only the people who share the kitchen see it. Up to 200.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OwnFoodInput' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Meals]
+      operationId: removeOwnFood
+      summary: Delete a food you added
+      description: 'It leaves the market lists too. Answers `in_a_meal` while one of your meals has it.'
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/meals/{id}:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    put:
+      tags: [Meals]
+      operationId: setOwnMeal
+      summary: Add a meal to your kitchen, or change it
+      description: Make the ID on the phone. Only the people who share the kitchen see it. Up to 100.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OwnMeal' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Meals]
+      operationId: removeOwnMeal
+      summary: Delete a meal you added
+      description: The app picks something else for the days that had it. What people logged stays.
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/meals/{id}/photo:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    get:
+      tags: [Meals]
+      operationId: getOwnMealPhoto
+      summary: The picture of a meal you added
+      description: Only for the people who share the kitchen. Send `If-None-Match` to skip the download.
+      responses:
+        '200': { description: The picture, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '304': { description: You already have it }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Meals]
+      operationId: setOwnMealPhoto
+      summary: Add a picture to a meal you added
+      description: As for a log. It is drawn again before it is kept, which takes out the place and time.
+      requestBody: { required: true, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Meals]
+      operationId: removeOwnMealPhoto
+      summary: Remove the picture
       responses:
         '200': { $ref: '#/components/responses/Meals' }
         default: { $ref: '#/components/responses/Problem' }
@@ -1672,10 +1737,11 @@ paths:
                           type: array
                           items:
                             type: object
-                            required: [time_name, meal_id]
+                            required: [time_name, meal_id, name]
                             properties:
                               time_name: { type: string }
-                              meal_id: { type: string }
+                              meal_id: { type: string, description: 'Not in your library when they added the meal themselves. Show its name then.' }
+                              name: { type: string }
         default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
@@ -1878,7 +1944,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, already_shared, id_taken, too_many_pictures, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, already_shared, id_taken, too_many_pictures, too_many, in_a_meal, server_error]
         title: { type: string }
         fields:
           type: array
@@ -2519,42 +2585,50 @@ components:
               every_weeks: { type: integer }
               ticked: { type: boolean }
               next_on: { type: string, format: date, nullable: true, description: Null when it is due. }
+    LibraryFood:
+      type: object
+      required: [id, name, category, unit, keep]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string }
+        unit: { $ref: '#/components/schemas/Unit' }
+        per: { $ref: '#/components/schemas/Per' }
+        keep: { $ref: '#/components/schemas/Keeping' }
+        raw: { type: string, enum: [fish, shellfish, chicken, meat], description: 'Raw, so it keeps for 2 days in the fridge at most.' }
+        freezes: { type: boolean, description: 'Goes in the freezer for 28 days in a kitchen that has one, instead of `keep`.' }
+        chilled: { type: boolean, description: Never kept in the cupboard. }
+        dry: { type: boolean, description: Needs a dry place. }
+        bulk:
+          type: object
+          description: The rough size of one unit, for buying a lot of it.
+          required: [size, unit]
+          properties:
+            size: { type: number }
+            unit: { type: string, enum: [g, ml] }
+        usual_weeks: { type: integer, description: 'Only for kitchen basics: how many weeks one lasts two people.' }
+        first_basic: { type: boolean, description: A basic that is on the list until someone says they don't buy it. }
+        limit:
+          type: object
+          description: The most a person should have in a day by Ghana's national guidelines, and what is in one pack.
+          required: [pack_g, day_g]
+          properties:
+            pack_g: { type: number }
+            day_g: { type: number }
+        spoon:
+          type: object
+          description: 'For basics that are bought by the packet: how a recipe counts them, and what one of those gives. A meal never puts them on the market list.'
+          required: [unit, per]
+          properties:
+            unit: { $ref: '#/components/schemas/Unit' }
+            per: { $ref: '#/components/schemas/Per' }
+        unknown: { type: boolean, description: Nobody knows its food values. }
+        own: { type: boolean, description: Your kitchen added it. }
     Food:
       type: object
       required: [foods, sides, avoid, meals, eating_plans, usual_times, fasts]
       properties:
-        foods:
-          type: array
-          items:
-            type: object
-            required: [id, name, category, unit, keep]
-            properties:
-              id: { type: string }
-              name: { type: string }
-              category: { type: string }
-              unit: { $ref: '#/components/schemas/Unit' }
-              per: { $ref: '#/components/schemas/Per' }
-              keep: { $ref: '#/components/schemas/Keeping' }
-              raw: { type: string, enum: [fish, shellfish, chicken, meat], description: 'Raw, so it keeps for 2 days in the fridge at most.' }
-              freezes: { type: boolean, description: 'Goes in the freezer for 28 days in a kitchen that has one, instead of `keep`.' }
-              chilled: { type: boolean, description: Never kept in the cupboard. }
-              dry: { type: boolean, description: Needs a dry place. }
-              bulk:
-                type: object
-                description: The rough size of one unit, for buying a lot of it.
-                required: [size, unit]
-                properties:
-                  size: { type: number }
-                  unit: { type: string, enum: [g, ml] }
-              usual_weeks: { type: integer, description: 'Only for kitchen basics: how many weeks one lasts two people.' }
-              first_basic: { type: boolean, description: A basic that is on the list until someone says they don't buy it. }
-              limit:
-                type: object
-                description: The most a person should have in a day by Ghana's national guidelines, and what is in one pack.
-                required: [pack_g, day_g]
-                properties:
-                  pack_g: { type: number }
-                  day_g: { type: number }
+        foods: { type: array, items: { $ref: '#/components/schemas/LibraryFood' } }
         sides:
           type: array
           description: The cooked part of a plate that each person gets their own amount of.
@@ -2570,6 +2644,7 @@ components:
               per: { $ref: '#/components/schemas/Per' }
               takes: { type: array, items: { $ref: '#/components/schemas/FoodAmount' }, description: From the market for one unit. }
               most: { type: number }
+              in_pot: { type: boolean, description: 'It cooks in the stew, so it only goes with the meals that come with it.' }
               how: { type: string }
         avoid:
           type: array
@@ -2632,6 +2707,8 @@ components:
         protein: { type: string }
         ingredients: { type: array, items: { $ref: '#/components/schemas/FoodAmount' } }
         steps: { type: array, items: { type: string } }
+        unknown: { type: array, items: { type: string }, description: 'Foods in it whose values nobody knows. The figures leave them out, so they are too low. Don''t show them.' }
+        own: { type: boolean, description: Your kitchen added it. }
         base: { $ref: '#/components/schemas/Figures' }
     Body:
       type: object
@@ -2680,7 +2757,7 @@ components:
       description: Why a meal doesn't suit you. Null means it does.
       required: [why]
       properties:
-        why: { type: string, enum: [avoided, meat, starch, protein, carbs] }
+        why: { type: string, enum: [avoided, meat, starch, protein, carbs, unknown], description: '`unknown`: some food values aren''t known, so nobody can say if it fits your plan.' }
         foods: { type: array, items: { type: string }, description: Which of your foods to avoid it has. }
         grams: { type: integer, description: 'The protein it has, or the most carbs it may have.' }
     MealLog:
@@ -2701,7 +2778,7 @@ components:
         photo: { type: string, nullable: true, description: Changes with every new picture. }
     Meals:
       type: object
-      required: [today, settings, numbers, day, carb_limit_g, check_in, kitchen, weeks, sizes, logs]
+      required: [today, settings, numbers, day, carb_limit_g, check_in, kitchen, weeks, sizes, logs, own]
       properties:
         today: { type: string, format: date }
         settings:
@@ -2797,7 +2874,7 @@ components:
                           misfit: { $ref: '#/components/schemas/Misfit' }
         sizes:
           type: object
-          description: 'Every meal in the library, sized for each kind of meal time it suits.'
+          description: 'Every meal in the library and your own, sized for each kind of meal time it suits.'
           additionalProperties:
             type: object
             required: [plates, misfit, suits_partner]
@@ -2806,3 +2883,98 @@ components:
               misfit: { $ref: '#/components/schemas/Misfit' }
               suits_partner: { type: boolean, nullable: true, description: Null when you plan on your own. }
         logs: { type: array, items: { $ref: '#/components/schemas/MealLog' }, description: The last two weeks. }
+        own:
+          type: object
+          description: What your kitchen added. Only the people who share it get this. Put it next to the library.
+          required: [foods, meals]
+          properties:
+            foods:
+              type: array
+              items:
+                type: object
+                required: [food, typed]
+                properties:
+                  food: { $ref: '#/components/schemas/LibraryFood' }
+                  typed: { $ref: '#/components/schemas/OwnFood' }
+            meals:
+              type: array
+              items:
+                type: object
+                required: [meal, typed, photo]
+                properties:
+                  meal: { $ref: '#/components/schemas/Meal' }
+                  typed: { $ref: '#/components/schemas/OwnMeal' }
+                  photo: { type: string, nullable: true, description: Changes with every new picture. }
+    OwnFood:
+      type: object
+      description: |
+        A food as someone types it. Its values come from `like` or from `packet`. With neither they aren't known, and the app never guesses them.
+      required: [name, category, count, has]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 40 }
+        category: { type: string, description: One of the categories in the library. }
+        count: { type: string, enum: [one, g, cup, tbsp, tsp, piece, bunch, tin, packet, bottle, ball] }
+        raw: { type: string, enum: [fish, shellfish, chicken, meat], description: 'Only for Proteins that are raw when you buy them. They keep for 2 days in the fridge, or 28 in the freezer.' }
+        has: { type: array, maxItems: 40, items: { type: string }, description: 'The foods to avoid that are in it, or `meat` for any other kind.' }
+        like: { type: string, description: A food in the library with about the same values. }
+        packet:
+          type: object
+          description: What the packet says for 100 g.
+          required: [kcal, protein, fat, carbs]
+          properties:
+            kcal: { type: number, minimum: 0, maximum: 900 }
+            protein: { type: number, minimum: 0, maximum: 100 }
+            fat: { type: number, minimum: 0, maximum: 100 }
+            carbs: { type: number, minimum: 0, maximum: 100 }
+        grams: { type: number, maximum: 5000, description: 'About what one weighs. Needed with `like` and `packet`, unless it is counted in grams.' }
+        keep:
+          type: object
+          description: Needed for everything but raw food and Basics.
+          required: [place, days]
+          properties:
+            place: { type: string, enum: [cupboard, fridge] }
+            days: { type: integer, enum: [3, 7, 14, 28] }
+    OwnFoodInput:
+      type: object
+      description: As in OwnFood.
+      required: [name, category, count]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 40 }
+        category: { type: string, description: One of the categories in the library. }
+        count: { type: string, enum: [one, g, cup, tbsp, tsp, piece, bunch, tin, packet, bottle, ball] }
+        raw: { type: string, enum: [fish, shellfish, chicken, meat], description: 'Only for Proteins that are raw when you buy them. They keep for 2 days in the fridge, or 28 in the freezer.' }
+        has: { type: array, maxItems: 40, items: { type: string }, description: 'The foods to avoid that are in it, or `meat` for any other kind.' }
+        like: { type: string, description: A food in the library with about the same values. }
+        packet:
+          type: object
+          description: What the packet says for 100 g.
+          required: [kcal, protein, fat, carbs]
+          properties:
+            kcal: { type: number, minimum: 0, maximum: 900 }
+            protein: { type: number, minimum: 0, maximum: 100 }
+            fat: { type: number, minimum: 0, maximum: 100 }
+            carbs: { type: number, minimum: 0, maximum: 100 }
+        grams: { type: number, maximum: 5000, description: 'About what one weighs. Needed with `like` and `packet`, unless it is counted in grams.' }
+        keep:
+          type: object
+          description: Needed for everything but raw food and Basics.
+          required: [place, days]
+          properties:
+            place: { type: string, enum: [cupboard, fridge] }
+            days: { type: integer, enum: [3, 7, 14, 28] }
+        every_weeks: { type: integer, enum: [0, 1, 2, 4, 8, 12], description: 'Only for Basics: how many weeks lie between two shops. 0 buys it only when a meal needs it.' }
+    OwnMeal:
+      type: object
+      description: A meal as someone types it.
+      required: [name, suits, serves, foods, steps, minutes, planned]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 50 }
+        suits: { $ref: '#/components/schemas/MealSize' }
+        serves: { type: integer, minimum: 1, maximum: 50 }
+        foods: { type: array, minItems: 1, maxItems: 40, items: { $ref: '#/components/schemas/FoodAmount' }, description: 'What goes in the pot for that many people. Something with a `spoon` is counted by the spoon.' }
+        side: { type: string, description: 'What everyone takes their own amount of. Not in `foods`, and not one that cooks in the pot.' }
+        steps: { type: array, maxItems: 40, items: { type: string }, description: 'Up to 3,000 letters together.' }
+        minutes: { type: integer, minimum: 1, maximum: 1440 }
+        planned: { type: boolean, description: The app may put it in their weeks. It never does that while some food values aren't known. }
+        look: { type: string, description: The meal in the library whose drawing it has. }

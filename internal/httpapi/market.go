@@ -26,10 +26,11 @@ const (
 var (
 	basicWeeks = []int{0, 1, 2, 4, 8, 12}
 	categories = sortedCategories()
+	noFood     = notFound("There is no such food.")
 )
 
 func sortedCategories() (list []string) {
-	for _, f := range meals.Foods() {
+	for _, f := range meals.BuiltIn().Foods {
 		if !slices.Contains(list, f.Category) {
 			list = append(list, f.Category)
 		}
@@ -115,7 +116,7 @@ func replyMarket(w http.ResponseWriter, r *http.Request, m *market.Market) error
 		}
 		out.Lists = append(out.Lists, list)
 	}
-	for _, f := range meals.Foods() {
+	for _, f := range m.Library.Foods {
 		if keep, waits, ok := m.Chosen(f); ok {
 			out.Keeps = append(out.Keeps, keepReply{f.ID, keep, waits})
 		}
@@ -193,7 +194,7 @@ func (s *server) tickMarket(w http.ResponseWriter, r *http.Request, u store.User
 	return s.changeMarket(w, r, u, func(m *market.Market) error {
 		for _, t := range in.Ticks {
 			// Something taken off the list meanwhile, or gone with a new release, must not stop the other ticks of a trip.
-			if _, ok := meals.FindFood(t.ID); ok || m.HasExtra(t.ID) {
+			if _, ok := m.Library.FindFood(t.ID); ok || m.HasExtra(t.ID) {
 				m.Tick(t.List, t.ID, t.Bought, t.On)
 			}
 		}
@@ -244,15 +245,15 @@ func (s *server) removeExtra(w http.ResponseWriter, r *http.Request, u store.Use
 }
 
 func (s *server) setKeep(w http.ResponseWriter, r *http.Request, u store.User) error {
-	f, ok := meals.FindFood(r.PathValue("food_id"))
-	if !ok {
-		return notFound("There is no such food.")
-	}
 	var in meals.Keeping
 	if err := read(r, &in); err != nil {
 		return err
 	}
 	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		f, ok := m.Library.FindFood(r.PathValue("food_id"))
+		if !ok {
+			return noFood
+		}
 		if !slices.Contains(m.Places(f), in.Place) {
 			return invalid(fieldError{"place", "It can't be kept there. The freezer is only for kitchens that have one."})
 		}
@@ -265,21 +266,17 @@ func (s *server) setKeep(w http.ResponseWriter, r *http.Request, u store.User) e
 }
 
 func (s *server) dropKeep(w http.ResponseWriter, r *http.Request, u store.User) error {
-	f, ok := meals.FindFood(r.PathValue("food_id"))
-	if !ok {
-		return notFound("There is no such food.")
-	}
 	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		f, ok := m.Library.FindFood(r.PathValue("food_id"))
+		if !ok {
+			return noFood
+		}
 		m.SetKeep(f, nil)
 		return nil
 	})
 }
 
 func (s *server) setBasic(w http.ResponseWriter, r *http.Request, u store.User) error {
-	f, ok := meals.FindFood(r.PathValue("food_id"))
-	if !ok || f.UsualWeeks == 0 {
-		return notFound("That isn't one of the kitchen basics.")
-	}
 	var in struct {
 		Every *int `json:"every_weeks"`
 	}
@@ -290,6 +287,10 @@ func (s *server) setBasic(w http.ResponseWriter, r *http.Request, u store.User) 
 		return invalid(fieldError{"every_weeks", "Use 1, 2, 4, 8 or 12 weeks, or 0 when you don't buy it."})
 	}
 	return s.changeMarket(w, r, u, func(m *market.Market) error {
+		f, ok := m.Library.FindFood(r.PathValue("food_id"))
+		if !ok || f.UsualWeeks == 0 {
+			return notFound("That isn't one of the kitchen basics.")
+		}
 		m.SetBasic(f.ID, *in.Every)
 		return nil
 	})

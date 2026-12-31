@@ -46,11 +46,12 @@ func replyNutrition(n meals.Nutrition) nutritionReply {
 
 /* ---- The library ---- */
 
+type mealReply struct {
+	meals.Meal
+	Base nutritionReply `json:"base"`
+}
+
 var foodBody = sync.OnceValues(func() ([]byte, string) {
-	type mealReply struct {
-		meals.Meal
-		Base nutritionReply `json:"base"`
-	}
 	out := struct {
 		Foods []meals.Food       `json:"foods"`
 		Sides []meals.Side       `json:"sides"`
@@ -59,8 +60,8 @@ var foodBody = sync.OnceValues(func() ([]byte, string) {
 		Plans []meals.EatingPlan `json:"eating_plans"`
 		Times []meals.Time       `json:"usual_times"`
 		Fasts []meals.Fast       `json:"fasts"`
-	}{meals.Foods(), meals.Sides(), meals.AvoidFoods(), nil, meals.EatingPlans(), meals.UsualTimes(), meals.Fasts()}
-	for _, m := range meals.Library() {
+	}{meals.BuiltIn().Foods, meals.BuiltIn().Sides, meals.BuiltIn().Avoid, nil, meals.EatingPlans(), meals.UsualTimes(), meals.Fasts()}
+	for _, m := range meals.BuiltIn().Meals {
 		out.Meals = append(out.Meals, mealReply{m, replyNutrition(m.Base())})
 	}
 	raw, err := json.Marshal(out)
@@ -189,6 +190,7 @@ type mealsReply struct {
 	Weeks    []mealWeek           `json:"weeks"`
 	Sizes    map[string]sizeReply `json:"sizes"`
 	Logs     []mealLogReply       `json:"logs"`
+	Own      ownReply             `json:"own"`
 }
 
 func orNil(text string) *string {
@@ -275,9 +277,9 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 	for _, monday := range t.Mondays() {
 		week := mealWeek{Monday: monday}
 		for _, date := range meals.Week(monday) {
-			day, mine, theirs := plannedDay{date, []plannedMeal{}}, me.Day(t.Plan[date]), map[string]meals.Plate{}
+			day, mine, theirs := plannedDay{date, []plannedMeal{}}, me.Day(t.Library, t.Plan[date]), map[string]meals.Plate{}
 			if partner != nil {
-				theirs = partner.Day(t.Plan[date])
+				theirs = partner.Day(t.Library, t.Plan[date])
 			}
 			for _, x := range times {
 				id, ok := t.Plan[date][x.ID]
@@ -285,7 +287,7 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 					continue
 				}
 				meal := plannedMeal{TimeID: x.ID, MealID: orNil(id)}
-				if m, ok := meals.Find(id); ok {
+				if m, ok := t.Library.Find(id); ok {
 					if plate, ok := mine[x.ID]; ok {
 						meal.Plate, meal.Misfit = replyPlate(plate), replyMisfit(me.Misfit(m))
 						if meal.Misfit != nil && date >= t.Today {
@@ -304,7 +306,7 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 		}
 		out.Weeks = append(out.Weeks, week)
 	}
-	for _, m := range meals.Library() {
+	for _, m := range t.Library.Meals {
 		size := sizeReply{Plates: map[string]*plateReply{}, Misfit: replyMisfit(me.Misfit(m))}
 		for _, kind := range m.Suits {
 			size.Plates[kind] = replyPlate(me.PlateFor(m, me.TimeOf(kind)))
@@ -319,7 +321,7 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 	if err != nil {
 		return err
 	}
-	out.Logs = replyLogs(logs)
+	out.Logs, out.Own = replyLogs(logs), replyOwn(t)
 	return reply(w, out)
 }
 
@@ -535,7 +537,7 @@ func (s *server) checkMeals(w http.ResponseWriter, r *http.Request, u store.User
 		Main      int `json:"main"`
 		Snack     int `json:"snack"`
 	}
-	all, by := t.Me.Eater().Fits()
+	all, by := t.Me.Eater().Fits(t.Library)
 	out := struct {
 		Fits    fits            `json:"fits"`
 		Changes int             `json:"changes"` // planned meals that would change
@@ -794,8 +796,8 @@ func (s *server) pickMeal(w http.ResponseWriter, r *http.Request, u store.User) 
 			return nil, notFound("There is no such meal to change. Choose one from today to the end of next week.")
 		}
 		if in.MealID != nil {
-			if _, ok := meals.Find(*in.MealID); !ok {
-				return nil, invalid(fieldError{"meal_id", "Use a meal from the library."})
+			if _, ok := t.Library.Find(*in.MealID); !ok {
+				return nil, invalid(fieldError{"meal_id", "Use a meal from the library or your own."})
 			}
 			t.Plan[day][time] = *in.MealID
 			return nil, nil
@@ -857,6 +859,7 @@ func (s *server) partnerMeals(w http.ResponseWriter, r *http.Request, u store.Us
 	type meal struct {
 		Time   string `json:"time_name"`
 		MealID string `json:"meal_id"`
+		Name   string `json:"name"`
 	}
 	type day struct {
 		Date  string `json:"date"`
@@ -879,8 +882,8 @@ func (s *server) partnerMeals(w http.ResponseWriter, r *http.Request, u store.Us
 		for _, date := range meals.Week(monday) {
 			d := day{date, []meal{}}
 			for _, x := range t.Me.Times {
-				if m, ok := meals.Find(t.Plan[date][x.ID]); ok {
-					d.Meals = append(d.Meals, meal{x.Name, m.ID})
+				if m, ok := t.Library.Find(t.Plan[date][x.ID]); ok {
+					d.Meals = append(d.Meals, meal{x.Name, m.ID, m.ShortName})
 				}
 			}
 			out.Days = append(out.Days, d)
