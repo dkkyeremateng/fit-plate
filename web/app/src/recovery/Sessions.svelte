@@ -10,7 +10,7 @@
 
 {#snippet tick()}<span class="tock"><span class="sr">Done today</span><Icon name="check" heavy={3.2} /></span>{/snippet}
 <section class="sec"><h2>Help your body along</h2>
-  <div class="rec-stretch"><div class="split"><div><h3>Stretch</h3><p class="sm">For your least rested muscles first</p></div>{#if gentleDone('stretch')}{@render tick()}{/if}</div>
+  <div class="rec-stretch"><div class="split"><div><h3>Stretch</h3><p class="sm">For your least rested muscles first. It can feel good, but it won't speed up recovery</p></div>{#if gentleDone('stretch')}{@render tick()}{/if}</div>
     <div class="thumbs">{#each first as move (move)}<Thumb id={move} />{/each}</div>
     <Choice label="How long to stretch" options={LENGTHS} value={stretching.minutes} pick={n => { stretching.minutes = n; }} />
     <button type="button" onclick={() => begin('stretch')} class="btn">Start stretching</button></div>

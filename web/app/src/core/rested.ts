@@ -1,8 +1,9 @@
 // How rested each muscle is, and what suits today. Only the sums: no screen, and nothing saved, so an Android app can give the same
 // answers. The examples it must pass are in internal/training/testdata/recovery.json.
-// It is an estimate. Changing a number here changes health advice, so have someone qualified look at it first.
-export const REST = { base: 24, set: 8, most: 72 }; // hours: a day, and 8 more for every set, up to three days
-export const NEARLY = 0.6;    // from this share of the rest on, training is fine if you start easy
+// It is an estimate from published studies, listed in docs/recovery.md. Changing a number here changes health advice, so read that first.
+export const REST = { base: 24, set: 4, first: 8, most: 72 }; // hours: a day, and 4 more for every set, up to three days
+export const USED = { workouts: 10, days: 56 }; // until this many workouts in the days before, a set takes the `first` hours: new work tires more
+export const NEARLY = 0.45;   // from this share of the rest on, training is fine if you start easy
 export const LEANS = 2;       // a workout leans on a muscle from this many sets
 export const SHORT_NIGHT = 5; // hours of sleep
 const EVENING = 18, MORNING = 8, LOOK_BACK = 4, SORE_FOR = 3; // hours of the day, and days
@@ -12,8 +13,9 @@ export interface Worked { id: string; sets: number } // what one set counts for
 export interface Did { performed_on: string; finished_at?: string | null; exercises: { exercise_id: string; sets: unknown[] }[] }
 export interface Said { logged_on: string; sleep_hours?: number | null; feels?: string | null; sore?: Record<string, number> }
 export type State = 'ready' | 'nearly' | 'resting';
-// from and ready: when the rest started and when it is over. share: how much of it has passed. sets: how many worked it last time.
-export interface Rested { id: string; from: number; ready: number; sets: number; sore: number; share: number; state: State }
+// from and ready: when the rest started and when it is over. easy: from when training is fine with an easy start.
+// share: how much of the rest has passed. sets: how many worked it last time.
+export interface Rested { id: string; from: number; easy: number; ready: number; sets: number; sore: number; share: number; state: State }
 
 const dayIn = (zone: string, at: number) => new Date(at).toLocaleDateString('en-CA', { timeZone: zone });
 const plusDays = (day: string, n: number) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
@@ -31,7 +33,7 @@ function doneAt(w: Did, zone: string, now: number) {
 interface Facts { now: number; zone: string; muscles: string[]; worked: (exercise: string) => Worked[]; workouts: Did[]; days: Said[] }
 export function restedNow({ now, zone, muscles, worked, workouts, days }: Facts): Record<string, Rested> {
   const today = dayIn(zone, now), out: Record<string, Rested> = {};
-  for (const id of muscles) out[id] = { id, from: 0, ready: 0, sets: 0, sore: 0, share: 1, state: 'ready' };
+  for (const id of muscles) out[id] = { id, from: 0, easy: 0, ready: 0, sets: 0, sore: 0, share: 1, state: 'ready' };
   for (const w of workouts) {
     if (w.performed_on > today || w.performed_on < plusDays(today, -LOOK_BACK)) continue;
     const work: Record<string, { counts: number; sets: number }> = {};
@@ -40,23 +42,26 @@ export function restedNow({ now, zone, muscles, worked, workouts, days }: Facts)
       mine.counts += m.sets * e.sets.length;
       mine.sets += e.sets.length;
     }
-    const from = doneAt(w, zone, now);
+    const from = doneAt(w, zone, now), before = workouts.filter(x => x.performed_on < w.performed_on && x.performed_on >= plusDays(w.performed_on, -USED.days)).length;
+    const each = before < USED.workouts ? REST.first : REST.set;
     for (const [id, { counts, sets }] of Object.entries(work)) {
-      const ready = from + Math.min(REST.most, REST.base + REST.set * counts) * HOUR;
-      if (counts && out[id] && ready > out[id].ready) Object.assign(out[id], { from, ready, sets });
+      const ready = from + Math.min(REST.most, REST.base + each * counts) * HOUR;
+      if (!counts || !out[id]) continue;
+      out[id].easy = Math.max(out[id].easy, from + NEARLY * (ready - from));
+      if (ready > out[id].ready) Object.assign(out[id], { from, ready, sets });
     }
   }
-  // Soreness counts more. A bit sore waits until tomorrow morning, very sore until the morning after. The newest answer counts.
+  // Soreness counts too. A bit sore starts easy until tomorrow morning, very sore rests until the morning after. The newest answer counts.
   for (const m of Object.values(out)) {
     for (let ago = 0; ago < SORE_FOR; ago++) {
       const day = plusDays(today, -ago), said = days.find(d => d.logged_on === day)?.sore?.[m.id];
       if (said === undefined) continue;
       const until = timeIn(zone, plusDays(day, said), MORNING);
-      if (said && until > now) Object.assign(m, { sore: said, from: m.from || timeIn(zone, day, 0), ready: Math.max(m.ready, until) });
+      if (said && until > now) Object.assign(m, { sore: said, from: m.from || timeIn(zone, day, 0), ready: Math.max(m.ready, until), ...(said === 2 && { easy: Math.max(m.ready, until) }) });
       break;
     }
     m.share = m.ready <= now ? 1 : Math.max(0.04, (now - m.from) / (m.ready - m.from));
-    m.state = m.share >= 1 ? 'ready' : m.sore === 2 || m.share < NEARLY ? 'resting' : 'nearly';
+    m.state = m.ready <= now ? 'ready' : m.easy > now ? 'resting' : 'nearly';
   }
   return out;
 }
@@ -71,7 +76,7 @@ export function leansOn(exercises: { muscles: Worked[]; sets: number }[]) {
 export type Suits = { kind: 'rest'; from: number; muscles: string[] } | { kind: 'light' | 'easy' | 'ready'; muscles: string[] };
 export function suits(all: Record<string, Rested>, uses: string[], said?: Said): Suits {
   const those = (state: State) => uses.filter(id => all[id]?.state === state), resting = those('resting'), nearly = those('nearly');
-  if (resting.length) return { kind: 'rest', from: Math.max(...resting.map(id => { const m = all[id]; return m.sore === 2 ? m.ready : m.from + NEARLY * (m.ready - m.from); })), muscles: resting };
+  if (resting.length) return { kind: 'rest', from: Math.max(...resting.map(id => all[id].easy)), muscles: resting };
   if (said?.feels === 'tired' || (said?.sleep_hours ?? 9) <= SHORT_NIGHT) return { kind: 'light', muscles: [] };
   return nearly.length ? { kind: 'easy', muscles: nearly } : { kind: 'ready', muscles: [] };
 }

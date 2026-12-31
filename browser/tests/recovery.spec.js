@@ -1,7 +1,7 @@
 // Recovery: the check-in, advice that is the same on every page, gentle sessions and rest days.
 import { back, dock, expect, leavePlayer, next, says, setsDone, tab, tap, test } from '../fitplate.js';
 
-const squats = { goblet_squat: [20, 12, 10] }, rests = 'An easier day suits you';
+const legs = { goblet_squat: [20, 12, 10], rdl: [20, 12, 10] }, rests = 'An easier day suits you';
 const today = async who => (await who.api('GET', '/v1/recovery')).days.at(-1);
 const choose = (page, group, name) => page.getByRole('group', { name: group }).getByRole('button', { name, exact: true }).click();
 
@@ -28,7 +28,7 @@ test('the check-in is saved, and Today, Train and Recovery say the same', async 
 });
 
 test('muscles that still rest, and training anyway', async ({ ama, open }) => {
-  await ama.did(1, 'A', squats);
+  await ama.did(1, 'A', legs);
   const page = await open(ama);
   for (const name of ['Today', 'Train', 'Recovery']) {
     await tab(page, name);
@@ -36,7 +36,7 @@ test('muscles that still rest, and training anyway', async ({ ama, open }) => {
     await expect(page.getByRole('button', { name: 'Train anyway' }), name).toBeVisible();
   }
   await page.getByRole('button', { name: /^Glutes and hips/ }).last().click();
-  await expect(page.getByText('3 sets yesterday')).toBeVisible();
+  await expect(page.getByText('6 sets yesterday')).toBeVisible();
   await page.getByRole('button', { name: 'Train anyway' }).click();
   await setsDone(page, 0);
   await leavePlayer(page);
@@ -45,6 +45,35 @@ test('muscles that still rest, and training anyway', async ({ ama, open }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your workout is open');
   await tap(page, 'Start stretching');
   await says(page, 'Finish your workout first');
+});
+
+test('the day after a usual workout is fine, and a bit sore means start light', async ({ ama, open }) => {
+  await ama.did(1, 'A', { goblet_squat: [20, 12, 10] });
+  const page = await open(ama);
+  await expect(page.getByText(rests)).toHaveCount(0);
+  await tab(page, 'Recovery');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ready, if you start easy');
+  await tap(page, 'Glutes and hips');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ready, if you start light');
+  await expect(page.getByText(/a bit sore\. Use lighter weights/)).toBeVisible();
+  await tap(page, 'Glutes and hips, a bit');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(rests);
+  await tap(page, 'Start easy moves');
+  await expect(page.getByText(/^Easy moves 1 of 3/)).toBeVisible(); // no squats or lunges on very sore legs
+});
+
+test('the signs to stop are on Recovery and in a workout', async ({ ama, open }) => {
+  const page = await open(ama), chest = page.getByText(/^Chest pain that does not go away/);
+  await tab(page, 'Recovery');
+  await tap(page, 'When to stop and get help');
+  await expect(chest).toBeVisible();
+  await tap(page, 'Close');
+  await tab(page, 'Today');
+  await tap(page, 'Start workout');
+  await setsDone(page, 0);
+  await tap(page, /^Options for/);
+  await tap(page, /^When to stop/);
+  await expect(chest).toBeVisible();
 });
 
 test('soreness goes in steps, from the list and from the body', async ({ ama, open }) => {
@@ -106,7 +135,7 @@ test('a rest day by hand, and training after all', async ({ ama, open }) => {
 });
 
 test('without a connection it still works, and is sent later', async ({ ama, open }) => {
-  await ama.did(1, 'A', squats);
+  await ama.did(1, 'A', legs);
   const page = await open(ama);
   await expect(page.getByText(rests)).toBeVisible();
   await page.context().setOffline(true);

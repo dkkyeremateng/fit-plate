@@ -1,7 +1,7 @@
 // What suits today. Today, Train and Recovery all ask here, so they always say the same. It is only advice: training is always one tap away.
 import { begin, gentleDone, stretching } from './gentle.svelte';
 import { lengthsToday } from './pace.svelte';
-import { areOrIs, keep, recoveryOn, restingToday, suitsToday, theseMuscles, whenWords } from './recovery.svelte';
+import { areOrIs, keep, muscles, recoveryOn, restingToday, suitsToday, theseMuscles, whenWords } from './recovery.svelte';
 import { doneToday, shortToday, underWay, workout } from './session.svelte';
 import { SHORT_NIGHT } from './rested';
 import { openTab } from './ui.svelte';
@@ -34,6 +34,8 @@ const now = $derived.by((): Advice => {
     if (!lengthsToday().length) return { title: 'Keep it light today', brief: `${why} Take longer rests, and stop early if you need to.`, text: `${why} Take longer rests, and stop early if you need to.`, go: goTrain('Go to your workout'), also: stretch() };
     return { title: 'Keep it light today', brief: `${why} A shorter workout still counts.`, text: `${why} A shorter workout still counts, and so does a walk.`, go: { words: 'See a shorter workout', act: shorter }, also: stretch() };
   }
+  const sore = suits.muscles.filter(id => muscles()[id].sore);
+  if (suits.kind === 'easy' && sore.length) return { title: 'Ready, if you start light', text: `${theseMuscles(sore)} ${areOrIs(sore)} a bit sore. Use lighter weights for the first sets, and stop if it gets worse.`, go: goTrain('Go to your workout'), also: stretch() };
   if (suits.kind === 'easy') return { title: 'Ready, if you start easy', text: `${theseMuscles(suits.muscles)} ${areOrIs(suits.muscles)} nearly rested for ${name}. A warm-up helps.`, go: goTrain('Go to your workout'), also: stretch() };
   return { title: 'Ready to train', text: `${name} uses muscles that have had their rest.`, go: goTrain('Go to your workout'), also: stretch() };
 });

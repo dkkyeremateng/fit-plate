@@ -98,7 +98,7 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 **Recovery:** `GET /v1/recovery` has the last two weeks of sleep, soreness, gentle sessions and rest days. Only the person themselves can get it, so never show any of it to a partner.
 
 1. `PATCH /v1/recovery/{date}` saves what changed on a day. Offline, join the changes for each day and send them later. Sending twice is harmless.
-2. How rested each muscle is comes from the finished workouts and the soreness answers, worked out on the phone. `web/app/src/core/rested.ts` has the sums, and `internal/training/testdata/recovery.json` the examples to pass.
+2. How rested each muscle is comes from the finished workouts and the soreness answers, worked out on the phone. `web/app/src/core/rested.ts` has the sums, `internal/training/testdata/recovery.json` the examples to pass, and [`docs/recovery.md`](docs/recovery.md) the studies behind it.
 3. It is only advice. Always leave a way to train. The hours are health advice too, so have someone qualified check any change to them.
 
 **Partners** link in the app, or from the command line as above. All of it needs a connection:

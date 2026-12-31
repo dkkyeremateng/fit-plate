@@ -6,6 +6,7 @@
   import { canSwap, exercise, isDone } from '../core/session.svelte';
   import { hideDemo, openBreaks, openSwap } from '../core/settings.svelte';
   import { closeSheet } from '../core/ui.svelte';
+  import { openCare } from './Care.svelte';
   import { watchExercise } from '../core/watch.svelte';
   import Icon from '../parts/Icon.svelte';
   import { more } from '../player/more.svelte';
@@ -21,4 +22,5 @@
   {#if led.guide}{@render row('Do it by hand', guideByHand, 'Tick your own sets')}{:else if !isDone(ex)}{@render row('Go hands-free', startGuide, 'It counts your reps and times your rests')}{/if}
   {#if !led.guide}{@render row(data.choices.hiddenDemos[ex.id] ? 'Show the picture' : 'Hide the picture', () => hideDemo(ex.id))}{/if}
   {@render row('Countdown times', openBreaks, `${restAfter(ex)} s rest after each set`)}
+  {@render row('When to stop', openCare, 'Pain, dizziness and other signs')}
 </div>{/if}

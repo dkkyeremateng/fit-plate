@@ -25,7 +25,10 @@ export function stretchSteps(minutes = stretching.minutes): Step[] {
   }
   return chosen.flatMap((m, at) => (m.per_side ? [1, 2] : [0]).map(turn => ({ ...m, at, turn })));
 }
-const steps = (kind: Gentle): Step[] => kind === 'stretch' ? stretchSteps() : allowed(data.catalogue.warm_up).map((m, at) => ({ ...m, at }));
+// Squats and lunges are too much for very sore legs.
+const BENDS = ['air_squat', 'step_back_lunge'], LEGS = ['glutes', 'front_legs', 'back_legs'];
+const gentleMoves = () => { const legs = LEGS.some(id => muscles()[id]?.sore === 2); return allowed(data.catalogue.warm_up).filter(m => !legs || !BENDS.includes(m.move)); };
+const steps = (kind: Gentle): Step[] => kind === 'stretch' ? stretchSteps() : gentleMoves().map((m, at) => ({ ...m, at }));
 export const gentleMinutes = (kind: Gentle) => Math.max(1, Math.round(steps(kind).reduce((sum, m) => sum + m.seconds + breaks().warm_up, 0) / 60));
 export const gentleDone = (kind: Gentle) => !!recoveryOn()?.[kind === 'stretch' ? 'stretch_minutes' : 'easy_moves_minutes'];
 

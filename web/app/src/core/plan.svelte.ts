@@ -14,7 +14,7 @@ import type { Exercise } from './types';
 export const GOALS: [string, string][] = [['get_stronger', 'Get stronger'], ['lose_weight', 'Lose weight'], ['stay_fit', 'Stay fit']];
 export const LEVELS: [string, string][] = [['new', 'New'], ['some', 'Some'], ['regular', 'Regular']];
 export const LEAVE_OUT: [string, string][] = [['lunge', 'Lunges'], ['overhead', 'Overhead moves'], ['floor', 'Getting on the floor']];
-export const CARE = "Stop if anything hurts, and check with a clinician first if you're pregnant or have a health condition.";
+export const CARE = "Stop if anything hurts. Check with a clinician first if you're pregnant, gave birth recently, have a health condition, or are coming back after a long break.";
 
 export interface Form { goal: string; minutes: number; workouts_a_week: number; leave_out: string[]; experience: string; bodyweight_only: boolean }
 export interface NewWorkout { label: string; name: string; minutes: number; exercises: { exercise_id: string; sets: number; is_new?: boolean }[] }

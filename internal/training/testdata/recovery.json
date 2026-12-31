@@ -1,11 +1,12 @@
 {
   "note": "How rested each muscle is, and what suits today. Worked out by hand from the rule. Any app that shows recovery must give the same answers.",
   "rule": [
-    "A muscle rests 24 hours, and 8 more for each set that worked it, up to 72. A helping muscle counts as half a set, as the catalogue says. When two workouts overlap, the rest that ends last counts.",
+    "A muscle rests 24 hours, and 4 more for each set that worked it, up to 72. Each set takes 8 while someone is getting used to training: fewer than 10 workouts in the 56 days before that one. A helping muscle counts as half a set, as the catalogue says. When two workouts overlap, the rest that ends last counts.",
     "A workout without a time, or with one from another day than it was done on, counts as 18:00 where the person lives.",
-    "A bit sore waits until 08:00 the next day, very sore until 08:00 the day after. The newest answer of the last three days counts, and 0 ends an earlier one.",
-    "Below 60% of its rest, or very sore, a muscle is resting. From there it is nearly ready. After its rest it is ready.",
-    "A workout leans on a muscle from two sets. One of those resting: rest suits better, until the last of them has had 60%, or is over being very sore. Otherwise five hours of sleep or less, or feeling tired: light. Otherwise one nearly ready: easy. Otherwise: ready."
+    "Below 45% of its rest a muscle is resting. From there it is nearly ready. After its rest it is ready.",
+    "Very sore: resting until 08:00 the day after next. A bit sore: nearly ready until 08:00 the next day, unless its sets say resting. The newest answer of the last three days counts, and 0 ends an earlier one.",
+    "A workout leans on a muscle from two sets. One of those resting: rest suits better, until the last of them has had 45%, or is over being very sore. Otherwise five hours of sleep or less, or feeling tired: light. Otherwise one nearly ready: easy. Otherwise: ready.",
+    "In an example, earlier means that many workouts on the days up to and including the last one named, with nothing that still counts."
   ],
   "default": { "timezone": "Africa/Accra", "next": { "rdl": 3 } },
   "cases": [
@@ -15,11 +16,59 @@
       "workouts": [{ "performed_on": "2026-03-02", "finished_at": "2026-03-02T18:00:00Z", "sets": { "goblet_squat": 3 } }],
       "want": {
         "muscles": {
-          "glutes": { "state": "resting", "ready_at": "2026-03-04T18:00:00Z", "share": 0.5, "sets": 3 },
-          "front_legs": { "state": "resting", "ready_at": "2026-03-04T18:00:00Z", "share": 0.5, "sets": 3 },
+          "glutes": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.5, "sets": 3 },
+          "front_legs": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.5, "sets": 3 },
           "back_legs": { "state": "nearly", "ready_at": "2026-03-04T06:00:00Z", "share": 0.667, "sets": 3 }
         },
-        "suits": { "kind": "rest", "from": "2026-03-03T22:48:00Z", "muscles": ["glutes"] }
+        "suits": { "kind": "easy", "muscles": ["glutes", "back_legs"] }
+      }
+    },
+    {
+      "name": "the same squats for someone used to training", "now": "2026-03-03T18:00:00Z", "earlier": { "count": 10, "last": "2026-02-20" },
+      "workouts": [{ "performed_on": "2026-03-02", "finished_at": "2026-03-02T18:00:00Z", "sets": { "goblet_squat": 3 } }],
+      "want": {
+        "muscles": {
+          "glutes": { "state": "nearly", "ready_at": "2026-03-04T06:00:00Z", "share": 0.667, "sets": 3 },
+          "front_legs": { "state": "nearly", "ready_at": "2026-03-04T06:00:00Z", "share": 0.667, "sets": 3 },
+          "back_legs": { "state": "nearly", "ready_at": "2026-03-04T00:00:00Z", "share": 0.8, "sets": 3 }
+        },
+        "suits": { "kind": "easy", "muscles": ["glutes", "back_legs"] }
+      }
+    },
+    {
+      "name": "nine workouts is not used to it yet", "now": "2026-03-03T18:00:00Z", "earlier": { "count": 9, "last": "2026-02-20" },
+      "workouts": [{ "performed_on": "2026-03-02", "finished_at": "2026-03-02T18:00:00Z", "sets": { "goblet_squat": 3 } }],
+      "want": {
+        "muscles": {
+          "glutes": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.5, "sets": 3 },
+          "front_legs": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.5, "sets": 3 },
+          "back_legs": { "state": "nearly", "ready_at": "2026-03-04T06:00:00Z", "share": 0.667, "sets": 3 }
+        },
+        "suits": { "kind": "easy", "muscles": ["glutes", "back_legs"] }
+      }
+    },
+    {
+      "name": "ten workouts, but one was more than eight weeks before", "now": "2026-03-03T18:00:00Z", "earlier": { "count": 10, "last": "2026-01-13" },
+      "workouts": [{ "performed_on": "2026-03-02", "finished_at": "2026-03-02T18:00:00Z", "sets": { "goblet_squat": 3 } }],
+      "want": {
+        "muscles": {
+          "glutes": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.5, "sets": 3 },
+          "front_legs": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.5, "sets": 3 },
+          "back_legs": { "state": "nearly", "ready_at": "2026-03-04T06:00:00Z", "share": 0.667, "sets": 3 }
+        },
+        "suits": { "kind": "easy", "muscles": ["glutes", "back_legs"] }
+      }
+    },
+    {
+      "name": "very many sets the day before still means rest", "now": "2026-03-03T18:00:00Z", "earlier": { "count": 12, "last": "2026-02-24" },
+      "workouts": [{ "performed_on": "2026-03-02", "finished_at": "2026-03-02T18:00:00Z", "sets": { "goblet_squat": 8 } }],
+      "want": {
+        "muscles": {
+          "glutes": { "state": "resting", "ready_at": "2026-03-05T02:00:00Z", "share": 0.429, "sets": 8 },
+          "front_legs": { "state": "resting", "ready_at": "2026-03-05T02:00:00Z", "share": 0.429, "sets": 8 },
+          "back_legs": { "state": "nearly", "ready_at": "2026-03-04T10:00:00Z", "share": 0.6, "sets": 8 }
+        },
+        "suits": { "kind": "rest", "from": "2026-03-03T19:12:00Z", "muscles": ["glutes"] }
       }
     },
     {
@@ -35,13 +84,25 @@
       }
     },
     {
-      "name": "past 60% of the rest", "now": "2026-03-04T00:00:00Z",
+      "name": "just short of 45% of the rest", "now": "2026-03-03T15:35:00Z",
       "workouts": [{ "performed_on": "2026-03-02", "finished_at": "2026-03-02T18:00:00Z", "sets": { "goblet_squat": 3 } }],
       "want": {
         "muscles": {
-          "glutes": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.625, "sets": 3 },
-          "front_legs": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.625, "sets": 3 },
-          "back_legs": { "state": "nearly", "ready_at": "2026-03-04T06:00:00Z", "share": 0.833, "sets": 3 }
+          "glutes": { "state": "resting", "ready_at": "2026-03-04T18:00:00Z", "share": 0.45, "sets": 3 },
+          "front_legs": { "state": "resting", "ready_at": "2026-03-04T18:00:00Z", "share": 0.45, "sets": 3 },
+          "back_legs": { "state": "nearly", "ready_at": "2026-03-04T06:00:00Z", "share": 0.6, "sets": 3 }
+        },
+        "suits": { "kind": "rest", "from": "2026-03-03T15:36:00Z", "muscles": ["glutes"] }
+      }
+    },
+    {
+      "name": "just past 45% of the rest", "now": "2026-03-03T15:37:00Z",
+      "workouts": [{ "performed_on": "2026-03-02", "finished_at": "2026-03-02T18:00:00Z", "sets": { "goblet_squat": 3 } }],
+      "want": {
+        "muscles": {
+          "glutes": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.45, "sets": 3 },
+          "front_legs": { "state": "nearly", "ready_at": "2026-03-04T18:00:00Z", "share": 0.45, "sets": 3 },
+          "back_legs": { "state": "nearly", "ready_at": "2026-03-04T06:00:00Z", "share": 0.6, "sets": 3 }
         },
         "suits": { "kind": "easy", "muscles": ["glutes", "back_legs"] }
       }
@@ -91,7 +152,25 @@
     {
       "name": "a bit sore this morning", "now": "2026-03-03T12:00:00Z",
       "days": [{ "logged_on": "2026-03-03", "sore": { "glutes": 1 } }],
-      "want": { "muscles": { "glutes": { "state": "resting", "ready_at": "2026-03-04T08:00:00Z", "share": 0.375, "sets": 0, "sore": 1 } }, "suits": { "kind": "rest", "from": "2026-03-03T19:12:00Z", "muscles": ["glutes"] } }
+      "want": {
+        "muscles": {
+          "glutes": { "state": "nearly", "ready_at": "2026-03-04T08:00:00Z", "share": 0.375, "sets": 0, "sore": 1 }
+        },
+        "suits": { "kind": "easy", "muscles": ["glutes"] }
+      }
+    },
+    {
+      "name": "a bit sore does not shorten the rest after a workout", "now": "2026-03-03T06:00:00Z",
+      "workouts": [{ "performed_on": "2026-03-02", "finished_at": "2026-03-02T18:00:00Z", "sets": { "goblet_squat": 3 } }],
+      "days": [{ "logged_on": "2026-03-03", "sore": { "glutes": 1 } }],
+      "want": {
+        "muscles": {
+          "glutes": { "state": "resting", "ready_at": "2026-03-04T18:00:00Z", "share": 0.25, "sets": 3, "sore": 1 },
+          "front_legs": { "state": "resting", "ready_at": "2026-03-04T18:00:00Z", "share": 0.25, "sets": 3 },
+          "back_legs": { "state": "resting", "ready_at": "2026-03-04T06:00:00Z", "share": 0.333, "sets": 3 }
+        },
+        "suits": { "kind": "rest", "from": "2026-03-03T15:36:00Z", "muscles": ["glutes", "back_legs"] }
+      }
     },
     {
       "name": "very sore yesterday, so it still rests until tomorrow morning", "now": "2026-03-03T20:00:00Z",
@@ -113,8 +192,13 @@
     { "name": "yesterday's short night is over", "now": "2026-03-03T12:00:00Z", "days": [{ "logged_on": "2026-03-02", "sleep_hours": 5, "feels": "tired" }], "want": { "muscles": {}, "suits": { "kind": "ready" } } },
     {
       "name": "resting muscles come before a short night", "now": "2026-03-03T12:00:00Z",
-      "days": [{ "logged_on": "2026-03-03", "sleep_hours": 5, "sore": { "glutes": 1 } }],
-      "want": { "muscles": { "glutes": { "state": "resting", "ready_at": "2026-03-04T08:00:00Z", "share": 0.375, "sets": 0, "sore": 1 } }, "suits": { "kind": "rest", "from": "2026-03-03T19:12:00Z", "muscles": ["glutes"] } }
+      "days": [{ "logged_on": "2026-03-03", "sleep_hours": 5, "sore": { "glutes": 2 } }],
+      "want": {
+        "muscles": {
+          "glutes": { "state": "resting", "ready_at": "2026-03-05T08:00:00Z", "share": 0.214, "sets": 0, "sore": 2 }
+        },
+        "suits": { "kind": "rest", "from": "2026-03-05T08:00:00Z", "muscles": ["glutes"] }
+      }
     }
   ]
 }

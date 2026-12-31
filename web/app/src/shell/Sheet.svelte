@@ -9,6 +9,7 @@
   import Remove from '../account/Remove.svelte';
   import SignIn from '../account/SignIn.svelte';
   import Add from '../sheets/Add.svelte';
+  import Care from '../sheets/Care.svelte';
   import Breaks from '../sheets/Breaks.svelte';
   import Edit from '../sheets/Edit.svelte';
   import GearSheet from '../sheets/GearSheet.svelte';
@@ -26,7 +27,7 @@
   // What is inside, and the colour of the top.
   const INSIDE: Record<string, [Component, string?]> = {
     account: [Account, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
-    add: [Add, 'sky'], breaks: [Breaks, 'sky'], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
+    add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
     partner: [Partner, 'berry'], plus: [Plus], weights: [Weights]
   };
 </script>

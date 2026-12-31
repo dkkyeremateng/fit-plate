@@ -1,6 +1,7 @@
 <script lang="ts">
   import { DAY_NAMES, walkedOn } from '../core/progress.svelte';
   import { lastWeek, recoveryOn, SLEEP, SLEEP_AIM, sleepWords } from '../core/recovery.svelte';
+  import { openCare } from '../sheets/Care.svelte';
   import { data, today, weekOf } from '../core/store.svelte';
   import Icon from '../parts/Icon.svelte';
   import { trainedOn } from '../train/week.svelte';
@@ -18,4 +19,5 @@
     <div role="img" aria-label={words(d)} class={{ today: d.now }}><span class="col">{#if d.sleep}<i class={{ low: d.sleep < SLEEP_AIM }} style:height="{high(d.sleep)}%"><b>{d.sleep}</b></i>{:else}<i class="none"></i>{/if}</span><span class="sm">{d.now ? 'Today' : d.name.slice(0, 3)}</span>
       <span class="did-i">{#if d.lift}<Icon name="train" />{/if}{#if d.walk}<Icon name="walk" />{/if}{#if d.gentle}<Icon name="recovery" />{/if}{#if d.rest}<em>Rest</em>{/if}</span></div>{/each}</div>
 </section>
-<p class="sm muted">This is an estimate from your sets and what you tell it. How you feel counts more. If something hurts sharply, or stays sore for over a week, see a health worker.</p>
+<p class="sm muted">This is an estimate from your sets and what you tell it. How you feel counts more.</p>
+<button type="button" onclick={openCare} class="link">When to stop and get help</button>
