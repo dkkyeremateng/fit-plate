@@ -25,23 +25,25 @@ type ownReply struct {
 type ownFoodReply struct {
 	Food  meals.Food    `json:"food"`
 	Typed meals.OwnFood `json:"typed"`
+	Ask   *askReply     `json:"request"`
 }
 
 type ownMealReply struct {
 	Meal  mealReply     `json:"meal"`
 	Typed meals.OwnMeal `json:"typed"`
 	Photo *string       `json:"photo"`
+	Ask   *askReply     `json:"request"`
 }
 
-func replyOwn(t *store.Table) ownReply {
+func replyOwn(u store.User, t *store.Table) ownReply {
 	out := ownReply{[]ownFoodReply{}, []ownMealReply{}}
 	for _, typed := range t.Own.Foods {
 		f, _ := t.Library.FindFood(typed.ID)
-		out.Foods = append(out.Foods, ownFoodReply{f, typed})
+		out.Foods = append(out.Foods, ownFoodReply{f, typed, replyAsk(u, t, typed.ID)})
 	}
 	for _, typed := range t.Own.Meals {
 		m, _ := t.Library.Find(typed.ID)
-		out.Meals = append(out.Meals, ownMealReply{mealReply{m, replyNutrition(m.Base())}, typed, orNil(t.Photos[typed.ID])})
+		out.Meals = append(out.Meals, ownMealReply{mealReply{m, replyNutrition(m.Base())}, typed, orNil(t.Photos[typed.ID]), replyAsk(u, t, typed.ID)})
 	}
 	return out
 }

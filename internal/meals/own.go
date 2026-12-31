@@ -70,43 +70,63 @@ const (
 	lasting         = 28
 )
 
-// With is this library and what a kitchen added.
-func (l *Library) With(own Own) *Library {
+// With is this library and what a kitchen added. Their own version of something takes the place of the one for everyone.
+func (l *Library) With(own Own) *Library { return l.with(own, true) }
+
+// Wider is this library and what was added for everyone.
+func (l *Library) Wider(shared Own) *Library { return l.with(shared, false) }
+
+func (l *Library) with(own Own, theirs bool) *Library {
 	if len(own.Foods) == 0 && len(own.Meals) == 0 {
 		return l
 	}
-	out := &Library{Sides: l.Sides, side: l.side, Foods: slices.Clone(l.Foods), Meals: slices.Clone(l.Meals), Avoid: slices.Clone(l.Avoid)}
+	mine := map[string]bool{}
+	for _, f := range own.Foods {
+		mine[f.ID] = true
+	}
+	for _, m := range own.Meals {
+		mine[m.ID] = true
+	}
+	out := &Library{Sides: l.Sides, side: l.side, Avoid: slices.Clone(l.Avoid),
+		Foods: slices.DeleteFunc(slices.Clone(l.Foods), func(f Food) bool { return mine[f.ID] }), Meals: slices.DeleteFunc(slices.Clone(l.Meals), func(m Meal) bool { return mine[m.ID] })}
 	animal := map[string]bool{}
 	for _, f := range own.Foods {
-		out.Foods = append(out.Foods, l.ownFood(f))
+		food := l.ownFood(f)
+		if food.Own, food.Shared = theirs, !theirs; !theirs {
+			food.Like = f.Like
+		}
+		out.Foods = append(out.Foods, food)
 		animal[f.ID] = f.Raw != "" || slices.ContainsFunc(f.Has, func(id string) bool { return slices.Contains(animals, id) })
 	}
 	for i, a := range out.Avoid {
+		a.Foods = slices.DeleteFunc(slices.Clone(a.Foods), func(id string) bool { return mine[id] })
+		for _, id := range a.Foods {
+			animal[id] = animal[id] || slices.Contains(animals, a.ID)
+		}
 		for _, f := range own.Foods {
 			if slices.Contains(f.Has, a.ID) {
-				a.Foods = append(slices.Clone(a.Foods), f.ID)
+				a.Foods = append(a.Foods, f.ID)
 			}
 		}
 		out.Avoid[i] = a
 	}
-	for _, a := range l.Avoid {
-		for _, id := range a.Foods {
-			animal[id] = animal[id] || slices.Contains(animals, a.ID)
-		}
-	}
-	for _, f := range l.Foods {
+	for _, f := range out.Foods {
 		animal[f.ID] = animal[f.ID] || f.Raw != ""
 	}
 	out.index()
 	for _, m := range own.Meals {
-		out.Meals = append(out.Meals, out.ownMeal(m, animal))
+		meal := out.ownMeal(m, animal)
+		if meal.Own, meal.Shared = theirs, !theirs; !theirs {
+			meal.Look = m.Look
+		}
+		out.Meals = append(out.Meals, meal)
 	}
 	out.index()
 	return out
 }
 
 func (l *Library) ownFood(f OwnFood) Food {
-	out := Food{ID: f.ID, Name: f.Name, Category: f.Category, Unit: units[f.Count], Raw: f.Raw, Freezes: f.Raw != "", Own: true}
+	out := Food{ID: f.ID, Name: f.Name, Category: f.Category, Unit: units[f.Count], Raw: f.Raw, Freezes: f.Raw != ""}
 	switch {
 	case f.Raw != "":
 		out.Keep = Keeping{Place: "fridge", Days: rawDays}
@@ -132,7 +152,7 @@ func (l *Library) ownFood(f OwnFood) Food {
 }
 
 func (l *Library) ownMeal(m OwnMeal, animal map[string]bool) Meal {
-	out := Meal{ID: m.ID, Name: m.Name, ShortName: m.Name, Suits: []string{m.Suits}, Side: m.Side, Minutes: m.Minutes, Steps: m.Steps, Vegetarian: true, OnlyChosen: !m.Planned, Own: true, Ingredients: []Amount{}}
+	out := Meal{ID: m.ID, Name: m.Name, ShortName: m.Name, Suits: []string{m.Suits}, Side: m.Side, Minutes: m.Minutes, Steps: m.Steps, Vegetarian: true, OnlyChosen: !m.Planned, Ingredients: []Amount{}}
 	for _, i := range m.Foods {
 		f, ok := l.FindFood(i.Food)
 		if !ok { // gone with a new release
@@ -188,8 +208,9 @@ func (l *Library) CheckFood(f *OwnFood) (wrong []Wrong) {
 	}
 	f.Name = Tidy(f.Name)
 	check(named(f.Name, 40), "name", "Give the food a name of 2 to 40 letters.")
-	for _, x := range l.Foods {
-		if x.ID != f.ID && plain(x.Name) == plain(f.Name) {
+	was, _ := l.FindFood(f.ID)
+	for _, x := range l.Foods { // a name it had already may stay, even when everyone got a food with that name since
+		if x.ID != f.ID && plain(x.Name) == plain(f.Name) && plain(was.Name) != plain(f.Name) {
 			check(false, "name", x.Name+" is already in the list.")
 			break
 		}
@@ -209,8 +230,8 @@ func (l *Library) CheckFood(f *OwnFood) (wrong []Wrong) {
 
 	check(f.Like == "" || f.Packet == nil, "packet", "Use a food it is like or the packet, not both.")
 	if f.Like != "" {
-		like, ok := l.FindFood(f.Like)
-		check(ok && !like.Own && like.inPot() != nil, "like", "Choose the food it is most like from the ones in the app.")
+		like, ok := BuiltIn().FindFood(f.Like)
+		check(ok && like.inPot() != nil, "like", "Choose the food it is most like from the ones in the app.")
 	}
 	if v := f.Packet; v != nil {
 		check(between(v.Kcal, 0, 900), "packet.kcal", "Calories for 100 g are between 0 and 900.")
@@ -250,7 +271,8 @@ func (l *Library) CheckMeal(m *OwnMeal) (wrong []Wrong) {
 	}
 	m.Name = Tidy(m.Name)
 	check(named(m.Name, 50), "name", "Give the meal a name of 2 to 50 letters.")
-	check(!slices.ContainsFunc(l.Meals, func(x Meal) bool { return x.ID != m.ID && strings.EqualFold(x.ShortName, m.Name) }), "name", "There is already a meal with that name. Give yours another one.")
+	was, _ := l.Find(m.ID)
+	check(strings.EqualFold(was.ShortName, m.Name) || !slices.ContainsFunc(l.Meals, func(x Meal) bool { return x.ID != m.ID && strings.EqualFold(x.ShortName, m.Name) }), "name", "There is already a meal with that name. Give yours another one.")
 	_, size := sizes[m.Suits]
 	check(size, "suits", "Use breakfast, main or snack.")
 	check(m.Serves >= 1 && m.Serves <= 50, "serves", "Say how many people it feeds, from 1 to 50.")
@@ -277,7 +299,7 @@ func (l *Library) CheckMeal(m *OwnMeal) (wrong []Wrong) {
 	m.Steps = steps
 	check(len(steps) <= mostSteps && letters <= mostLetters, "steps", "Use at most 40 steps and 3,000 letters.")
 	check(m.Minutes >= 1 && m.Minutes <= 24*60, "minutes", "Say how many minutes it takes to make.")
-	look, ok := l.Find(cmp.Or(m.Look, l.Meals[0].ID))
-	check(ok && !look.Own, "look", "Use a meal that comes with the app.")
+	_, ok = BuiltIn().Find(cmp.Or(m.Look, BuiltIn().Meals[0].ID))
+	check(ok, "look", "Use a meal that comes with the app.")
 	return wrong
 }

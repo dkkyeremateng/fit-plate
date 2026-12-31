@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"fitplate/internal/meals"
@@ -51,7 +50,14 @@ type mealReply struct {
 	Base nutritionReply `json:"base"`
 }
 
-var foodBody = sync.OnceValues(func() ([]byte, string) {
+// foodBody is the library as everyone gets it, made again when something was added for everyone.
+type foodBody struct {
+	library *meals.Library
+	raw     []byte
+	tag     string
+}
+
+func newFoodBody(l *meals.Library) *foodBody {
 	out := struct {
 		Foods []meals.Food       `json:"foods"`
 		Sides []meals.Side       `json:"sides"`
@@ -60,8 +66,8 @@ var foodBody = sync.OnceValues(func() ([]byte, string) {
 		Plans []meals.EatingPlan `json:"eating_plans"`
 		Times []meals.Time       `json:"usual_times"`
 		Fasts []meals.Fast       `json:"fasts"`
-	}{meals.BuiltIn().Foods, meals.BuiltIn().Sides, meals.BuiltIn().Avoid, nil, meals.EatingPlans(), meals.UsualTimes(), meals.Fasts()}
-	for _, m := range meals.BuiltIn().Meals {
+	}{l.Foods, l.Sides, l.Avoid, nil, meals.EatingPlans(), meals.UsualTimes(), meals.Fasts()}
+	for _, m := range l.Meals {
 		out.Meals = append(out.Meals, mealReply{m, replyNutrition(m.Base())})
 	}
 	raw, err := json.Marshal(out)
@@ -69,12 +75,16 @@ var foodBody = sync.OnceValues(func() ([]byte, string) {
 		panic(err) // plain values always encode
 	}
 	sum := sha256.Sum256(raw)
-	return raw, `"` + hex.EncodeToString(sum[:8]) + `"`
-})
+	return &foodBody{l, raw, `"` + hex.EncodeToString(sum[:8]) + `"`}
+}
 
 func (s *server) getFood(w http.ResponseWriter, r *http.Request, _ store.User) error {
-	raw, tag := foodBody()
-	return replyTagged(w, r, raw, tag)
+	body, now := s.food.Load(), s.store.Library()
+	if body == nil || body.library != now {
+		body = newFoodBody(now)
+		s.food.Store(body)
+	}
+	return replyTagged(w, r, body.raw, body.tag)
 }
 
 /* ---- Everything about someone's meals ---- */
@@ -321,7 +331,7 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 	if err != nil {
 		return err
 	}
-	out.Logs, out.Own = replyLogs(logs), replyOwn(t)
+	out.Logs, out.Own = replyLogs(logs), replyOwn(u, t)
 	return reply(w, out)
 }
 

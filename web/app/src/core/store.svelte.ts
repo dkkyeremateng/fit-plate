@@ -37,8 +37,9 @@ const empty = (): Data => ({
   // seenTheirs: your partner's last workout you looked at. walkedTogether: the last day you marked a walk for both
   // kept: exercises at their heaviest weight or most reps, and the weight, where you said no to a harder one
   // shopFor: the market list on show. folded: the parts of it that are shut
+  // seenAnswers: the answers you saw about adding something for everyone, by its ID
   // swaps: exercises changed before starting, for the next time only: { A: { planned: use }, B: {} }
-  choices: { kept: {}, swaps: {}, together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null, seenTheirs: null, walkedTogether: null, shopFor: 'week', folded: {} }
+  choices: { kept: {}, swaps: {}, together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null, seenTheirs: null, walkedTogether: null, shopFor: 'week', folded: {}, seenAnswers: {} }
 });
 
 export const data = $state(empty());

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"fitplate/api"
@@ -34,6 +35,7 @@ type server struct {
 	store  *store.Store
 	opt    Options
 	logins *limiter
+	food   atomic.Pointer[foodBody]
 }
 
 // New builds the API.
@@ -147,7 +149,17 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("GET /v1/kitchen/meals/{id}/photo", s.getOwnPhoto)
 	mine("PUT /v1/kitchen/meals/{id}/photo", s.setOwnPhoto)
 	mine("DELETE /v1/kitchen/meals/{id}/photo", s.removeOwnPhoto)
+	mine("PUT /v1/kitchen/foods/{id}/request", s.askFood)
+	mine("DELETE /v1/kitchen/foods/{id}/request", s.unaskOwn)
+	mine("PUT /v1/kitchen/meals/{id}/request", s.askMeal)
+	mine("DELETE /v1/kitchen/meals/{id}/request", s.unaskOwn)
 	mine("GET /v1/partner/meals", s.partnerMeals)
+
+	mine("GET /v1/review", s.reviewer(s.getReview))
+	mine("POST /v1/review/requests/{id}/add", s.reviewer(s.addForAll))
+	mine("POST /v1/review/requests/{id}/refuse", s.reviewer(s.refuseRequest))
+	mine("PUT /v1/review/items/{id}", s.reviewer(s.changeShared))
+	mine("POST /v1/review/items/{id}/remove", s.reviewer(s.removeShared))
 
 	// Stops other websites from using someone's cookie. Phone apps are not affected.
 	guard := http.NewCrossOriginProtection()

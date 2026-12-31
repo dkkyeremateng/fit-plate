@@ -69,4 +69,9 @@ In `own.go`. A kitchen can add foods and meals. Only the people who share it see
 - Raw fish and meat keep for 2 days in the fridge, whatever anyone types.
 - A meal is saved as it was typed, for as many people as it feeds, and worked out for two like the other recipes.
 - When two people join their kitchens, both have everything. When they part, both keep a copy.
+- Anyone can ask to add theirs for everyone. That needs two steps or more and the food values of everything in it. New foods go along with the meal. The photo doesn't.
+- While it waits, the request follows what they change. An edit that takes away steps or food values takes the request back.
+- Someone who checks these sees who sent it, and what in the library looks like it (`alike.go`). They correct it, and add it or say why not. Who decided and when is kept, for as long as the person who asked has an account.
+- What is added is a copy. Changing or deleting the first one changes nothing for others, and the copy has no name on it.
+- Taking something out again removes a meal from the days to come. A kitchen that uses a food in its own meals gets its own copy of it.
 - Stock cubes count as something that may have milk, wheat and soya. That is a cautious choice and not from a checked source.

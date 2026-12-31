@@ -14,6 +14,11 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     const food = randomUUID();
     await ama.api('PUT', `/v1/kitchen/foods/${food}`, { name: 'Smoked, salted barracuda from the coast', category: 'Proteins', count: 'packet', has: ['fish'], keep: { place: 'fridge', days: 7 } });
     await ama.api('PUT', `/v1/kitchen/meals/${randomUUID()}`, { name: "Grandmother's groundnutsoupwithsmokedbarracuda", suits: 'main', serves: 6, side: 'omo_tuo', steps: ['Cook.'], minutes: 90, planned: true, foods: [{ food, amount: 1234.5 }, { food: 'groundnut_paste', amount: 2 }] });
+    // Something to check, from someone with a long name for it.
+    const theirs = randomUUID(), fish = randomUUID();
+    await kofi.api('PUT', `/v1/kitchen/foods/${fish}`, { name: 'Smokedandsaltedbarracuda, for the soup', category: 'Proteins', count: 'packet', has: ['fish'], like: 'smoked_mackerel', grams: 200, keep: { place: 'fridge', days: 7 } });
+    await kofi.api('PUT', `/v1/kitchen/meals/${theirs}`, { name: "Grandfather's groundnutsoupwithsmokedbarracuda", suits: 'main', serves: 6, side: 'omo_tuo', steps: ['Cook the fish.', 'Add the rest.'], minutes: 90, planned: true, foods: [{ food: fish, amount: 1234.5 }, { food: 'groundnut_paste', amount: 2 }] });
+    await kofi.api('PUT', `/v1/kitchen/meals/${theirs}/request`);
     await ama.did(4, 'A', { goblet_squat: [20, 12, 10] });
     await ama.did(2, 'B', { rdl: [9, 11, 10] });
     const page = await open(ama, { viewport: { width, height }, before: p => p.addInitScript(size => {
@@ -28,7 +33,19 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
       await close();
     };
     await fits('Today');
-    await look('Your account');
+    await look(/^Your account/, 'Your account');
+    await tap(page, 'Your account, 1 to check');
+    await page.getByRole('button', { name: /^Meals and foods to check/ }).click();
+    await fits('the list to check');
+    await page.getByRole('dialog').getByRole('button', { name: /^Grandfather/ }).click();
+    await fits('checking a meal');
+    await tap(page, /^Check smokedandsalted/);
+    await fits('checking a food');
+    await tap(page, 'Back');
+    await tap(page, "Don't add it");
+    await fits('saying why');
+    for (const name of ['Back', 'Back', 'Done']) await tap(page, name);
+    await close();
     await look('Log something');
     await tab(page, 'Train');
     await fits('Train');

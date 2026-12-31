@@ -63,6 +63,7 @@
         {#each sides as side (side.id)}<p class="side-how"><b>{side.name}:</b> {side.how}</p>{/each}</div>
     {/if}
     {#if meal.tip}<p class="note info"><b>Tip:</b> {meal.tip}</p>{/if}
+    {#if meal.shared}<p class="sm muted">Someone who uses the app added this meal. It was checked before everyone got it.</p>{/if}
     {#if meal.own}<button type="button" onclick={() => openOwn('meal', meal.id)} class="btn quiet">Change this meal</button>{:else}<button type="button" onclick={() => copyMeal(meal)} class="btn quiet">Copy it and make it yours</button>{/if}
   </section>
   {#if day && myTimes().some(t => t.id === time)}<Mover id={time} name={slot!.name} words="You have this at" at={mealHours()[time]} />{/if}

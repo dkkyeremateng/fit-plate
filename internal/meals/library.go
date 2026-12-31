@@ -42,6 +42,8 @@ type Food struct {
 	Spoon      *Spoon `json:"spoon,omitempty"`   // a basic that is bought by the packet and cooked by the spoon
 	Unknown    bool   `json:"unknown,omitempty"` // nobody knows its food values
 	Own        bool   `json:"own,omitempty"`     // a kitchen added it
+	Shared     bool   `json:"shared,omitempty"`  // someone added it, and it was checked for everyone
+	Like       string `json:"like,omitempty"`    // for those: the food of ours it is most like, for its drawing
 }
 
 // Spoon is how a recipe counts something that is bought by the packet, and what one of those gives.
@@ -124,6 +126,8 @@ type Meal struct {
 	Steps       []string `json:"steps"`
 	Unknown     []string `json:"unknown,omitempty"` // foods in it that nobody knows the food values of, so its figures leave them out
 	Own         bool     `json:"own,omitempty"`     // a kitchen added it
+	Shared      bool     `json:"shared,omitempty"`  // someone added it, and it was checked for everyone
+	Look        string   `json:"look,omitempty"`    // for those: the meal of ours whose drawing it has
 
 	// Worked out from what is in it.
 	base  Nutrition
@@ -131,7 +135,7 @@ type Meal struct {
 	avoid []string // every food to avoid that is in the pot
 }
 
-// Library is everything to cook with: what comes with the app, and what a kitchen added.
+// Library is everything to cook with: what comes with the app, what was added for everyone, and what a kitchen added.
 type Library struct {
 	Foods []Food      `json:"foods"`
 	Sides []Side      `json:"sides"`

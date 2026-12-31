@@ -103,6 +103,7 @@ type Market struct {
 	Eaters  []meals.Eater
 	Plan    meals.Days // from last week to the next
 	needs   map[string]map[string]float64
+	inPlan  map[string]bool // every food in the meals from this week on
 }
 
 // New puts what a kitchen remembers next to what it plans to eat.
@@ -266,7 +267,9 @@ func (m *Market) day(date string) map[string]float64 {
 
 // fromPack says if a meal takes something out of a packet that is bought now and then, like sugar. Then the meals of a
 // week don't put it on the list.
-func (m *Market) fromPack(f meals.Food) bool { return f.Spoon != nil || f.Own && m.Every(f) > 0 }
+func (m *Market) fromPack(f meals.Food) bool {
+	return f.Spoon != nil || (f.Own || f.Shared) && m.Every(f) > 0
+}
 
 func (m *Market) sum(dates []string) map[string]float64 {
 	all := map[string]float64{}
@@ -331,10 +334,28 @@ func (m *Market) Every(f meals.Food) int {
 	if b := m.Basics[f.ID]; b != nil && b.Every != nil {
 		return *b.Every
 	}
-	if f.FirstBasic {
+	if f.FirstBasic || f.Spoon != nil && m.cooked(f.ID) {
 		return f.UsualWeeks
 	}
 	return 0
+}
+
+// cooked says if a planned meal has a food in it. A meal that was added for everyone can have honey in it, and then a
+// kitchen that never bought any needs a bottle.
+func (m *Market) cooked(id string) bool {
+	if m.inPlan == nil {
+		m.inPlan = map[string]bool{}
+		for date, day := range m.Plan {
+			for _, meal := range day {
+				if meal, ok := m.Library.Find(meal); ok && date >= m.monday() {
+					for _, i := range meal.Ingredients {
+						m.inPlan[i.Food] = true
+					}
+				}
+			}
+		}
+	}
+	return m.inPlan[id]
 }
 
 // SetBasic changes how often a basic is bought.

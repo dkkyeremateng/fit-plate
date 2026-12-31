@@ -2,12 +2,13 @@
 // The pages lie on top of each other, so a new food goes back to the meal it was for. Saving needs a connection.
 import { tick } from 'svelte';
 import { Failed, why } from '../core/api';
-import { avoidOf, foodOf, library, mealOf, ownThings, photoOf, sideOf, type Amount, type Food, type Keeping, type Meal, type Per, type Size } from '../core/food.svelte';
+import { avoidOf, everyones, foodOf, library, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type Per, type Size } from '../core/food.svelte';
 import { basicOf } from '../core/market.svelte';
 import { change, changing, send, shared } from '../core/meals.svelte';
 import { shrink } from '../core/photos';
 import { newID } from '../core/session.svelte';
-import { data } from '../core/store.svelte';
+import { data, niceDay, save } from '../core/store.svelte';
+import type { Alike, Asked, CheckFood, TypedFood, TypedMeal } from '../core/types';
 import { ask, closeSheet, nameSheet, openSheet, openTab, toast, ui } from '../core/ui.svelte';
 import { wide } from '../core/wide.svelte';
 import { listWords, upper } from '../core/words';
@@ -22,10 +23,13 @@ export interface MealDraft {
 export interface FoodDraft {
   name: string; category: string; count: string; raw: string; has: string[]; values: 'like' | 'packet' | 'none'; like: string; packet: { kcal: Typed; protein: Typed; fat: Typed; carbs: Typed }; grams: Typed; keep: Keeping; every: number;
 }
-interface Base { id: string; isNew: boolean; was: string; wrong: { field: string; words: string } | null; top: number }
+// What someone sent, on the page of the person who checks it. Without a request, everyone has it already.
+export interface Checking { request?: { id: string; version: number; from: string; asked_on: string }; alike: Alike[]; foods: CheckFood[]; meal?: MealPage } // foods: the new ones in a meal. meal: the page of the meal this food is in
+interface Base { id: string; isNew: boolean; was: string; wrong: { field: string; words: string } | null; top: number; check?: Checking }
 export type MealPage = Base & { kind: 'meal'; d: MealDraft; copied: boolean };
 export type FoodPage = Base & { kind: 'food'; d: FoodDraft };
-type Page = { kind: 'list'; top: number } | MealPage | FoodPage;
+export type ReasonPage = Base & { kind: 'reason'; d: { reason: string }; about: MealPage | FoodPage };
+export type Page = { kind: 'list'; top: number } | { kind: 'review'; top: number } | MealPage | FoodPage | ReasonPage;
 
 const own = $state<{ pages: Page[] }>({ pages: [] });
 let after: ((id: string) => void) | null = null; // what to do with a new meal
@@ -38,33 +42,38 @@ export const RAW: [string, string][] = [['', 'No, it is smoked, dried, tinned or
 const WEIGHS: Record<string, number> = { tbsp: 15, tsp: 5 };
 
 /* ---- The pages ---- */
-function draftMeal(id: string | null): MealDraft {
-  const old = ownThings().meals.find(x => x.meal.id === id)?.typed;
+export function draftMeal(id: string | null, old: TypedMeal | undefined = ownThings().meals.find(x => x.meal.id === id)?.typed): MealDraft {
   if (!old) return { name: '', suits: 'main', serves: 2, foods: [], side: '', steps: '', minutes: null, planned: true, look: '', url: '' };
   const { name, suits, serves, foods, side = '', steps, minutes, planned, look = '' } = $state.snapshot(old);
   return { name, suits, serves, foods, side, steps: steps.join('\n'), minutes, planned, look, url: photoOf(id) };
 }
-function draftFood(id: string | null, name: string): FoodDraft {
-  const old = $state.snapshot(ownThings().foods.find(x => x.food.id === id)?.typed), blank = { kcal: null, protein: null, fat: null, carbs: null };
+export function draftFood(id: string | null, name: string, typed: TypedFood | undefined = ownThings().foods.find(x => x.food.id === id)?.typed): FoodDraft {
+  const old = $state.snapshot(typed), blank = { kcal: null, protein: null, fat: null, carbs: null };
   if (!old) return { name, category: 'Greens & Veg', count: 'one', raw: '', has: [], values: 'like', like: '', packet: blank, grams: null, keep: { place: 'fridge', days: 7 }, every: 4 };
   return {
     name: old.name, category: old.category, count: old.count, raw: old.raw || '', has: old.has, values: old.like ? 'like' : old.packet ? 'packet' : 'none', like: old.like || '', packet: old.packet || blank,
     grams: old.grams || null, keep: old.keep || { place: 'fridge', days: 7 }, every: basicOf(id!)?.every_weeks || 0
   };
 }
-const mealPage = (id: string | null, d = draftMeal(id), copied = false): MealPage => ({ kind: 'meal', id: id || newID(), isNew: !id, d, was: JSON.stringify(d), wrong: null, top: 0, copied });
-function foodPage(id: string | null, name = ''): FoodPage { const d = draftFood(id, name); return { kind: 'food', id: id || newID(), isNew: !id, d, was: JSON.stringify(d), wrong: null, top: 0 }; }
+export const mealPage = (id: string | null, d = draftMeal(id), copied = false): MealPage => ({ kind: 'meal', id: id || newID(), isNew: !id, d, was: JSON.stringify(d), wrong: null, top: 0, copied });
+export function foodPage(id: string | null, name = '', d = draftFood(id, name)): FoodPage { return { kind: 'food', id: id || newID(), isNew: !id, d, was: JSON.stringify(d), wrong: null, top: 0 }; }
 
-const titleOf = (p: Page) => p.kind === 'list' ? 'Your own meals and foods' : `${p.isNew ? 'Add a' : 'Change your'} ${p.kind}`;
-const closeOf = (p: Page) => p.kind === 'list' ? 'Done' : own.pages.length > 1 ? 'Back' : 'Cancel';
+function titleOf(p: Page) {
+  if (p.kind === 'list') return 'Your own meals and foods';
+  if (p.kind === 'review') return 'Meals and foods to check';
+  if (p.kind === 'reason') return p.about.check!.request ? "Don't add it" : 'Take it out';
+  return p.check ? `${p.check.request || p.check.meal ? 'Check' : 'Change'} this ${p.kind}` : `${p.isNew ? 'Add a' : 'Change your'} ${p.kind}`;
+}
+const closeOf = (p: Page) => p.kind === 'list' || p.kind === 'review' ? 'Done' : own.pages.length > 1 ? 'Back' : 'Cancel';
 const box = () => document.getElementById('own');
-function open(p: Page, then: typeof after = null) {
+export function open(p: Page, then: typeof after = null) {
+  if (p.kind === 'list') seeAnswers();
   own.pages = [p];
   after = then;
-  openSheet('own', { title: titleOf(p), close: closeOf(p), pop: true, stay, onClose() { own.pages.forEach(letGo); own.pages = []; after = null; } });
+  openSheet('own', { title: titleOf(p), close: closeOf(p), pop: true, stay, onClose() { own.pages.forEach(letGo); own.pages = []; after = null; visiting.foods = new Map(); } });
 }
 // `then` gets the ID of a new meal.
-export function openOwn(kind: Page['kind'] = 'list', id: string | null = null, then: typeof after = null) {
+export function openOwn(kind: 'list' | 'meal' | 'food' = 'list', id: string | null = null, then: typeof after = null) {
   open(kind === 'list' ? { kind, top: 0 } : kind === 'meal' ? mealPage(id) : foodPage(id), then);
 }
 const letGo = (p: Page) => { if (p.kind === 'meal' && p.d.picture) URL.revokeObjectURL(p.d.url); };
@@ -76,7 +85,7 @@ async function turn(focus = '#own .sheet-head .link') {
   box()?.scrollTo(0, p.top);
   document.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
 }
-function goTo(p: Page, focus?: string) {
+export function goTo(p: Page, focus?: string) {
   page()!.top = box()?.scrollTop || 0;
   own.pages.push(p);
   turn(focus);
@@ -86,22 +95,23 @@ export const goFood = (id: string | null) => goTo(foodPage(id));
 export const newFood = (typed: string) => goTo(foodPage(null, upper(typed.trim().replace(/\s+/g, ' ').slice(0, 40))), '#own-name');
 
 // Back to the page under this one. False when there is none.
-function goBack(focus?: string) {
+export function goBack(focus?: string) {
   if (own.pages.length < 2) return false;
   letGo(own.pages.pop()!);
   turn(focus);
   return true;
 }
+export const changed = (p: MealPage | FoodPage | ReasonPage) => JSON.stringify(p.d) !== p.was;
 const leave = () => { if (!goBack()) closeSheet('own'); };
 function stay() {
   const p = page();
-  if (!p || p.kind === 'list' || JSON.stringify(p.d) === p.was) return goBack();
-  ask({ title: 'Leave without saving?', body: `What you typed for this ${p.kind} is lost.`, yes: 'Leave', no: 'Keep editing', onYes: leave });
+  if (!p || p.kind === 'list' || p.kind === 'review' || !changed(p)) return goBack();
+  ask({ title: 'Leave without saving?', body: p.kind === 'reason' ? 'What you typed is lost.' : `What you ${p.check ? 'changed in' : 'typed for'} this ${p.kind} is lost.`, yes: 'Leave', no: 'Keep editing', onYes: leave });
   return true;
 }
 
 /* ---- What is wrong ---- Each field says so itself. The API checks them all. */
-async function wrong(p: MealPage | FoodPage, field: string, words: string) {
+export async function wrong(p: MealPage | FoodPage | ReasonPage, field: string, words: string) {
   p.wrong = { field, words };
   await tick();
   const at = document.querySelector<HTMLElement>(`#own [data-field="${field}"]`) || document.querySelector<HTMLElement>('#own .err');
@@ -110,12 +120,37 @@ async function wrong(p: MealPage | FoodPage, field: string, words: string) {
 }
 async function put(p: MealPage | FoodPage, body: unknown, spot = (field: string) => field) {
   p.wrong = null;
-  try { await send('PUT', `/v1/kitchen/${p.kind}s/${p.id}`, body); return page() === p; } catch (error) {
+  const before = sent();
+  try {
+    await send('PUT', `/v1/kitchen/${p.kind}s/${p.id}`, body);
+    const lost = before.filter(x => !sent().some(y => y.id === x.id)); // it can't be cooked from like this
+    takenBack = lost.length ? `Saved. The request for ${listWords(lost.map(x => x.name))} was taken back, because steps or food values are missing now` : '';
+    return page() === p;
+  } catch (error) {
     const field = error instanceof Failed ? error.fields[0]?.field : '';
     if (page() === p) wrong(p, field ? spot(field) : 'all', why(error));
     return false;
   }
 }
+
+/* ---- Adding it for everyone ---- A request, which someone checks. */
+let takenBack = '';
+const saved = (words: string) => toast(takenBack || words);
+const requests = () => [...ownThings().meals.map(x => ({ id: x.meal.id, name: x.meal.name, request: x.request })), ...ownThings().foods.map(x => ({ id: x.food.id, name: x.food.name, request: x.request }))];
+const sent = () => requests().filter(x => x.request?.state === 'waiting');
+export const requestOf = (id: string) => requests().find(x => x.id === id)?.request;
+export const onDay = (day: string) => { const words = niceDay(day); return /^(Today|Yesterday)$/.test(words) ? words.toLowerCase() : `on ${words}`; };
+export const REQUEST: Record<Asked['state'], string> = { waiting: 'Waiting to be checked', added: 'Everyone has it', refused: 'Not added for everyone. Tap to see why', removed: 'Taken out again. Tap to see why' };
+const answer = (r: Asked) => `${r.state} ${r.answered_on}`;
+export const answersToSee = () => requests().some(x => x.request && x.request.state !== 'waiting' && data.choices.seenAnswers[x.id] !== answer(x.request));
+function seeAnswers() {
+  for (const { id, request } of requests()) if (request && request.state !== 'waiting') data.choices.seenAnswers[id] = answer(request);
+  save();
+}
+// Foods of your own that go along with a meal, because nobody else has them.
+export const goesAlong = (id: string) => (ownThings().meals.find(x => x.meal.id === id)?.typed.foods || []).map(f => foodOf(f.food)).filter(f => f?.own && !everyones()?.foods.some(x => x.id === f.id)).map(f => f!.name);
+export const askEveryone = (p: MealPage | FoodPage) => changed(p) ? toast('Save your changes first') : change('PUT', `/v1/kitchen/${p.kind}s/${p.id}/request`, undefined, 'Request sent');
+export const takeBack = (p: MealPage | FoodPage) => change('DELETE', `/v1/kitchen/${p.kind}s/${p.id}/request`, undefined, 'Request taken back');
 
 /* ---- A meal ---- */
 // Ours to start from. A side that cooks in the pot goes in as a food.
@@ -164,11 +199,15 @@ export function dropPicture(p: MealPage) {
   letGo(p);
   Object.assign(p.d, { picture: photoOf(p.id) ? null : undefined, url: '' });
 }
+export function mealBody(p: MealPage) {
+  const d = $state.snapshot(p.d) as MealDraft, steps = d.steps.split('\n').map(s => s.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
+  return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }) };
+}
+// An amount that is missing is said next to its food.
+export function mealSpot(p: MealPage, field: string) { const low = p.d.foods.findIndex(f => !((f.amount || 0) > 0)); return field === 'foods' && low >= 0 ? `a${low}` : field; }
 export async function saveMeal(p: MealPage) {
   if (changing.busy) return;
-  const d = $state.snapshot(p.d) as MealDraft, steps = d.steps.split('\n').map(s => s.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean), low = d.foods.findIndex(f => !((f.amount || 0) > 0));
-  const body = { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }) };
-  if (!await put(p, body, field => field === 'foods' && low >= 0 ? `a${low}` : field)) return;
+  if (!await put(p, mealBody(p), field => mealSpot(p, field))) return;
   if (p.d.picture !== undefined) {
     try { await send(p.d.picture ? 'PUT' : 'DELETE', `/v1/kitchen/meals/${p.id}/photo`, p.d.picture || undefined); } catch (error) {
       if (page() === p) wrong(p, 'picture', `The meal is saved, but not the change to its photo. ${why(error)}`);
@@ -177,10 +216,10 @@ export async function saveMeal(p: MealPage) {
     if (page() !== p) return;
   }
   const { id, isNew, copied } = p, then = after;
-  if (goBack()) return toast(isNew ? 'Meal added' : 'Meal saved');
+  if (goBack()) return saved(isNew ? 'Meal added' : 'Meal saved');
   closeSheet('own');
   if (isNew && then) return then(id);
-  toast(isNew ? 'Saved. It is under All meals' : 'Meal saved');
+  saved(isNew ? 'Saved. It is under All meals' : 'Meal saved');
   if (!copied) return;
   if (wide.current && ui.tab !== 'meals') openTab('meals');
   openBlock({ kind: 'library', id }, 'From all meals');
@@ -215,20 +254,24 @@ export function setLike(d: FoodDraft, like: string) {
   d.has = [...d.has.filter(id => !was.includes(id) && !now.includes(id)), ...now];
   d.like = like;
 }
+// What was typed, or nothing when something is missing. The page says what.
+export function foodBody(p: FoodPage) {
+  const d = $state.snapshot(p.d) as FoodDraft, { kcal, protein, fat, carbs } = d.packet;
+  if (d.values === 'like' && !d.like) return void wrong(p, 'like', "Choose the food it is most like, or say you don't know.");
+  const blank = Object.entries(d.packet).find(([, n]) => typeof n !== 'number')?.[0];
+  if (d.values === 'packet' && blank) return void wrong(p, `packet.${blank}`, 'Type all four figures. If the packet leaves one out, choose "I don\'t know".');
+  return {
+    name: d.name, category: d.category, count: d.count, has: d.has, ...(d.raw && { raw: d.raw }), ...(d.values === 'like' && { like: d.like }), ...(d.values === 'packet' && { packet: { kcal, protein, fat, carbs } }),
+    ...(d.values !== 'none' && d.count !== 'g' && { grams: d.grams || 0 }), ...(d.category !== 'Basics' && !d.raw && { keep: d.keep })
+  } as TypedFood;
+}
 export async function saveFood(p: FoodPage) {
   if (changing.busy) return;
-  const d = $state.snapshot(p.d) as FoodDraft, { kcal, protein, fat, carbs } = d.packet, basic = d.category === 'Basics';
-  if (d.values === 'like' && !d.like) return wrong(p, 'like', "Choose the food it is most like, or say you don't know.");
-  const blank = Object.entries(d.packet).find(([, n]) => typeof n !== 'number')?.[0];
-  if (d.values === 'packet' && blank) return wrong(p, `packet.${blank}`, 'Type all four figures. If the packet leaves one out, choose "I don\'t know".');
-  const body = {
-    name: d.name, category: d.category, count: d.count, has: d.has, ...(d.raw && { raw: d.raw }), ...(d.values === 'like' && { like: d.like }), ...(d.values === 'packet' && { packet: { kcal, protein, fat, carbs } }),
-    ...(d.values !== 'none' && d.count !== 'g' && { grams: d.grams || 0 }), ...(basic ? { every_weeks: d.every } : !d.raw && { keep: d.keep })
-  };
-  if (!await put(p, body)) return;
+  const body = foodBody(p);
+  if (!body || !await put(p, body.category === 'Basics' ? { ...body, every_weeks: p.d.every } : body)) return;
   const { id, isNew } = p, under = own.pages.at(-2);
   if (!goBack()) closeSheet('own');
-  toast(isNew ? 'Food added' : 'Food saved');
+  saved(isNew ? 'Food added' : 'Food saved');
   if (isNew && under?.kind === 'meal') takeFood(under, id);
 }
 export const removeFood = (p: FoodPage) => ask({

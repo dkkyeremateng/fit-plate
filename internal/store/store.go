@@ -11,7 +11,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"time"
+
+	"fitplate/internal/meals"
 
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite" // the database driver
@@ -33,6 +37,9 @@ var (
 type Store struct {
 	db  *sql.DB
 	Now func() time.Time // swapped in tests
+
+	library  atomic.Pointer[meals.Library] // what comes with the app, and what was added for everyone
+	fetching sync.Mutex                    // held while the library is read again
 }
 
 // Open opens the database file, creating it if needed, and brings its tables up to date.
@@ -64,7 +71,11 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if _, err := provider.Up(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("update tables: %w", err), db.Close())
 	}
-	return &Store{db: db, Now: time.Now}, nil
+	s := &Store{db: db, Now: time.Now}
+	if err := s.fetchLibrary(ctx); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	return s, nil
 }
 
 // OpenAsItIs opens a FitPlate database that is already there and changes nothing in it, not even its tables. For backups.

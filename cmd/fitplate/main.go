@@ -32,6 +32,7 @@ const usage = `Usage:
                     [-timezone Africa/Accra] [-experience new|some|regular]
   fitplate user password -email EMAIL                  set a new password and sign out every device
   fitplate user invites on|off EMAIL                   let someone make links for new accounts, or stop that
+  fitplate user reviews on|off EMAIL                   let someone check what people ask to add for everyone, or stop that
   fitplate partner link [-log-for-each-other] EMAIL EMAIL
   fitplate partner unlink EMAIL
   fitplate backup FILE                                 copy the database while the API runs
@@ -71,7 +72,7 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 	if command == "health" {
 		return health(ctx)
 	}
-	if !slices.Contains([]string{"serve", "user add", "user password", "user invites", "partner link", "partner unlink", "backup"}, command) {
+	if !slices.Contains([]string{"serve", "user add", "user password", "user invites", "user reviews", "partner link", "partner unlink", "backup"}, command) {
 		fmt.Fprint(out, usage)
 		if command == "" || command == "help" {
 			return nil
@@ -96,6 +97,8 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 		return setPassword(ctx, st, rest, in, out)
 	case "user invites":
 		return letInvite(ctx, st, rest, out)
+	case "user reviews":
+		return letReview(ctx, st, rest, out)
 	case "partner link":
 		return link(ctx, st, rest, out)
 	case "partner unlink":
@@ -279,6 +282,25 @@ func letInvite(ctx context.Context, st *store.Store, args []string, out io.Write
 		fmt.Fprintf(out, "%s can invite people, under Your account in the app\n", u.Name)
 	} else {
 		fmt.Fprintf(out, "%s can't invite people. Their open links have stopped working\n", u.Name)
+	}
+	return nil
+}
+
+func letReview(ctx context.Context, st *store.Store, args []string, out io.Writer) error {
+	if len(args) != 2 || (args[0] != "on" && args[0] != "off") {
+		return errors.New("say on or off, then one email")
+	}
+	u, err := find(ctx, st, args[1])
+	if err != nil {
+		return err
+	}
+	if err := st.LetReview(ctx, u.ID, args[0] == "on"); err != nil {
+		return err
+	}
+	if args[0] == "on" {
+		fmt.Fprintf(out, "%s checks what people ask to add for everyone, under Your account in the app\n", u.Name)
+	} else {
+		fmt.Fprintf(out, "%s no longer checks what people send\n", u.Name)
 	}
 	return nil
 }

@@ -1,4 +1,5 @@
 // In a gym without a signal. Everything in a workout works, and it is sent later.
+import { randomUUID } from 'node:crypto';
 import { card, everySet, expect, next, says, setsDone, tab, tap, test } from '../fitplate.js';
 
 // Once the app has its copy on the phone.
@@ -58,6 +59,31 @@ test('a phone with data from before people could add their own food opens as usu
   await expect(page.getByText(/^None yet\. You can also/)).toBeVisible();
   await tap(page, 'Add a meal');
   await expect(page.getByLabel('What do you call it?')).toBeVisible();
+});
+
+test('a phone with data from before things could be added for everyone opens as usual', async ({ ama, open }) => {
+  const id = randomUUID();
+  await ama.api('PUT', `/v1/kitchen/meals/${id}`, { name: "Auntie's okro stew", suits: 'main', serves: 4, side: 'banku', steps: ['Cut the okro.', 'Cook it.'], minutes: 40, planned: true, foods: [{ food: 'okro', amount: 2 }] });
+  const page = await open(ama);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage).filter(k => /:(own|copies)$/.test(k))) {
+      const kept = JSON.parse(localStorage.getItem(key));
+      if (kept.me) delete kept.me.can_review;
+      if (kept.choices) delete kept.choices.seenAnswers;
+      for (const x of [...kept.meals?.own?.meals || [], ...kept.meals?.own?.foods || []]) delete x.request;
+      localStorage.setItem(key, JSON.stringify(kept));
+    }
+  });
+  await page.context().setOffline(true);
+  await page.reload();
+  await tap(page, 'Your account');
+  await expect(page.getByRole('button', { name: 'Save name' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await tab(page, 'Meals');
+  await tap(page, 'Your own meals and foods');
+  await page.getByRole('dialog').getByRole('button', { name: /^Auntie's okro stew/ }).click();
+  await expect(page.getByRole('heading', { name: 'Add it for everyone?' })).toBeVisible();
 });
 
 test('a phone with data from before there was a market opens as usual', async ({ ama, open }) => {

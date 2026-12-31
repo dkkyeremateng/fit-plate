@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { joining, openAccount } from './core/account.svelte';
+  import { toCheck } from './core/review.svelte';
   import { newCheer, newShare } from './core/cheers.svelte';
   import { guideLost } from './core/follow.svelte';
   import { moves, stretches } from './core/pace.svelte';
@@ -37,7 +38,7 @@
   import Sheet from './shell/Sheet.svelte';
   import Strips from './shell/Strips.svelte';
 
-  const setup = $derived(outside() || inSetup()), focus = $derived(focused()), late = $derived(slow()), top = $derived(head()), them = $derived(data.partner?.name);
+  const setup = $derived(outside() || inSetup()), focus = $derived(focused()), late = $derived(slow()), top = $derived(head()), them = $derived(data.partner?.name), account = $derived(`Your account${toCheck() ? `, ${toCheck()} to check` : ''}`);
   const tab = $derived(setup ? 'setup' : ui.tab), theirs = $derived(ui.tab === 'progress' && !setup && whose() === 'partner'), dot = $derived(news() || newCheer() || newShare() ? 'New from your partner' : unchosen() ? 'Choose what to share' : '');
   let opening = $state(false);
   $effect(() => {
@@ -71,7 +72,7 @@
       {@render tabButton('market', 'market', 'Market')}
       {@render tabButton('progress', 'us', them ? 'Us' : 'You')}
     </nav>
-    {#if data.me}<button type="button" onclick={openAccount} aria-label="Your account" class="bar-me only-wide"><Avatar name={data.me.name} /></button>{/if}
+    {#if data.me}<button type="button" onclick={openAccount} aria-label={account} class="bar-me only-wide"><Avatar name={data.me.name} />{#if toCheck()}<span class="dot"></span>{/if}</button>{/if}
   </header>
 
   <div id="page">
@@ -79,7 +80,7 @@
     <header id="top">
       <div class="grow"><p id="page-sub">{top[0]}</p><h1 id="page-title" tabindex="-1">{top[1]}</h1></div>
       <div id="top-do" class="top-do">{#if tab === 'progress' && them && !late}<div role="group" aria-label="Whose progress" class="food-tabs">{#each WHOSE as [id, words] (id)}<button type="button" onclick={() => show(id)} aria-pressed={whose() === id}>{words}</button>{/each}</div>{:else if tab === 'market' && wide.current && !late}<Which />{/if}</div>
-      {#if !setup}<button type="button" id="btn-open-settings" onclick={openAccount} aria-label="Your account" class="ring-btn only-phone"><Icon name="sliders" /></button>{/if}
+      {#if !setup}<button type="button" id="btn-open-settings" onclick={openAccount} aria-label={account} class="ring-btn only-phone"><Icon name="sliders" />{#if toCheck()}<span class="dot"></span>{/if}</button>{/if}
     </header>
     <main id="main-content">
       {#if outside()}<div class="door">{#if joining.code}<Join />{:else}<SignIn />{/if}</div>

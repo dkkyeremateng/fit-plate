@@ -80,7 +80,7 @@ func (s *Store) AccountInviteFrom(ctx context.Context, codeHash []byte) (name st
 // SignUp makes an account with a link, which takes one of its places. They still have to say what equipment they have.
 // ErrTaken means there is an account with that email. That takes no place.
 func (s *Store) SignUp(ctx context.Context, codeHash []byte, u User) (User, error) {
-	u.ID, u.SetUp, u.CanInvite = uuid.NewString(), false, false
+	u.ID, u.SetUp, u.CanInvite, u.CanReview = uuid.NewString(), false, false, false
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		var id string
 		if err := tx.QueryRowContext(ctx, "SELECT i.id "+openLink, codeHash, s.now()).Scan(&id); err != nil {

@@ -48,7 +48,7 @@ func (s *Store) changeMarket(ctx context.Context, userID, today string, change f
 		if err != nil {
 			return err
 		}
-		t, err := readTable(ctx, tx, userID, kitchen, today)
+		t, err := s.readTable(ctx, tx, userID, kitchen, today)
 		if err != nil {
 			return err
 		}

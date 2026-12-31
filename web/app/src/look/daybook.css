@@ -65,6 +65,7 @@ b, .b { font-weight: 700; }
 #app[data-tab="today"] #top, #app.setup #top { background: var(--forest); --on: #fff; --glass: rgb(255 255 255 / .16); --on-2: #C4D8CC; }
 #app[data-tab="workout"] #top { background: var(--sky-g); --on-2: var(--on-g2); }
 .ring-btn { width: 48px; height: 48px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--glass); color: var(--on); }
+:is(.ring-btn, .bar-me) { position: relative; } .dot.in { position: static; box-shadow: none; }
 #btn-open-settings { display: none; background: var(--mint-2); }
 #app:is([data-tab="today"], [data-tab="progress"]) #btn-open-settings { display: grid; } #app[data-tab="today"] #btn-open-settings { background: var(--glass); }
 html:not(.keys) :is(button, .sheet, summary):focus-visible { outline: 0; } /* the ring is for people moving around with a keyboard */

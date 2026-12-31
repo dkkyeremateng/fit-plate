@@ -3,7 +3,8 @@ import { call, Failed, why } from './api';
 import { data, sub, justDone, notMine, save, saveCopies, signedInAs } from './store.svelte';
 import { listWords, plural } from './words';
 import { toast } from './ui.svelte';
-import { fetchFood } from './food.svelte';
+import { fetchReview } from './review.svelte';
+import { everyones, fetchFood } from './food.svelte';
 import { dropPicture, pictureOf } from './photos';
 import type { Market, MealLog, Meals } from './types';
 import type { RecoveryDay } from './recovery.svelte';
@@ -213,8 +214,14 @@ async function sendPicture(id: string, still: () => boolean) {
   save();
   saveCopies();
 }
+// Something was added for everyone, or taken out, since the recipes were fetched.
+function catchUp({ sizes, own }: Meals) {
+  const known = new Set([...(everyones()?.meals || []), ...(own?.meals.map(x => x.meal) || [])].map(m => m.id)), sized = Object.keys(sizes);
+  if (sized.length !== known.size || sized.some(id => !known.has(id))) fetchFood().catch(error => console.warn('The newest recipes come later', error));
+}
 export function useMeals(answer: Meals) {
   data.meals = answer;
+  catchUp(answer);
   saveCopies();
   market('GET').catch(() => { data.stale = true; }); // the list follows the plan
 }
@@ -262,6 +269,7 @@ export async function fetchTraining() {
   data.training = Object.fromEntries(modes.map((mode, i) => [mode, answers[i]]));
   data.plan = plan;
   data.meals = meals;
+  catchUp(meals);
   data.bests = bests.bests;
   data.progress = progress;
   data.recovery = recovery;
@@ -307,7 +315,7 @@ export async function refresh(force?: boolean): Promise<void> {
   try {
     const me = await call('GET', '/v1/me');
     signedInAs(me);
-    const [partner, gear, catalogue, said] = await Promise.all([call('GET', '/v1/partner'), call('GET', '/v1/me/equipment'), call('GET', '/v1/catalogue'), call('GET', '/v1/me/exercises'), fetchFood()]);
+    const [partner, gear, catalogue, said] = await Promise.all([call('GET', '/v1/partner'), call('GET', '/v1/me/equipment'), call('GET', '/v1/catalogue'), call('GET', '/v1/me/exercises'), fetchFood(), fetchReview()]);
     if (data.me?.id !== me.id) return;
     usePartner(partner);
     Object.assign(data, { gear, catalogue, said: said.exercises, stale: true });

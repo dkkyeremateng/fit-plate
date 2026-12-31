@@ -60,7 +60,17 @@ export interface TypedFood {
   name: string; category: string; count: string; raw?: string; has: string[]; like?: string; packet?: { kcal: number; protein: number; fat: number; carbs: number }; grams?: number; keep?: Keeping;
 }
 export interface TypedMeal { name: string; suits: Size; serves: number; foods: Amount[]; side?: string; steps: string[]; minutes: number; planned: boolean; look?: string }
-export interface Own { foods: { food: Food; typed: TypedFood }[]; meals: { meal: Meal; typed: TypedMeal; photo: string | null }[] }
+// The last time someone here asked to add it for everyone.
+export interface Asked { state: 'waiting' | 'added' | 'refused' | 'removed'; mine: boolean; asked_on: string; answered_on: string | null; reason: string | null }
+export interface Own { foods: { food: Food; typed: TypedFood; request?: Asked | null }[]; meals: { meal: Meal; typed: TypedMeal; photo: string | null; request?: Asked | null }[] }
+// For the people who check: what waits, the last answers, and what everyone has.
+export interface Alike { id: string; name: string }
+export interface CheckFood { food: Food; typed: TypedFood; alike: Alike[] }
+export interface CheckMeal { meal: Meal; typed: TypedMeal; alike: Alike[] }
+export interface Request { id: string; version: number; from: string; asked_on: string; meal: CheckMeal | null; foods: CheckFood[] }
+export interface Answer { id: string; kind: 'food' | 'meal'; name: string; from: string; asked_on: string; answered_on: string | null; answered_by: string | null; state: 'added' | 'refused' | 'removed'; reason: string | null }
+export interface SharedItem { added_on: string; added_by: string | null; changed_on: string | null; meal: CheckMeal | null; food: CheckFood | null }
+export interface Review { waiting: Request[]; answered: Answer[]; shared: SharedItem[] }
 // A row of the market list. Whoever ticks it has `amount` in all. `before` belongs to an earlier trip. Empty fields are left out.
 export interface MarketRow {
   id: string; name?: string; category?: string; list: string; weekly?: boolean; amount: number; before?: number; bought?: number; enough?: number; total?: number;

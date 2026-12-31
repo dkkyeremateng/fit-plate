@@ -18,7 +18,7 @@ async function put(page, food, amount) {
 test('a meal of your own: what is missing, a new food on the way, a photo, and choosing it', async ({ ama, open }) => {
   const page = await open(ama);
   await openOwn(page);
-  await expect(sheet(page).getByText('Only you can see it.')).toBeVisible();
+  await expect(sheet(page).getByText(/Only you can see it, unless you ask to add it for everyone\./)).toBeVisible();
   await tap(page, 'Add a meal');
   await tap(page, 'Save this meal');
   await expect(sheet(page).getByRole('alert')).toHaveText('Give the meal a name of 2 to 50 letters.');
@@ -202,7 +202,7 @@ test('two kitchens: a partner sees the name of a planned meal, and nothing more 
   await kofi.api('POST', '/v1/kitchen/join');
   await page.reload();
   await openOwn(page);
-  await expect(sheet(page).getByText('Only you and Kofi can see it.')).toBeVisible();
+  await expect(sheet(page).getByText(/Only you and Kofi can see it, unless you ask to add it for everyone\./)).toBeVisible();
   await expect(sheet(page).getByRole('button', { name: /^Auntie's okro stew/ })).toBeVisible();
 });
 

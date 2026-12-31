@@ -3,6 +3,7 @@
   import { openPrivacy, saveName, setZone, signOut, zone } from '../core/account.svelte';
   import { openGear } from '../core/gear.svelte';
   import { openInvites } from '../core/invites.svelte';
+  import { toCheck } from '../core/review.svelte';
   import { openPartner } from '../core/partner.svelte';
   import { LEVELS, openPlan } from '../core/plan.svelte';
   import { installed } from '../core/reminders.svelte';
@@ -12,6 +13,7 @@
   import { openSheet } from '../core/ui.svelte';
   import { ready } from '../core/meals.svelte';
   import { openFood } from '../meals/food.svelte';
+  import { openReview } from '../meals/review.svelte';
   import Avatar from '../parts/Avatar.svelte';
   import Choice from '../parts/Choice.svelte';
   import GoRow from '../parts/GoRow.svelte';
@@ -35,6 +37,7 @@
   <Choice label="Light or dark" options={[['auto', 'Same as phone'], ['light', 'Light'], ['dark', 'Dark']]} value={theme.look} pick={setLook} look="page" /></section>
 {#if zone && zone !== me.timezone}<section class="slab"><h3>Your days</h3><p class="muted">Your days follow {me.timezone}. This phone is on {zone}.</p><button type="button" onclick={setZone} class="btn quiet">Use this phone's time zone</button></section>{/if}
 <section class="slab"><div class="go-rows">
+  {#if me.can_review}<GoRow name="Meals and foods to check" about={toCheck() ? `${toCheck()} waiting for an answer` : 'What people ask to add for everyone'} icon="check" colour="var(--tang)" go={openReview} />{/if}
   {#if me.can_invite}<GoRow name="Invite friends" about="Send someone a link to make their own account" icon="send" colour="var(--berry-soft)" go={openInvites} />{/if}
   {#if !installed}<GoRow name="Put it on your phone" about="Open it like any other app" icon="plus" colour="var(--lime)" go={() => openSheet('install', { title: 'Put FitPlate on your phone', pop: true })} />{/if}
   <GoRow name="Change your password" about="You stay signed in here" icon="sliders" go={() => openSheet('password', { title: 'Change your password', close: 'Cancel', pop: true })} />

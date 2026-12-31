@@ -112,7 +112,10 @@ func (s *Store) changeOwn(ctx context.Context, userID, today string, change func
 		if err := change(tx, t); err != nil {
 			return nil, err
 		}
-		if err := t.readOwn(ctx, tx); err != nil {
+		if err := s.readOwn(ctx, tx, t); err != nil {
+			return nil, err
+		}
+		if err := s.followOwn(ctx, tx, t); err != nil {
 			return nil, err
 		}
 		for day, all := range t.Plan { // where nothing fitted, something may now
@@ -165,9 +168,13 @@ func copyOwn(ctx context.Context, tx *sql.Tx, from, to string) error {
 	return err
 }
 
-func (t *Table) readOwn(ctx context.Context, q querier) (err error) {
-	t.Own, t.Photos, err = readOwn(ctx, q, t.Kitchen)
-	t.Library = meals.BuiltIn().With(t.Own)
+func (s *Store) readOwn(ctx context.Context, q querier, t *Table) (err error) {
+	if t.Own, t.Photos, err = readOwn(ctx, q, t.Kitchen); err != nil {
+		return err
+	}
+	t.Shared = s.Library()
+	t.Library = t.Shared.With(t.Own)
+	t.Asks, err = readAsks(ctx, q, t.Kitchen)
 	return err
 }
 

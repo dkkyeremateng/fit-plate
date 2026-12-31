@@ -401,6 +401,13 @@
 .own-looks button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--ink); }
 .own-looks .dish { width: 100%; }
 .own-four { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.own-all { padding: 18px; border-radius: 22px; background: var(--mint); }
+.own-all .btn.quiet { background: var(--card); }
+.own-part .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.own-list .food { width: 56px; height: 56px; }
+.own-said { padding: 12px 0; line-height: 1.35; overflow-wrap: anywhere; }
+.own-same { display: grid; gap: 10px; padding: 0 0 14px; justify-items: start; }
+.own-same ol { list-style: decimal; padding-left: 20px; display: grid; gap: 4px; }
 @media (max-width: 350px) {
   .own-much { width: 88px; }
   .own-row { column-gap: 8px; }

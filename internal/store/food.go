@@ -50,9 +50,11 @@ func (p FoodProfile) Eater() meals.Eater {
 // Table is a kitchen, as one of the people in it sees it: who eats there and what is planned.
 type Table struct {
 	Kitchen string
-	Library *meals.Library // what comes with the app, and what they added
+	Shared  *meals.Library // what everyone has
+	Library *meals.Library // and what they added
 	Own     meals.Own
 	Photos  map[string]string // own meal to the tag of its picture
+	Asks    map[string]Ask    // own food or meal to the last time someone here asked to add it for everyone
 	Me      FoodProfile
 	Partner *FoodProfile // only in a shared kitchen
 	Today   string
@@ -158,13 +160,13 @@ func (s *Store) kitchenOf(ctx context.Context, tx *sql.Tx, userID string) (strin
 	return id, err
 }
 
-func readTable(ctx context.Context, q querier, userID, kitchen, today string) (*Table, error) {
+func (s *Store) readTable(ctx context.Context, q querier, userID, kitchen, today string) (*Table, error) {
 	t := &Table{Kitchen: kitchen, Today: today, Plan: meals.Days{}, Turns: map[string]int{}}
 	var err error
 	if t.Me, err = readProfile(ctx, q, userID); err != nil {
 		return nil, err
 	}
-	if err := t.readOwn(ctx, q); err != nil {
+	if err := s.readOwn(ctx, q, t); err != nil {
 		return nil, err
 	}
 	var other string
@@ -240,7 +242,7 @@ func (s *Store) Table(ctx context.Context, userID, today string) (*Table, error)
 	var kitchen string
 	err := s.db.QueryRowContext(ctx, "SELECT kitchen_id FROM kitchen_members WHERE user_id = ?", userID).Scan(&kitchen)
 	if err == nil {
-		t, err := readTable(ctx, s.db, userID, kitchen, today)
+		t, err := s.readTable(ctx, s.db, userID, kitchen, today)
 		if err != nil || !t.gaps() {
 			return t, err
 		}
@@ -269,7 +271,7 @@ func (s *Store) changeTable(ctx context.Context, userID, today string, change fu
 		if err != nil {
 			return err
 		}
-		if t, err = readTable(ctx, tx, userID, kitchen, today); err != nil {
+		if t, err = s.readTable(ctx, tx, userID, kitchen, today); err != nil {
 			return err
 		}
 		was := meals.Days{}

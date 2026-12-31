@@ -31,6 +31,7 @@ tags:
   - name: Meals
   - name: Market
   - name: Partner
+  - name: Review
   - name: Service
 paths:
   /healthz:
@@ -1208,7 +1209,7 @@ paths:
       operationId: getFood
       summary: Every food, side, recipe, eating plan and fast
       description: |
-        Changes only with a new release. Send `If-None-Match` to skip the download. Recipes are for two servings.
+        Changes with a new release, and when something was added for everyone. Send `If-None-Match` to skip the download. Recipes are for two servings.
         Figures come from the FAO/INFOODS table for Western Africa and a few studies, so they are a guide.
         Show the `avoid` notes, and say that a list of foods can't promise a meal is free from traces.
       responses:
@@ -1709,6 +1710,40 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Meals' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/foods/{id}/request:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    put:
+      tags: [Meals]
+      operationId: askForFood
+      summary: Ask to add a food of yours for everyone
+      description: 'A copy waits until someone checked it. It follows your changes until then. Its food values have to be known. The person who checks it sees your name.'
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Meals]
+      operationId: unaskFood
+      summary: Take back a request that has no answer yet
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/meals/{id}/request:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    put:
+      tags: [Meals]
+      operationId: askForMeal
+      summary: Ask to add a meal of yours for everyone
+      description: 'As for a food. It needs two steps or more, and the food values of everything in it. Foods of your own that are in it go with it. Your photo does not.'
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Meals]
+      operationId: unaskMeal
+      summary: Take back a request that has no answer yet
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/partner/meals:
     get:
       tags: [Partner]
@@ -1743,6 +1778,109 @@ paths:
                               meal_id: { type: string, description: 'Not in your library when they added the meal themselves. Show its name then.' }
                               name: { type: string }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/review:
+    get:
+      tags: [Review]
+      operationId: getReview
+      summary: What people asked to add for everyone
+      description: Only for accounts where `can_review` is true, as everything under this address.
+      responses:
+        '200': { $ref: '#/components/responses/Review' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/review/requests/{id}/add:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    post:
+      tags: [Review]
+      operationId: addForEveryone
+      summary: Add it for everyone
+      description: |
+        Send it as it should be, with your corrections. A new food that the meal no longer has stays out, so put one of ours in its place in `meal` to use that.
+        What is wrong is in `fields`, as `meal.name` or `foods[0].food.name`. Answers `request_changed` when the version is an old one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, foods]
+              additionalProperties: false
+              properties:
+                version: { type: integer }
+                meal: { allOf: [{ $ref: '#/components/schemas/OwnMeal' }], description: Only for a meal. }
+                foods:
+                  type: array
+                  maxItems: 40
+                  items:
+                    type: object
+                    required: [id, food]
+                    additionalProperties: false
+                    properties:
+                      id: { $ref: '#/components/schemas/ID' }
+                      food: { $ref: '#/components/schemas/OwnFood' }
+      responses:
+        '200': { $ref: '#/components/responses/Review' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/review/requests/{id}/refuse:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    post:
+      tags: [Review]
+      operationId: refuseRequest
+      summary: Don't add it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, reason]
+              additionalProperties: false
+              properties:
+                version: { type: integer }
+                reason: { type: string, maxLength: 300, description: The person who asked sees this. }
+      responses:
+        '200': { $ref: '#/components/responses/Review' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/review/items/{id}:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    put:
+      tags: [Review]
+      operationId: changeShared
+      summary: Correct something that everyone has
+      description: The kitchen it came from keeps its own version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of the two.
+              additionalProperties: false
+              properties:
+                meal: { $ref: '#/components/schemas/OwnMeal' }
+                food: { $ref: '#/components/schemas/OwnFood' }
+      responses:
+        '200': { $ref: '#/components/responses/Review' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/review/items/{id}/remove:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    post:
+      tags: [Review]
+      operationId: removeShared
+      summary: Take something out again for everyone
+      description: 'Kitchens that use a food in a meal of their own keep their own copy. A meal leaves the days to come. Answers `in_a_meal` while a meal that everyone has uses the food.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 300, description: The person who asked sees this. }
+      responses:
+        '200': { $ref: '#/components/responses/Review' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
@@ -1755,6 +1893,54 @@ components:
     LogID: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/ID' } }
     WorkoutID: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/ID' } }
   responses:
+    Review:
+      description: What waits to be checked, the last 50 answers, and what was added for everyone
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [waiting, answered, shared]
+            properties:
+              waiting:
+                type: array
+                description: The oldest first.
+                items:
+                  type: object
+                  required: [id, version, from, asked_on, meal, foods]
+                  properties:
+                    id: { $ref: '#/components/schemas/ID' }
+                    version: { type: integer, description: Goes up when they change it. Send it with your answer. }
+                    from: { type: string, description: The name of the person who asked. }
+                    asked_on: { type: string, format: date }
+                    meal: { $ref: '#/components/schemas/CheckMeal' }
+                    foods: { type: array, items: { $ref: '#/components/schemas/CheckFood' }, description: 'The food they asked for, or the new foods in the meal.' }
+              answered:
+                type: array
+                items:
+                  type: object
+                  required: [id, kind, name, from, asked_on, answered_on, answered_by, state, reason]
+                  properties:
+                    id: { $ref: '#/components/schemas/ID' }
+                    kind: { type: string, enum: [food, meal] }
+                    name: { type: string }
+                    from: { type: string }
+                    asked_on: { type: string, format: date }
+                    answered_on: { type: string, format: date, nullable: true }
+                    answered_by: { type: string, nullable: true, description: Null when their account is gone. }
+                    state: { type: string, enum: [added, refused, removed] }
+                    reason: { type: string, nullable: true }
+              shared:
+                type: array
+                description: The newest first. Each is a food or a meal.
+                items:
+                  type: object
+                  required: [added_on, added_by, changed_on, meal, food]
+                  properties:
+                    added_on: { type: string, format: date }
+                    added_by: { type: string, nullable: true, description: Who checked it. Null when their account is gone. }
+                    changed_on: { type: string, format: date, nullable: true }
+                    meal: { $ref: '#/components/schemas/CheckMeal' }
+                    food: { $ref: '#/components/schemas/CheckFood' }
     Market:
       description: The lists of your kitchen
       headers:
@@ -1944,7 +2130,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, already_shared, id_taken, too_many_pictures, too_many, in_a_meal, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, too_many, in_a_meal, server_error]
         title: { type: string }
         fields:
           type: array
@@ -1958,7 +2144,7 @@ components:
         current: { allOf: [{ $ref: '#/components/schemas/Workout' }], description: 'The saved workout, for `revision_conflict`.' }
     User:
       type: object
-      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite]
+      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite, can_review]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         name: { type: string }
@@ -1973,6 +2159,7 @@ components:
         countdowns: { $ref: '#/components/schemas/Countdowns' }
         set_up: { type: boolean, description: False for a new account until it has its first workouts. Ask for equipment and make a plan first. }
         can_invite: { type: boolean, description: May make links for new accounts. }
+        can_review: { type: boolean, description: Checks what people ask to add for everyone. }
     AccountInvite:
       type: object
       required: [id, label, expires_at, used_at, places, joined]
@@ -2624,6 +2811,8 @@ components:
             per: { $ref: '#/components/schemas/Per' }
         unknown: { type: boolean, description: Nobody knows its food values. }
         own: { type: boolean, description: Your kitchen added it. }
+        shared: { type: boolean, description: 'Someone added it, and it was checked for everyone.' }
+        like: { type: string, description: 'For a `shared` food: the food in the app it is most like, for its drawing.' }
     Food:
       type: object
       required: [foods, sides, avoid, meals, eating_plans, usual_times, fasts]
@@ -2709,6 +2898,8 @@ components:
         steps: { type: array, items: { type: string } }
         unknown: { type: array, items: { type: string }, description: 'Foods in it whose values nobody knows. The figures leave them out, so they are too low. Don''t show them.' }
         own: { type: boolean, description: Your kitchen added it. }
+        shared: { type: boolean, description: 'Someone added it, and it was checked for everyone.' }
+        look: { type: string, description: 'For a `shared` meal: the meal in the app whose drawing it has.' }
         base: { $ref: '#/components/schemas/Figures' }
     Body:
       type: object
@@ -2892,19 +3083,57 @@ components:
               type: array
               items:
                 type: object
-                required: [food, typed]
+                required: [food, typed, request]
                 properties:
                   food: { $ref: '#/components/schemas/LibraryFood' }
                   typed: { $ref: '#/components/schemas/OwnFood' }
+                  request: { $ref: '#/components/schemas/ShareRequest' }
             meals:
               type: array
               items:
                 type: object
-                required: [meal, typed, photo]
+                required: [meal, typed, photo, request]
                 properties:
                   meal: { $ref: '#/components/schemas/Meal' }
                   typed: { $ref: '#/components/schemas/OwnMeal' }
                   photo: { type: string, nullable: true, description: Changes with every new picture. }
+                  request: { $ref: '#/components/schemas/ShareRequest' }
+    ShareRequest:
+      type: object
+      nullable: true
+      description: The last time you or the person you share a kitchen with asked to add this for everyone. Null when nobody did.
+      required: [state, mine, asked_on, answered_on, reason]
+      properties:
+        state: { type: string, enum: [waiting, added, refused, removed], description: '`removed`: it was added, and taken out again later.' }
+        mine: { type: boolean, description: You asked. }
+        asked_on: { type: string, format: date }
+        answered_on: { type: string, format: date, nullable: true }
+        reason: { type: string, nullable: true, description: 'For `refused` and `removed`.' }
+    Alike:
+      type: array
+      description: 'What everyone has that may be the same thing, the closest first.'
+      items:
+        type: object
+        required: [id, name]
+        properties:
+          id: { type: string }
+          name: { type: string }
+    CheckFood:
+      type: object
+      nullable: true
+      required: [food, typed, alike]
+      properties:
+        food: { $ref: '#/components/schemas/LibraryFood' }
+        typed: { $ref: '#/components/schemas/OwnFood' }
+        alike: { $ref: '#/components/schemas/Alike' }
+    CheckMeal:
+      type: object
+      nullable: true
+      required: [meal, typed, alike]
+      properties:
+        meal: { $ref: '#/components/schemas/Meal' }
+        typed: { $ref: '#/components/schemas/OwnMeal' }
+        alike: { $ref: '#/components/schemas/Alike' }
     OwnFood:
       type: object
       description: |

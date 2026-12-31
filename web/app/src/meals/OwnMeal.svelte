@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { foodOf, library, lookFor, ownThings, potUnit, sideOf, type Size } from '../core/food.svelte';
+  import { everyones, foodOf, library, lookFor, potUnit, sideOf, type Size } from '../core/food.svelte';
   import { changing, numbers, shared } from '../core/meals.svelte';
   import { lower } from '../core/words';
   import Choice from '../parts/Choice.svelte';
@@ -8,57 +8,63 @@
   import Icon from '../parts/Icon.svelte';
   import Number from '../parts/Number.svelte';
   import TickRow from '../parts/TickRow.svelte';
-  import { addPicture, dropFood, dropPicture, forWhom, goFood, joinsBasics, newFood, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealPage } from './own.svelte';
+  import AlikeList from './AlikeList.svelte';
+  import Everyone from './Everyone.svelte';
+  import { addMeal, goNewFood, goReason, newIn } from './review.svelte';
+  import { addPicture, dropFood, dropPicture, forWhom, goFood, joinsBasics, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealPage } from './own.svelte';
   let { p }: { p: MealPage } = $props();
   const WHEN: [Size, string][] = [['breakfast', 'Breakfast'], ['main', 'Lunch or dinner'], ['snack', 'Snack']];
   let typed = $state(''), drawings = $state(false);
-  const d = $derived(p.d), side = $derived(sideOf(d.side)), look = $derived(d.look || lookFor(d.foods as { food: string; amount: number }[], d.side)), basics = $derived(joinsBasics(d)), unknown = $derived(unknownFoods(d)), share = $derived(shareOf(d));
-  const ours = $derived.by(() => { const own = new Set(ownThings().meals.map(x => x.meal.id)); return library()!.meals.filter(m => !own.has(m.id)); });
+  const d = $derived(p.d), check = $derived(p.check), side = $derived(sideOf(d.side)), look = $derived(d.look || lookFor(d.foods as { food: string; amount: number }[], d.side)), basics = $derived(joinsBasics(d)), unknown = $derived(unknownFoods(d)), share = $derived(shareOf(d));
+  const ours = $derived((everyones()?.meals || []).filter(m => !m.shared));
   const words = $derived(typed.toLowerCase().split(/\s+/).filter(Boolean)), name = $derived(typed.trim().replace(/\s+/g, ' '));
-  const hits = $derived(words.length ? library()!.foods.filter(f => words.every(w => f.name.toLowerCase().includes(w)) && !d.foods.some(x => x.food === f.id)).slice(0, 6) : []);
+  const hits = $derived(words.length ? (check ? everyones() : library())!.foods.filter(f => words.every(w => f.name.toLowerCase().includes(w)) && !d.foods.some(x => x.food === f.id)).slice(0, 6) : []);
   const unitOf = (id: string) => potUnit(foodOf(id))?.[1] || '';
   const add = (food: string) => { typed = ''; takeFood(p, food); };
   // Only the fields of this page show what is wrong next to them. The rest is said above the button.
-  const HERE = ['name', 'serves', 'foods', 'minutes', 'picture'], rest = $derived(p.wrong && !HERE.includes(p.wrong.field) && !/^a\d/.test(p.wrong.field));
+  const HERE = ['name', 'serves', 'foods', 'steps', 'minutes', 'picture'], rest = $derived(p.wrong && !HERE.includes(p.wrong.field) && !/^(a\d|x)/.test(p.wrong.field));
 </script>
 
 {#snippet err(field: string)}{#if p.wrong?.field === field}<p role="alert" class="err">{p.wrong.words}</p>{/if}{/snippet}
 
-<form onsubmit={event => { event.preventDefault(); saveMeal(p); }} novalidate class="own-form">
+<form onsubmit={event => { event.preventDefault(); if (check) addMeal(p); else saveMeal(p); }} novalidate class="own-form">
+  {#if check}{#if check.request}<p class="muted">{check.request.from} asked {onDay(check.request.asked_on)}. Correct what needs it. They keep their own version.</p>{:else}<p class="muted">Everyone gets what you change here. The person who sent it keeps their own version.</p>{/if}<AlikeList {p} />{/if}
   <div class="own-part"><label class="field-l">What do you call it?<input bind:value={d.name} data-field="name" maxlength="50" autocomplete="off" placeholder="Auntie's okro stew, for example" aria-invalid={p.wrong?.field === 'name'} class="input" /></label>{@render err('name')}</div>
   <div class="own-part"><p class="b">When do you have it?</p><Choice label="When do you have it" options={WHEN} value={d.suits} pick={v => { d.suits = v; }} look="page" /></div>
   <section class="own-part"><h3>What goes in the pot</h3>
     <Number label="How many people does it feed?" bind:value={d.serves} field="serves" wrong={p.wrong} whole />
     {#if d.foods.length}<ul class="rule">{#each d.foods as row, i (row.food)}{const food = $derived(foodOf(row.food))}{const what = $derived(food?.name || 'A food that is gone')}
-      <li class="own-row"><FoodPic id={row.food} /><span class="own-what">{#if food?.own}<button type="button" onclick={() => goFood(row.food)} aria-label="Change {lower(what)}" class="link">{what}</button>{:else}<span class="b">{what}</span>{/if}{#if food?.unknown}<br /><span class="sm muted">Food values not known</span>{/if}</span>
+      <li class="own-row"><FoodPic id={row.food} /><span class="own-what">{#if check && newIn(p, row.food)}<button type="button" onclick={() => goNewFood(p, row.food)} data-field="x{row.food}" aria-label="Check {lower(what)}" class="link">{what}</button><br /><span class="sm muted">New food. Tap to check it</span>{:else if food?.own && !check}<button type="button" onclick={() => goFood(row.food)} aria-label="Change {lower(what)}" class="link">{what}</button>{:else}<span class="b">{what}</span>{/if}{#if food?.unknown}<br /><span class="sm muted">Food values not known</span>{/if}</span>
         <span class="own-much"><input type="number" inputmode="decimal" step="any" min="0" bind:value={row.amount} data-field="a{i}" aria-label="How much {lower(what)}{unitOf(row.food) ? `, in ${unitOf(row.food)}` : ''}" aria-invalid={p.wrong?.field === `a${i}`} autocomplete="off" class="input" /><span class="sm muted">{unitOf(row.food)}</span></span>
-        <button type="button" onclick={() => dropFood(p, i)} aria-label="Take out {lower(what)}" class="own-x"><Icon name="cross" /></button>{@render err(`a${i}`)}</li>{/each}</ul>{/if}
-    {#if basics}<p class="sm muted">{basics} will also go on your kitchen basics, so it gets bought.</p>{/if}
+        <button type="button" onclick={() => dropFood(p, i)} aria-label="Take out {lower(what)}" class="own-x"><Icon name="cross" /></button>{@render err(`a${i}`)}{@render err(`x${row.food}`)}</li>{/each}</ul>{/if}
+    {#if basics && !check}<p class="sm muted">{basics} will also go on your kitchen basics, so it gets bought.</p>{/if}
     <label class="field-l">Add a food<input type="search" bind:value={typed} onkeydown={event => { if (event.key === 'Enter') { event.preventDefault(); if (hits[0]) add(hits[0].id); } }} data-field="foods" autocomplete="off" placeholder="Type its name" class="input" /></label>
     {#if words.length}<div class="own-found">
       {#if hits.length}<div class="rule">{#each hits as f (f.id)}<button type="button" onclick={() => add(f.id)} class="own-item"><FoodPic id={f.id} /><span class="grow b">{f.name}</span></button>{/each}</div>{/if}
-      {#if name.length > 1}<button type="button" onclick={() => newFood(name)} class="chip">{hits.length ? "It isn't here, add" : 'Add'} "{name.slice(0, 40)}" as a new food</button>{/if}</div>{/if}
+      {#if name.length > 1 && !check}<button type="button" onclick={() => newFood(name)} class="chip">{hits.length ? "It isn't here, add" : 'Add'} "{name.slice(0, 40)}" as a new food</button>{:else if !hits.length}<p class="muted">Nothing like that.</p>{/if}</div>{/if}
     {@render err('foods')}</section>
   <section class="own-part"><h3>What you eat it with</h3>
     <label class="field-l">On the side<select bind:value={d.side} class="input"><option value="">Nothing, it is a full meal</option>{#each library()!.sides.filter(s => !s.in_pot) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></label>
     <p class="sm muted">{side ? `The app works out how much ${side.short} each person needs. Don't add it to the pot too.` : 'Choose one if everybody takes their own amount, like banku or rice.'}</p></section>
   <section class="own-part"><h3>How you make it</h3>
-    <label class="field-l">Steps<textarea bind:value={d.steps} rows="6" maxlength="3000" placeholder="Put each step on its own line" class="input"></textarea></label>
+    <label class="field-l">Steps<textarea bind:value={d.steps} data-field="steps" rows="6" maxlength="3000" placeholder="Put each step on its own line" aria-invalid={p.wrong?.field === 'steps'} class="input"></textarea></label>{@render err('steps')}
     <Number label="Minutes to make" bind:value={d.minutes} field="minutes" wrong={p.wrong} whole /></section>
   <section class="own-part"><h3>Picture</h3>
     <div class="own-pic">{#if d.url}<span class="dish photo own-look"><img src={d.url} alt="Your dish" /></span>{:else}<Dish id={look} look="own-look" />{/if}
-      <div class="own-part grow"><label class="btn quiet file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} data-field="picture" />{d.url ? 'Change the photo' : 'Use a photo'}</label>
+      <div class="own-part grow">{#if !check}<label class="btn quiet file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} data-field="picture" />{d.url ? 'Change the photo' : 'Use a photo'}</label>{/if}
         {#if d.url}<button type="button" onclick={() => dropPicture(p)} class="btn quiet">Remove the photo</button>{:else}<button type="button" onclick={() => { drawings = !drawings; }} aria-expanded={drawings} class="btn quiet">{drawings ? 'Close the drawings' : 'Choose a drawing'}</button>{/if}</div></div>
     {@render err('picture')}
     {#if drawings && !d.url}<div class="own-looks" role="group" aria-label="Drawings">{#each ours as m (m.id)}<button type="button" onclick={() => { d.look = m.id; }} aria-pressed={m.id === look} aria-label={m.short_name}><Dish id={m.id} later /></button>{/each}</div>{/if}
     <p class="sm muted">{d.url ? `Only ${forWhom()} can see your photo.` : d.look ? 'This is the drawing you chose.' : look === 'plain' ? 'Without one, the app picks the closest drawing by what is in the pot.' : 'We picked the closest drawing.'}</p></section>
   <div role="status">
-    {#if unknown}<p class="note">We don't know the food values of {unknown}. You can still save this meal and choose it, but the app won't put it in your weeks by itself.</p>
-    {:else if !numbers()}{''}
+    {#if unknown}<p class="note">We don't know the food values of {unknown}. {check ? 'Everything in it needs them before everyone can have it.' : "You can still save this meal and choose it, but the app won't put it in your weeks by itself."}</p>
+    {:else if !check && !numbers()}{''}
     {:else if share}<p class="note info">One share of the pot has about <b>{share.kcal} kcal and {share.protein} g of protein</b>{side ? `, before the ${side.short}` : ''}.{share.kcal > 1400 ? ' That is a lot for one person. Check the amounts and how many people it feeds.' : ''}</p>
     {:else}<p class="note info">Add the foods and how much of each, and the app works out the food values.</p>{/if}</div>
-  <TickRow name="Let the app put it in {shared() ? 'our' : 'my'} weeks" about={d.planned ? '' : 'It only comes up when someone chooses it'} on={d.planned} toggle={() => { d.planned = !d.planned; }} />
+  <TickRow name="Let the app put it in {check ? "everyone's" : shared() ? 'our' : 'my'} weeks" about={d.planned ? '' : 'It only comes up when someone chooses it'} on={d.planned} toggle={() => { d.planned = !d.planned; }} />
   {#if rest}<p role="alert" class="err">{p.wrong!.words}</p>{/if}
-  <button type="submit" disabled={changing.busy} class="btn big">{p.isNew ? 'Save this meal' : 'Save changes'}</button>
-  {#if !p.isNew}<button type="button" onclick={() => removeMeal(p)} disabled={changing.busy} class="btn danger">Delete this meal</button>{/if}
+  {#if !p.isNew && !check}<Everyone {p} />{/if}
+  <button type="submit" disabled={changing.busy} class="btn big">{check ? check.request ? 'Add it for everyone' : 'Save for everyone' : p.isNew ? 'Save this meal' : 'Save changes'}</button>
+  {#if check}<button type="button" onclick={() => goReason(p)} disabled={changing.busy} class="btn {check.request ? 'quiet' : 'danger'}">{check.request ? "Don't add it" : 'Take it out for everyone'}</button>
+  {:else if !p.isNew}<button type="button" onclick={() => removeMeal(p)} disabled={changing.busy} class="btn danger">Delete this meal</button>{/if}
 </form>
