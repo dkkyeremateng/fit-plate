@@ -22,6 +22,7 @@
   import Setup from './account/Setup.svelte';
   import SignIn from './account/SignIn.svelte';
   import { openPlus } from './sheets/Plus.svelte';
+  import Recovery from './recovery/Recovery.svelte';
   import Today from './today/Today.svelte';
   import Train from './train/Train.svelte';
   import Us from './us/Us.svelte';
@@ -62,6 +63,7 @@
     <nav id="tabs" aria-label="Main">
       {#each TABS as [id, icon, words] (id)}{@render tabButton(id, icon, words)}{/each}
       <button type="button" id="btn-plus" onclick={openPlus} aria-label="Log something" class="plus"><Icon name="plus" /><span class="word">Log</span></button>
+      {@render tabButton('recovery', 'recovery', 'Recovery')}
       {@render tabButton('progress', 'us', them ? 'Us' : 'You')}
     </nav>
     {#if data.me}<button type="button" onclick={openAccount} aria-label="Your account" class="bar-me only-wide"><Avatar name={data.me.name} /></button>{/if}
@@ -80,7 +82,7 @@
       {:else if late}
         {#if sub.online && !sub.trouble}<div class="page-in skel" role="status"><span class="sr">Getting your workouts, weights and plan</span><i class="tall"></i><i></i><i></i><i class="short"></i></div>
         {:else}<div class="page-in"><div role="alert" class="empty"><p>{#if sub.trouble}<b>Something went wrong on our side.</b><br />Nothing is lost. Try again in a moment.{:else}Go online once to get your workouts. After that, they work without a connection.{/if}</p><button type="button" onclick={() => refresh(true)} class="btn">Try again</button></div></div>{/if}
-      {:else if ui.tab === 'today'}<Today />{:else if ui.tab === 'workout'}<Train />{:else}<Us />{/if}
+      {:else if ui.tab === 'today'}<Today />{:else if ui.tab === 'workout'}<Train />{:else if ui.tab === 'recovery'}<Recovery />{:else}<Us />{/if}
     </main>
     {#if !setup && !late}<Dock />{/if}
   </div>

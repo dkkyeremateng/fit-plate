@@ -354,7 +354,7 @@ paths:
       summary: Choose the days and time
       description: |
         The time is in your account's time zone. A time that has already passed today starts from the next day you chose.
-        Reminders come at most once a day, up to two hours late, and never on a day you have started a workout.
+        Reminders come at most once a day, up to two hours late, and never on a day you have started a workout or chose to rest.
       requestBody:
         required: true
         content:
@@ -1140,6 +1140,66 @@ paths:
       responses:
         '204': { description: 'Removed, or there was none' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/recovery:
+    get:
+      tags: [Progress]
+      operationId: getRecovery
+      summary: How you were in the last two weeks, and what you did to recover
+      description: |
+        Private. A partner never gets any of it, because sleep and soreness are health details.
+        How rested each muscle is isn't in here. The phone works that out from the workouts, so it also works offline.
+        An app that does this must pass `internal/training/testdata/recovery.json`.
+      responses:
+        '200':
+          description: Your days
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [joined_on, days]
+                properties:
+                  joined_on: { type: string, format: date, description: The day your account was made. Nothing is known about days before it. }
+                  days:
+                    type: array
+                    description: Days with something saved, oldest first.
+                    items:
+                      type: object
+                      required: [logged_on, sleep_hours, feels, sore, stretch_minutes, easy_moves_minutes, rest_day]
+                      properties:
+                        logged_on: { type: string, format: date }
+                        sleep_hours: { type: integer, nullable: true, description: 'The night before. 5 is five or less, 9 is nine or more.' }
+                        feels: { type: string, nullable: true, enum: [tired, all_right, fresh, null] }
+                        sore: { $ref: '#/components/schemas/Sore' }
+                        stretch_minutes: { type: integer, nullable: true }
+                        easy_moves_minutes: { type: integer, nullable: true }
+                        rest_day: { type: boolean, description: They chose to rest. }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/recovery/{date}:
+    parameters:
+      - $ref: '#/components/parameters/Date'
+    patch:
+      tags: [Progress]
+      operationId: changeRecovery
+      summary: Save how you are, a gentle session or a rest day
+      description: Send only what changed. The rest of the day stays as it was, so sending twice is harmless.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                sleep_hours: { type: integer, minimum: 5, maximum: 9 }
+                feels: { type: string, enum: [tired, all_right, fresh] }
+                sore: { $ref: '#/components/schemas/Sore' }
+                stretch_minutes: { type: integer, minimum: 1, maximum: 60 }
+                easy_moves_minutes: { type: integer, minimum: 1, maximum: 60 }
+                rest_day: { type: boolean }
+      responses:
+        '204': { description: Saved }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
@@ -1258,6 +1318,11 @@ components:
         workouts: { type: boolean, description: 'Finished workouts, bests, walks and weekly goals, including earlier ones.' }
         weight: { type: boolean, description: 'Every weight, the average and the change, including earlier ones.' }
         log_for_me: { type: boolean, description: Your partner can record your sets when you train on one phone. }
+    Sore:
+      type: object
+      description: 'By muscle: 0 not sore, 1 a bit, 2 very. The newest answer about a muscle counts, so send 0 when it is over.'
+      additionalProperties: { type: integer, minimum: 0, maximum: 2 }
+      example: { front_legs: 1 }
     ToGo:
       type: object
       required: [workouts, walks]

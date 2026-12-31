@@ -1,0 +1,120 @@
+// Recovery: the check-in, advice that is the same on every page, gentle sessions and rest days.
+import { back, dock, expect, leavePlayer, next, says, setsDone, tab, tap, test } from '../fitplate.js';
+
+const squats = { goblet_squat: [20, 12, 10] }, rests = 'An easier day suits you';
+const today = async who => (await who.api('GET', '/v1/recovery')).days.at(-1);
+const choose = (page, group, name) => page.getByRole('group', { name: group }).getByRole('button', { name, exact: true }).click();
+
+test('the check-in is saved, and Today, Train and Recovery say the same', async ({ ama, open }) => {
+  const page = await open(ama), advice = page.getByText('Keep it light today');
+  await expect(page.locator('.now-block')).toHaveCount(0);
+  await tab(page, 'Train');
+  await tap(page, 'The muscles it uses are rested');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ready to train');
+  await expect(page.getByText(/the advice goes by your workouts alone/)).toBeVisible();
+  await choose(page, 'Hours of sleep last night', '5 or less');
+  await choose(page, 'How you feel', 'Fresh');
+  await expect(advice.first()).toBeVisible();
+  await tab(page, 'Today');
+  await expect(advice).toBeVisible();
+  await tab(page, 'Train');
+  await expect(advice).toBeVisible();
+  await expect.poll(() => today(ama)).toMatchObject({ sleep_hours: 5, feels: 'fresh', sore: {}, rest_day: false });
+  await tab(page, 'Today');
+  await tap(page, 'See a shorter workout');
+  await expect(page.getByRole('group', { name: 'Time today' }).getByRole('button', { name: '20 min' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(advice).toHaveCount(0); // taken, so it isn't said again
+  await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+});
+
+test('muscles that still rest, and training anyway', async ({ ama, open }) => {
+  await ama.did(1, 'A', squats);
+  const page = await open(ama);
+  for (const name of ['Today', 'Train', 'Recovery']) {
+    await tab(page, name);
+    await expect(page.getByText(rests).filter({ visible: true }).first(), name).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Train anyway' }), name).toBeVisible();
+  }
+  await page.getByRole('button', { name: /^Glutes and hips/ }).last().click();
+  await expect(page.getByText('3 sets yesterday')).toBeVisible();
+  await page.getByRole('button', { name: 'Train anyway' }).click();
+  await setsDone(page, 0);
+  await leavePlayer(page);
+  await expect(page.getByText(rests)).toHaveCount(0);
+  await tab(page, 'Recovery');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your workout is open');
+  await tap(page, 'Start stretching');
+  await says(page, 'Finish your workout first');
+});
+
+test('soreness goes in steps, from the list and from the body', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Recovery');
+  await tap(page, 'Core');
+  await tap(page, 'Core, a bit');
+  await expect(page.getByRole('button', { name: 'Core, very' })).toBeVisible();
+  await page.locator('[data-muscle="chest"] path').first().click();
+  await choose(page, 'How sore, chest', 'A bit');
+  await expect.poll(async () => (await today(ama))?.sore).toEqual({ core: 2, chest: 1 });
+  await tap(page, 'Core, very');
+  await expect.poll(async () => (await today(ama))?.sore).toEqual({ core: 0, chest: 1 });
+});
+
+test('stretches play to the end and are saved, and can be left', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Recovery');
+  await choose(page, 'How long to stretch', '3 min');
+  await tap(page, 'Start stretching');
+  await expect(page.getByText(/^Stretches 1 of/)).toBeVisible();
+  await tap(page, /^Back to recovery/);
+  await dock(page).getByRole('button', { name: /Back to it$/ }).click();
+  await next(page, 'End stretches');
+  await expect(page.getByRole('heading', { name: 'How are you today?' })).toBeVisible();
+  expect(await today(ama)).toBeUndefined();
+
+  await tap(page, 'Start stretching');
+  for (let n = 0; n < 20 && !await dock(page).getByRole('button', { name: 'Finish' }).isVisible(); n++) await next(page, /^(Next stretch|Other)/);
+  await next(page, 'Finish');
+  await says(page, 'Stretches done');
+  await expect(page.getByRole('heading', { name: 'How are you today?' })).toBeVisible();
+  await expect.poll(async () => (await today(ama))?.stretch_minutes).toBe(3);
+  await back(page);
+  await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+});
+
+test('easy moves left waiting make way for a workout', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Recovery');
+  await tap(page, 'Start easy moves');
+  await expect(page.getByText(/^Easy moves 1 of 5/)).toBeVisible();
+  await tap(page, /^Back to recovery/);
+  await tab(page, 'Today');
+  await tap(page, 'Start workout');
+  await setsDone(page, 0);
+});
+
+test('a rest day by hand, and training after all', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tap(page, 'Not today');
+  await expect(page.getByText('Your rest day')).toBeVisible();
+  await expect.poll(async () => (await today(ama))?.rest_day).toBe(true);
+  await tab(page, 'Train');
+  await expect(page.getByText('Your rest day')).toBeVisible();
+  await tap(page, 'Train after all');
+  await setsDone(page, 0);
+  await expect.poll(async () => (await today(ama))?.rest_day).toBe(false);
+});
+
+test('without a connection it still works, and is sent later', async ({ ama, open }) => {
+  await ama.did(1, 'A', squats);
+  const page = await open(ama);
+  await expect(page.getByText(rests)).toBeVisible();
+  await page.context().setOffline(true);
+  await tab(page, 'Recovery');
+  await choose(page, 'Hours of sleep last night', '8');
+  await tap(page, 'Back');
+  await expect(page.getByRole('button', { name: 'Back, a bit' })).toBeVisible();
+  await ama.api('PATCH', `/v1/recovery/${await page.evaluate(() => new Date().toLocaleDateString('en-CA'))}`, { easy_moves_minutes: 3 }); // another phone, meanwhile
+  await page.context().setOffline(false);
+  await expect.poll(() => today(ama)).toMatchObject({ sleep_hours: 8, sore: { back: 1 }, easy_moves_minutes: 3 });
+});

@@ -1,5 +1,6 @@
 // What can be done with a workout: start, log, rest, finish, leave. The screens call these and show what comes of it.
 import { call, why } from './api';
+import { keep, recoveryOn } from './recovery.svelte';
 import { data, save, today } from './store.svelte';
 import { sync } from './sync.svelte';
 import { ask, bring, toast, toTop, ui } from './ui.svelte';
@@ -22,6 +23,8 @@ export const stopTimers = () => { stopRest(); stopClock(); stopWarmUp(); stopGui
 /* ---------------------- Before and after ---------------------- */
 export function startWorkout() {
   openAudio(); // needs this tap
+  stopTimers(); // stretches that were left waiting
+  if (recoveryOn()?.rest_day) keep({ rest_day: false }); // training after all
   start();
   ui.tab = 'workout';
   begin();

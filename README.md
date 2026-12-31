@@ -84,7 +84,7 @@ An app that works out targets by itself must match `internal/training/testdata/p
 2. Ask for permission, subscribe with the browser's push manager and `public_key`, and send the address to `PUT /v1/me/reminders/device`. Send it again when the app opens, because it can change.
 3. The message is empty. The phone shows its own words, so nothing about anyone passes through the push services.
 
-`internal/push` sends them once a minute, at most one a day, up to two hours late, and never on a day with a workout. The server needs to reach the push services over HTTPS. Its key is made by itself and kept in the database.
+`internal/push` sends them once a minute, at most one a day, up to two hours late, and never on a day with a workout or a rest day someone chose. The server needs to reach the push services over HTTPS. Its key is made by itself and kept in the database.
 On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later). An Android app would need its own way in.
 
 **Muscles worked:** each exercise in the catalogue says what one set counts for. Add these up over the finished sets of a week.
@@ -94,6 +94,12 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 1. Save a weight with `PUT /v1/weights/{date}` and a walk with `PUT /v1/walks/{date}`. `DELETE` takes them back. Each day holds one of each, so sending twice is harmless.
 2. Offline, keep only the newest value for each day and send it later. Days follow the time zone on the account.
 3. The average is for the last seven days. Show a change from the week before only when both weeks have three weights, as `WeightTrend` in `internal/training/progress.go` does.
+
+**Recovery:** `GET /v1/recovery` has the last two weeks of sleep, soreness, gentle sessions and rest days. Only the person themselves can get it, so never show any of it to a partner.
+
+1. `PATCH /v1/recovery/{date}` saves what changed on a day. Offline, join the changes for each day and send them later. Sending twice is harmless.
+2. How rested each muscle is comes from the finished workouts and the soreness answers, worked out on the phone. `web/app/src/core/rested.ts` has the sums, and `internal/training/testdata/recovery.json` the examples to pass.
+3. It is only advice. Always leave a way to train. The hours are health advice too, so have someone qualified check any change to them.
 
 **Partners** link in the app, or from the command line as above. All of it needs a connection:
 

@@ -2,7 +2,7 @@ import type { Data, Done, Me } from './types';
 
 // Everything the app knows, kept on the phone so a workout never needs a connection.
 // `copies` came from the API and can be fetched again. `own` was made here, and is only safe once it has been sent.
-const copies: (keyof Data)[] = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress', 'sharing', 'invite', 'theirs', 'notes'];
+const copies: (keyof Data)[] = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress', 'recovery', 'sharing', 'invite', 'theirs', 'notes'];
 const own: (keyof Data)[] = ['draft', 'outbox', 'done', 'earlier', 'choices', 'mePatch', 'days', 'inviteCode', 'linkCodes', 'stale'];
 const empty = (): Data => ({
   me: null, partner: null, gear: null, catalogue: null,
@@ -11,6 +11,7 @@ const empty = (): Data => ({
   training: {},                        // the answer to /v1/training for each mode
   bests: [], history: { list: [], next: null },
   progress: null,                      // the answer to /v1/progress
+  recovery: null,                      // the answer to /v1/recovery
   sharing: null,                       // what your partner can see, or null before you choose
   invite: null,                        // your open invite. The code is in inviteCode, on the phone that made it
   theirs: null,                        // what your partner shares: { progress, workouts: { list, next } }
@@ -22,7 +23,7 @@ const empty = (): Data => ({
   done: null,                          // the workout just finished, until the API has it
   earlier: [],                         // ones finished before that, while the API still hadn't got them
   mePatch: null,                       // changes to your account the API hasn't got yet
-  days: {},                            // weights and walks the API hasn't got yet: 'weights/2026-03-02' -> kg, or null to remove it
+  days: {},                            // what the API hasn't got yet: 'weights/2026-03-02' -> kg, or null to remove it. 'recovery/2026-03-02' -> only what changed
   stale: false,                        // targets need fetching again
   // hiddenDemos: exercises shown without their figure. cooled: the last workout whose cool-down was done to the end
   // seenTheirs: your partner's last workout you looked at. walkedTogether: the last day you marked a walk for both

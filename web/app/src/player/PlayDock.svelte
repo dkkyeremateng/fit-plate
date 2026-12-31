@@ -11,7 +11,7 @@
   import Play from '../parts/Play.svelte';
   import { liftingNow, restCovers } from './cover.svelte';
   const warm = $derived(led.warm), guide = $derived(led.guide), ex = $derived(!warm && !guide && underWay() ? current() : null);
-  const people = $derived(ex ? liftingNow(ex) : []), then = $derived(ex && nextUp(ex)), up = $derived(ex && upNext(ex)), next = $derived(warm?.steps[warm.i + 1]), word = $derived(warm?.cool ? 'cool-down' : 'warm-up');
+  const people = $derived(ex ? liftingNow(ex) : []), then = $derived(ex && nextUp(ex)), up = $derived(ex && upNext(ex)), next = $derived(warm?.steps[warm.i + 1]), word = $derived(warm?.name.toLowerCase());
 
   let readyAt = 0; // a second tap straight after the first is ignored, so one tap never counts twice
   function once(event: MouseEvent) {
@@ -25,8 +25,8 @@
 <div id="dock-actions" onclickcapture={once}>
   {#if warm}
     <div class="p-btns with-side"><button type="button" onclick={pauseWarmUp} aria-label="{warm.paused ? 'Carry on' : 'Pause'} the {word}" class="btn side"><Play paused={warm.paused} /></button>
-      <button type="button" onclick={nextWarmUp} class="btn">{!warm.cool ? next ? 'Next move' : 'Start lifting' : !next ? 'Finish' : next.turn === 2 ? `Other ${next.per_side}` : 'Next stretch'}</button></div>
-    <button type="button" onclick={endWarmUp} class="link" style="justify-self:center">Skip {word}</button>
+      <button type="button" onclick={nextWarmUp} class="btn">{!next ? warm.cool || warm.over ? 'Finish' : 'Start lifting' : next.turn === 2 ? `Other ${next.per_side}` : warm.hold ? 'Next stretch' : 'Next move'}</button></div>
+    <button type="button" onclick={endWarmUp} class="link" style="justify-self:center">{warm.over ? 'End' : 'Skip'} {word}</button>
   {:else if guide?.paused}<div class="p-btns"><button type="button" onclick={guideByHand} class="btn glass">Do it by hand</button><button type="button" onclick={pauseGuide} class="btn">Carry on</button></div>
   {:else if guide?.stage === 'end'}<div class="p-btns"><button type="button" onclick={guideByHand} class="btn glass">Fix a set</button><button type="button" onclick={guideNext} class="btn">Save now</button></div>
   {:else if guide}<div class="p-btns with-side"><button type="button" onclick={pauseGuide} aria-label="Pause" class="btn side"><Play paused={false} /></button><button type="button" onclick={guideNext} class="btn">{guide.stage === 'lift' ? 'End this set' : 'Start now'}</button></div>

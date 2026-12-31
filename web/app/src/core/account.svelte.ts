@@ -49,10 +49,10 @@ export async function join(who: { name: string; email: string; password: string;
 
 /* ---- What it keeps ---- Keep this true: change it whenever something new is saved, sent or shown to someone. */
 export const NOTE: [string, string][] = [
-  ['What it keeps', 'Your name, email and time zone. Your equipment, plan, workouts and settings. Weights, walks, notes and reminders, if you add them. Your password is scrambled, so nobody can read it.'],
+  ['What it keeps', 'Your name, email and time zone. Your equipment, plan, workouts and settings. Weights, walks, sleep, how you feel, soreness, stretches, rest days, notes and reminders, if you add them. Your password is scrambled, so nobody can read it.'],
   ['What it uses them for', 'Making your workouts and showing your progress. Your email is only for signing in. Nothing is sold or used for ads, and there are no trackers.'],
   ['Where it is', "On one server, and on the phones you sign in on. If you turn on reminders, Apple, Google or your browser's maker passes on an empty message that says nothing about you."],
-  ['Who can see it', 'You. A partner too, but only if you link with one, and only what you switch on, a workout you choose to send, or a cheer. Whoever looks after the server can get to the files on it. The person who invited you can see that their link was used, and nothing else.'],
+  ['Who can see it', 'You. A partner too, but only if you link with one, and only what you switch on, a workout you choose to send, or a cheer. They never see your sleep, how you feel, soreness, rest days or notes. Whoever looks after the server can get to the files on it. The person who invited you can see that their link was used, and nothing else.'],
   ['Deleting it', 'You can delete your account at any time, under Your account. Everything goes from the app straight away. Safety copies on the server can still have it until newer copies replace them.'],
   ['Questions', 'Ask the person who invited you.']
 ];

@@ -118,7 +118,7 @@ func (s *Store) ForgetEndpoint(ctx context.Context, endpoint string) error {
 }
 
 // TakeReminders returns the phones to remind now, and marks those people as reminded today.
-// Marking comes first: a missed reminder is better than two. Someone who trained today, or is training now, gets none.
+// Marking comes first: a missed reminder is better than two. Someone who trained today, is training now or chose a rest day gets none.
 // Something wrong with one person doesn't stop the others, so there can be phones and an error.
 func (s *Store) TakeReminders(ctx context.Context) ([]string, error) {
 	type person struct {
@@ -153,10 +153,10 @@ func (s *Store) TakeReminders(ctx context.Context) ([]string, error) {
 				return err
 			}
 			midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-			var trained bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM workout_people p JOIN workouts w ON w.id = p.workout_id
-				WHERE p.user_id = ? AND p.deleted_at IS NULL AND (p.performed_on IS NULL AND w.started_at >= ?
-					OR p.performed_on = ? AND EXISTS (SELECT 1 FROM exercise_logs x WHERE x.workout_id = p.workout_id AND x.user_id = p.user_id)))`, p.id, midnight.UnixMilli(), day).Scan(&trained); err != nil || trained {
+			var skip bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM recovery_days WHERE user_id = ?1 AND on_date = ?3 AND rest_day = 1) OR EXISTS (SELECT 1 FROM workout_people p JOIN workouts w ON w.id = p.workout_id
+				WHERE p.user_id = ?1 AND p.deleted_at IS NULL AND (p.performed_on IS NULL AND w.started_at >= ?2
+					OR p.performed_on = ?3 AND EXISTS (SELECT 1 FROM exercise_logs x WHERE x.workout_id = p.workout_id AND x.user_id = p.user_id)))`, p.id, midnight.UnixMilli(), day).Scan(&skip); err != nil || skip {
 				return err
 			}
 			return each(ctx, tx, func(r *sql.Rows) error {

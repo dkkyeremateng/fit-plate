@@ -1,3 +1,5 @@
+import type { RecoveryDay } from './recovery.svelte';
+
 // The shapes that come from the API or are kept on the phone. Fields nobody reads are left out.
 export interface Me {
   id: string; name: string; email: string; timezone: string; setup_done?: boolean;
@@ -34,6 +36,6 @@ export interface SentWorkout { workout_id: string; name: string; performed_on: s
 export interface Notes { cheered: string[]; shared: string[]; cheers: { workout_id: string; name: string; performed_on: string; seen: boolean }[]; workouts: SentWorkout[] }
 export interface Data {
   me: Me | null; partner: any; gear: any; catalogue: any; plan: any; said: any[]; training: Record<string, any>; bests: any[];
-  history: { list: any[]; next: string | null }; progress: any; sharing: any; invite: any; theirs: any; notes: Notes | null; inviteCode: string | null; linkCodes: Record<string, string>;
+  history: { list: any[]; next: string | null }; progress: any; recovery: { joined_on?: string; days: RecoveryDay[] } | null; sharing: any; invite: any; theirs: any; notes: Notes | null; inviteCode: string | null; linkCodes: Record<string, string>;
   draft: Draft | null; outbox: Record<string, any>; done: Done | null; earlier: Done[]; mePatch: any; days: Record<string, any>; stale: boolean; choices: Choices;
 }

@@ -29,6 +29,12 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await tab(page, 'Train');
     await fits('Train');
     for (const name of ['Change exercises', /^Muscles worked/, /^Build my own plan/, /^Dumbbell Goblet Squat/]) await look(name);
+    await tab(page, 'Recovery');
+    await fits('Recovery');
+    await tap(page, 'Glutes and hips');
+    await fits('a sore muscle');
+    await tab(page, 'Today');
+    await fits('Today with advice');
     await tab(page, 'Us');
     await fits('Us');
     for (const name of ['Just me', 'Kofi']) {

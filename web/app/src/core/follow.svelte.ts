@@ -10,7 +10,8 @@ import { after, changed, current, easySet, exercise, exercises, hasLeft, isDone,
 import type { Done, Exercise } from './types';
 
 interface Turn { p: string; i: number }
-interface Warm { cool?: Done; steps: Step[]; i: number; ready: number; left: number; paused: boolean }
+// over: what comes after a gentle session. hold: stretches you hold, not moves.
+interface Warm { name: string; hold: boolean; cool?: Done; over?: (finished: boolean) => void; steps: Step[]; i: number; ready: number; left: number; paused: boolean }
 interface Guide {
   stage: 'break' | 'lift' | 'side' | 'end'; exId: string; who: Turn[]; easy: boolean; t: number; at: number; wait: number; paused: boolean;
   last: { exId: string; who: Turn[]; easy: boolean } | null; from: string | null; eased: Set<string>; loaded: Record<string, string>;
@@ -26,27 +27,34 @@ const READY = 10;    // the "get in position" call at the end of a rest
 const COUNT_IN = 3;  // when carrying on in the middle of a set
 const SAVE_SEC = 60; // at the end, before it saves by itself
 
-/* ---------------------- Warm-up and cool-down ---------------------- */
+/* ---------------------- Warm-up, cool-down and gentle sessions ---------------------- */
 // cool: the finished workout when it is the cool-down. i: which step. ready: seconds before it starts. left: seconds of it.
 let warmTimer: any = 0;
 function stepTo(i: number, before = '') {
   const now = led.warm!.steps[i];
   Object.assign(led.warm!, { i, ready: breaks().warm_up, left: now.seconds, paused: false });
   clockOf(now.move).sec = 0; // the figure eases into a stretch again
-  say(`${before}${now.turn === 2 ? `Other ${now.per_side}` : `${i ? 'Next' : led.warm!.cool ? 'Cool-down' : 'Warm-up'}, ${now.name}`}`);
+  say(`${before}${now.turn === 2 ? `Other ${now.per_side}` : `${i ? 'Next' : led.warm!.name}, ${now.name}`}`);
 }
-function begin(steps: Step[], cool?: Done, before?: string) {
-  led.warm = { cool, steps, i: 0, ready: 0, left: 0, paused: false };
+function begin(kind: Pick<Warm, 'name' | 'hold' | 'cool' | 'over'>, steps: Step[], before?: string) {
+  led.warm = { ...kind, steps, i: 0, ready: 0, left: 0, paused: false };
   stepTo(0, before);
   clearInterval(warmTimer);
   warmTimer = everySecond(eachAwake(() => { if (led.warm) warmSecond(); }));
 }
-export const startWarmUp = () => begin(moves());
+export const startWarmUp = () => begin({ name: 'Warm-up', hold: false }, moves());
 // The workout is saved before this, so leaving it loses nothing.
 export function startCoolDown(done: Done, before?: string) {
   openAudio();
   stayAwake();
-  begin(coolSteps(done), done, before);
+  begin({ name: 'Cool-down', hold: true, cool: done }, coolSteps(done), before);
+  toTop();
+}
+// Stretches or easy moves, on a day without lifting.
+export function startGentle(name: string, hold: boolean, steps: Step[], over: (finished: boolean) => void) {
+  openAudio();
+  stayAwake();
+  begin({ name, hold, over }, steps);
   toTop();
 }
 function warmSecond() {
@@ -60,21 +68,23 @@ function warmSecond() {
 export const warmClock = () => { const sec = led.warm!.ready || led.warm!.left; return mmss(sec); };
 export function stopWarmUp() {
   clearInterval(warmTimer);
-  if (led.warm?.cool) letSleep();
+  if (led.warm?.cool || led.warm?.over) letSleep();
   led.warm = null;
 }
 function endSteps(finished: boolean) {
-  const { cool } = led.warm!;
+  const { cool, over, name } = led.warm!;
   stopWarmUp();
-  if (!cool && data.me!.follow_along) return startGuide();
+  if (!cool && !over && data.me!.follow_along) return startGuide();
   if (cool && finished) {
     data.choices.cooled = cool.id;
     save();
+  }
+  if ((cool || over) && finished) {
     chime();
-    say('Cool-down done');
-    toast('Cool-down done');
+    say(`${name} done`);
+    toast(`${name} done`);
   } else hush();
-  toTop();
+  if (over) over(finished); else toTop();
 }
 export function nextWarmUp() {
   if (led.warm!.i + 1 === led.warm!.steps.length) return endSteps(true);

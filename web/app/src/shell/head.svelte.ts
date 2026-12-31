@@ -1,6 +1,7 @@
 // The words at the top of each page.
 import { MediaQuery } from 'svelte/reactivity';
 import { joining } from '../core/account.svelte';
+import { adviceNow } from '../core/advice.svelte';
 import { led } from '../core/follow.svelte';
 import { current, doneToday, isDone, underWay, view, workout } from '../core/session.svelte';
 import { inSetup, setupAt, TITLES } from '../core/setup.svelte';
@@ -37,5 +38,6 @@ export function head(): [sub: string, title: string] {
     return [day === today() ? hello() : day < today() ? 'Earlier this week' : 'Coming up', dayWords(day, { weekday: 'long', day: 'numeric', month: 'short' })];
   }
   if (ui.tab === 'workout') return doneToday() && !view.again ? ['Today', 'Done for today'] : wide.current ? ["Today's workout, one step at a time", 'Train'] : ["Today's workout", workout().name];
+  if (ui.tab === 'recovery') return wide.current ? ['How rested you are, and what helps', 'Recovery'] : ['Recovery', adviceNow().title];
   return [span(), !data.partner || whose() === 'me' ? 'Your progress' : whose() === 'us' ? 'The two of you' : `${shortName(data.partner.name)}'s progress`];
 }

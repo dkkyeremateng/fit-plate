@@ -3,6 +3,7 @@ import { call, Failed, why } from './api';
 import { data, sub, justDone, notMine, save, saveCopies, signedInAs } from './store.svelte';
 import { listWords, plural } from './words';
 import { toast } from './ui.svelte';
+import type { RecoveryDay } from './recovery.svelte';
 
 let after = () => {};
 export const onSync = (fn: () => void) => { after = fn; }; // runs each time it has sent or fetched something
@@ -12,7 +13,7 @@ export const waiting = () => Object.values(data.outbox).filter(x => !x.refused);
 // What is only on this phone, in words. Empty when everything is sent.
 export function unsentWords() {
   const days = (kind: string) => Object.keys(data.days).filter(k => k.startsWith(kind)).length;
-  return listWords(([[Object.values(data.outbox).filter(x => !x.remove).length, 'workout'], [days('weights'), 'weight'], [days('walks'), 'walk']] as [number, string][]).filter(x => x[0]).map(x => plural(...x)));
+  return listWords(([[Object.values(data.outbox).filter(x => !x.remove).length, 'workout'], [days('weights'), 'weight'], [days('walks'), 'walk'], [days('recovery'), 'check-in']] as [number, string][]).filter(x => x[0]).map(x => plural(...x)));
 }
 
 export function syncSoon(ms = 1200) {
@@ -113,14 +114,33 @@ async function send(key: string, still: () => boolean): Promise<void> {
   if (lost && !item.told && item.body.status === 'finished') toast(lost);
 }
 
-/* ---- Weights and walks ---- One value a day, so only the newest needs sending. */
+/* ---- Weights, walks and recovery ---- One value a day, so only the newest needs sending. */
 export function changeDay(kind: string, day: string, value: number | true | null) {
   data.days[`${kind}/${day}`] = value;
   save();
   syncSoon(400);
 }
+// Recovery sends only what changed, so what another phone saved that day stays.
+type Recovery = Partial<RecoveryDay>;
+const join = (old: any, change: any) => ({ ...old, ...change, ...(change.sore && { sore: { ...old?.sore, ...change.sore } }) });
+export function changeRecovery(day: string, change: Recovery) {
+  const key = `recovery/${day}`;
+  data.days[key] = join($state.snapshot(data.days[key]), change);
+  save();
+  syncSoon(400);
+}
+function applyRecovery(list: RecoveryDay[], day: string, change: Recovery) {
+  const old = list.find(d => d.logged_on === day) || { logged_on: day, sleep_hours: null, feels: null, sore: {}, stretch_minutes: null, easy_moves_minutes: null, rest_day: false };
+  return [...list.filter(d => d.logged_on !== day), join(old, change) as RecoveryDay].sort((a, b) => a.logged_on.localeCompare(b.logged_on));
+}
+// Your days, with what the API hasn't got yet on top.
+export function withRecovery(): RecoveryDay[] {
+  let list: RecoveryDay[] = $state.snapshot(data.recovery?.days) || [];
+  for (const [key, change] of Object.entries(data.days)) if (key.startsWith('recovery/')) list = applyRecovery(list, key.split('/')[1], $state.snapshot(change));
+  return list;
+}
 function applyDay({ weight, activity }: any, key: string, value: any) {
-  if (key.startsWith('partner')) return;
+  if (/^(partner|recovery)/.test(key)) return;
   const [kind, day] = key.split('/');
   if (kind === 'weights') weight.days = [...weight.days.filter(w => w.logged_on !== day), ...(value === null ? [] : [{ logged_on: day, weight_kg: value }])].sort((a, b) => a.logged_on.localeCompare(b.logged_on));
   else activity.walk_days = [...activity.walk_days.filter(d => d !== day), ...(value === null ? [] : [day])];
@@ -132,10 +152,11 @@ export function withDays() {
   return { weight: weight.days as { logged_on: string; weight_kg: number }[], goals: activity.weekly_goals, walks: activity.walk_days as string[], workoutDays: [...activity.workout_days, ...done.map(w => w.performed_on)] as string[], workouts: activity.workouts_done + done.length, lifts: activity.lifts };
 }
 async function sendDay(key: string, still: () => boolean) {
-  const value = data.days[key];
+  const value = data.days[key], recovery = key.startsWith('recovery');
   try {
-    await call(value === null ? 'DELETE' : 'PUT', `/v1/${key}`, value !== null && key.startsWith('weights') ? { weight_kg: value } : undefined);
-    if (still() && data.progress) applyDay(data.progress, key, value);
+    await call(recovery ? 'PATCH' : value === null ? 'DELETE' : 'PUT', `/v1/${key}`, recovery ? value : value !== null && key.startsWith('weights') ? { weight_kg: value } : undefined);
+    if (still() && recovery) data.recovery = { ...data.recovery, days: applyRecovery(data.recovery?.days || [], key.split('/')[1], $state.snapshot(value)) };
+    else if (still() && data.progress) applyDay(data.progress, key, value);
   } catch (error: any) {
     if (error.later || error.status === 401 || !still()) throw error;
     toast(why(error));
@@ -150,7 +171,7 @@ async function sendDay(key: string, still: () => boolean) {
 export async function fetchTraining() {
   const id = data.me!.id, modes = ['solo', ...(data.partner?.can_log_for_them ? ['shared', 'separate'] : [])];
   const unsent = () => waiting().some(x => x.remove || x.body.status === 'finished');
-  const [bests, progress, past, plan, ...answers] = await Promise.all([call('GET', '/v1/bests'), call('GET', '/v1/progress'), call('GET', '/v1/workouts?limit=20'), call('GET', '/v1/training/plan'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
+  const [bests, progress, recovery, past, plan, ...answers] = await Promise.all([call('GET', '/v1/bests'), call('GET', '/v1/progress'), call('GET', '/v1/recovery'), call('GET', '/v1/workouts?limit=20'), call('GET', '/v1/training/plan'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
   if (data.me?.id !== id) return;
   await fetchTheirs();
   if (data.me?.id !== id) return;
@@ -158,6 +179,7 @@ export async function fetchTraining() {
   data.plan = plan;
   data.bests = bests.bests;
   data.progress = progress;
+  data.recovery = recovery;
   data.history = { list: past.workouts, next: past.next_cursor };
   if (!unsent()) Object.assign(data, { stale: false, done: null, earlier: [] }); // otherwise these are from before that workout
   save();

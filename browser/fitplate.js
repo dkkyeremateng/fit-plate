@@ -123,7 +123,7 @@ export async function signIn(page, who) {
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.locator('#top').getByText(new RegExp(`^Good (morning|afternoon), ${who.name}$`))).toBeVisible();
-  await expect(page.getByRole('button', { name: /^(Start workout|Carry on|See what comes next)/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Start workout|Train anyway|Carry on|See what comes next)/ })).toBeVisible();
 }
 
 /* ---- What people tap ---- */
