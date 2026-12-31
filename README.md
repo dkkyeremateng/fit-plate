@@ -137,6 +137,12 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 2. When exactly one of the two does, ask with `mode=separate`. A target then has `instead` where the partner does their own version of the exercise: its id, reps, rest, weight and last time. Everything else stays as it is, so an app that doesn't know `instead` still works.
 3. Save each person's sets under the exercise they did. If someone does the same one in two places, put those sets together.
 
+**The first weight** of a lift is a guess from someone's experience, and `weight_is_a_guess` in the target says so:
+
+1. After their first set, ask whether it was too light, about right or too heavy. Change the sets that are left, to a weight from `loads` in `people`, which lists what each person can load.
+2. Aim for about 20% more or less. If the next weight up is more than 40% heavier, or there is none, keep the weight and ask for more reps. Ask again after each change.
+3. Save the sets as they were done. The next target starts from the weight of the last set.
+
 **Workout plans** need a connection to make, and work offline once accepted:
 
 1. `GET /v1/training/plan` has the answers behind someone's workouts, and `offer` when new workouts make sense: equipment was added or removed, or six steady weeks have passed.

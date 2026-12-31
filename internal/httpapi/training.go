@@ -115,6 +115,7 @@ type targetReply struct {
 	TargetReps  int            `json:"target_reps"`
 	LastTime    *lastTimeReply `json:"last_time"`
 	LastOutcome string         `json:"last_outcome"`
+	Guess       bool           `json:"weight_is_a_guess"`
 	NextWeight  float64        `json:"next_weight_kg,omitempty"`
 	Increase    *increaseReply `json:"increase"`
 	EasierOffer *easierReply   `json:"easier_offer"`
@@ -140,7 +141,7 @@ func replyPlanned(e training.Exercise, g training.Gear, l training.Load) planned
 }
 
 func replyTarget(e training.Exercise, g training.Gear, t training.Target) targetReply {
-	out := targetReply{ExerciseID: e.ID, Sets: []plannedSet{}, TargetReps: t.Goal, LastOutcome: t.Outcome, NextWeight: t.NextWeight}
+	out := targetReply{ExerciseID: e.ID, Sets: []plannedSet{}, TargetReps: t.Goal, LastOutcome: t.Outcome, Guess: t.Guess, NextWeight: t.NextWeight}
 	for _, l := range t.Sets {
 		out.Sets = append(out.Sets, replyPlanned(e, g, l))
 	}
@@ -291,11 +292,24 @@ type wayReply struct {
 }
 
 type personReply struct {
-	UserID   string `json:"user_id"`
-	Name     string `json:"name"`
-	IsYou    bool   `json:"is_you"`
-	Lighter  bool   `json:"starts_lighter"`
-	BodyOnly bool   `json:"bodyweight_only"`
+	UserID   string    `json:"user_id"`
+	Name     string    `json:"name"`
+	IsYou    bool      `json:"is_you"`
+	Lighter  bool      `json:"starts_lighter"`
+	BodyOnly bool      `json:"bodyweight_only"`
+	Loads    loadsJSON `json:"loads"`
+}
+
+// loadsJSON is every weight someone can train with, so a change during a workout is one they can make.
+type loadsJSON struct {
+	Dumbbells   []float64  `json:"dumbbell_weights_kg"`
+	Kettlebells []float64  `json:"kettlebell_weights_kg"`
+	Plates      []loadJSON `json:"plate_loads"`
+}
+
+func replyWeights(g training.Gear) loadsJSON {
+	all := replyGear(g)
+	return loadsJSON{append([]float64{}, all.Dumbbells...), append([]float64{}, all.Kettlebells...), all.Loads}
 }
 
 type breakReply struct {
@@ -350,7 +364,7 @@ func (s *server) getTraining(w http.ResponseWriter, r *http.Request, u store.Use
 	}
 	out := trainingReply{Mode: mode, Next: training.NextLabel(me.record.History), Break: me.breakOffer(s.store.Now())}
 	for _, p := range people {
-		out.People = append(out.People, personReply{p.user.ID, p.user.Name, p.isYou, lighter && !p.isYou, p.bodyOnly(mode)})
+		out.People = append(out.People, personReply{p.user.ID, p.user.Name, p.isYou, lighter && !p.isYou, p.bodyOnly(mode), replyWeights(p.gear)})
 	}
 	if n := len(me.record.History); n > 0 && me.record.History[n-1].Date == s.store.Now().In(u.Location()).Format(time.DateOnly) {
 		last, err := s.store.Workout(r.Context(), u.ID, me.record.History[n-1].ID)
@@ -579,7 +593,7 @@ func targetsFor(i int, me lifter, people []lifter, workout []training.Exercise, 
 		out.EasierOffer, out.Increase = nil, nil
 		out.LastOutcome = training.Same // it can tell how a lift felt
 		if !p.shares {
-			out.LastTime = nil
+			out.LastTime, out.Guess = nil, false
 		}
 		return out
 	}

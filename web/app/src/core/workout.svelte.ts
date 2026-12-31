@@ -7,8 +7,10 @@ import { ask, bring, closeSheet, isOpen, toast, toTop, ui } from './ui.svelte';
 import { plural } from './words';
 import { letSleep, openAudio, say, stayAwake } from './sound.svelte';
 import { breaks, restAfter, stretches } from './pace.svelte';
-import { felt, finishWith, guideTo, led, startCoolDown, startGuide, startWarmUp, stopGuide, stopWarmUp } from './follow.svelte';
+import { answer, forget } from './first.svelte';
+import { felt, finishWith, guideTo, led, replan, startCoolDown, startGuide, startWarmUp, stopGuide, stopWarmUp } from './follow.svelte';
 import { allRows, changed, current, doing, doneToday, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nameOf, nextUp, oneAtATime, other, pairOf, rebuild, restart, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.svelte';
+import type { HowHeavy } from './types';
 import { clock, handOver, rest, startRest, stopClock, stopRest, whenRested } from './timers.svelte';
 
 // Bring the next thing to tap into view. A new exercise shows from the top, so you see what it is.
@@ -149,6 +151,7 @@ export function logSet(id: string, i: number, p: string) {
 }
 export function undoSet(id: string, i: number, p: string) {
   const ex = exercise(id);
+  forget(ex, p, i);
   Object.assign(setsOf(ex, p)[i], { done: false, guided: false });
   delete workout().felt[id]?.[p];
   workout().open = id;
@@ -166,6 +169,12 @@ export function feel(id: string, p: string, how: string) {
   if (all[p] === how) delete all[p]; else all[p] = how; // tap again to clear it
   felt();
   changed();
+}
+// How a first weight was. The sets that are left change with it.
+export function howHeavy(id: string, p: string, how: HowHeavy) {
+  answer(exercise(id), p, how);
+  changed();
+  replan(id, p);
 }
 // Finished or deleted on another device, or changed in another tab while it was being led.
 export function checkDraft(lost: () => boolean) {

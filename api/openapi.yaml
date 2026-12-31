@@ -2321,7 +2321,7 @@ components:
             plates_per_end: { type: array, nullable: true, items: { type: number }, description: 'Null when no plates are used.' }
     Target:
       type: object
-      required: [exercise_id, sets, target_reps, last_time, last_outcome, increase, easier_offer]
+      required: [exercise_id, sets, target_reps, last_time, last_outcome, weight_is_a_guess, increase, easier_offer]
       properties:
         exercise_id: { type: string }
         sets: { type: array, items: { $ref: '#/components/schemas/PlannedSet' } }
@@ -2335,6 +2335,11 @@ components:
             workout_id: { $ref: '#/components/schemas/ID' }
             performed_on: { type: string, format: date }
             sets: { type: array, items: { $ref: '#/components/schemas/Load' } }
+        weight_is_a_guess:
+          type: boolean
+          description: |
+            They have never done this lift, and the weight only comes from their experience. Ask after the first set whether it was too light, about right or too heavy, and change the sets that are left.
+            All sets start from the weight they ended on next time, not from the guess. Always false for a partner who doesn't share their workouts.
         last_outcome:
           type: string
           enum: [first_time, same, increase, easy_more_reps, one_more_rep, level_sets, build_reps, held, top_weight, top_reps]
@@ -2493,13 +2498,28 @@ components:
           description: You first, then your partner when training together.
           items:
             type: object
-            required: [user_id, name, is_you, starts_lighter, bodyweight_only]
+            required: [user_id, name, is_you, starts_lighter, bodyweight_only, loads]
             properties:
               user_id: { $ref: '#/components/schemas/ID' }
               name: { type: string }
               is_you: { type: boolean }
               starts_lighter: { type: boolean, description: 'Your partner has been away for 14 days or more and has not answered the offer of a lighter start, so their targets already are lighter. Always false for you: see `break_offer`.' }
               bodyweight_only: { type: boolean, description: 'They train without equipment, because they chose to or, with a pair each, because they have none. When this differs between you, use `separate`: there is nothing to share.' }
+              loads:
+                type: object
+                description: 'The weights they can train with, lightest first, for changing one during a workout. With `shared` these are yours. An empty list means steps of 0.5 kg for dumbbells and 4 kg for kettlebells.'
+                required: [dumbbell_weights_kg, kettlebell_weights_kg, plate_loads]
+                properties:
+                  dumbbell_weights_kg: { type: array, items: { type: number } }
+                  kettlebell_weights_kg: { type: array, items: { type: number } }
+                  plate_loads:
+                    type: array
+                    items:
+                      type: object
+                      required: [weight_kg, end]
+                      properties:
+                        weight_kg: { type: number }
+                        end: { type: array, items: { type: number } }
         warm_up: { type: array, items: { type: string }, description: 'The `move` of each warm-up move to do, without what anyone training leaves out.' }
         workouts:
           type: array

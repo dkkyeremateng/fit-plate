@@ -96,7 +96,7 @@ for (const old of [false, true]) {
     await tap(page, 'Done');
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
     if (old) await page.evaluate(() => {
-      const strip = x => { if (x && typeof x === 'object') { delete x.instead; delete x.bodyweight_only; Object.values(x).forEach(strip); } };
+      const strip = x => { if (x && typeof x === 'object') { delete x.instead; delete x.bodyweight_only; delete x.weight_is_a_guess; delete x.loads; Object.values(x).forEach(strip); } };
       for (const key of Object.keys(localStorage).filter(k => k.startsWith('fitplate:'))) {
         try { const kept = JSON.parse(localStorage.getItem(key)); strip(kept); localStorage.setItem(key, JSON.stringify(kept)); } catch { /* not ours */ }
       }

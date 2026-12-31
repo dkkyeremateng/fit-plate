@@ -167,18 +167,24 @@ export function lifterFor(ex: Exercise) {
 export const after = (ex: Exercise | null, p: string) => ex && hasLeft(ex, other(p)) ? other(p) : p;
 
 /* ---- Weights ---- */
-const listFor = (ex: Exercise, p: string): number[] => isMe(p) || isShared() ? ex.equipment.includes('kettlebell') ? data.gear.kettlebell_weights_kg : ex.equipment.includes('dumbbells') ? data.gear.dumbbell_weights_kg : [] : [];
+// What this person can load. A partner who trains with their own things has their own weights.
+const loadsOf = (p: string) => isMe(p) || isShared() ? data.gear : data.training[workout().mode]?.people.find((x: any) => x.user_id === p)?.loads;
+export const weightsOf = (ex: Exercise, p: string): number[] => {
+  const { equipment } = doing(ex, p), loads = loadsOf(p);
+  return (equipment.includes('kettlebell') ? loads?.kettlebell_weights_kg : equipment.includes('dumbbells') ? loads?.dumbbell_weights_kg : null) || [];
+};
 // The next weight that can really be loaded.
 export function stepWeight(ex: Exercise, p: string, weight: number, dir: number): number {
-  const lift = doing(ex, p), own = listFor(lift, p), step = lift.equipment.includes('kettlebell') ? 4 : 0.5;
+  const own = weightsOf(ex, p), step = doing(ex, p).equipment.includes('kettlebell') ? 4 : 0.5;
   if (!own.length) return Math.min(300, Math.max(step, +(weight + dir * step).toFixed(2)));
   return (dir > 0 ? own.find(w => w > weight) : own.findLast(w => w < weight)) ?? weight;
 }
 // Plates for each end, or null when none are used.
 export function platesFor(ex: Exercise, p: string, weight: number): number[] | null {
   if (!doing(ex, p).equipment.includes('dumbbells')) return null;
-  if (isMe(p) || isShared()) return data.gear.plate_loads.find((l: any) => l.weight_kg === weight)?.end || null;
-  const { target, easy_set } = targetOf(ex, p); // their own plates. Only the weights the API worked out are known here
+  const loads = loadsOf(p);
+  if (loads) return loads.plate_loads.find((l: any) => l.weight_kg === weight)?.end || null;
+  const { target, easy_set } = targetOf(ex, p); // an answer kept from before the API sent their weights
   return [...target.sets, easy_set].find(s => s?.weight_kg === weight)?.plates_per_end || null;
 }
 // One light set before the first heavy lift. It isn't logged.
@@ -277,8 +283,8 @@ function carryOver() {
   for (const option of every) for (const t of option.targets) for (const [id, target] of [[option.exercise_id, t.target], [t.instead?.exercise_id, t.instead?.target]]) {
     const rows = done[id]?.[t.user_id];
     if (!rows?.length) continue;
-    const loads = target.sets.map((_: any, i: number) => rows[i] || rows.at(-1)).map((r: Row) => ({ weight_kg: target.sets[0].weight_kg === null ? null : r.weight, reps: r.reps, plates_per_end: null }));
-    Object.assign(target, { sets: loads, last_time: { workout_id: data.draft!.id, performed_on: today(), sets: rows.map(r => ({ weight_kg: r.weight || null, reps: r.reps })) }, increase: null, easier_offer: null });
+    const loads = target.sets.map((_: any, i: number) => rows[i] || rows.at(-1)).map((r: Row) => ({ weight_kg: target.sets[0].weight_kg === null ? null : target.weight_is_a_guess ? rows.at(-1)!.weight : r.weight, reps: r.reps, plates_per_end: null }));
+    Object.assign(target, { sets: loads, last_time: { workout_id: data.draft!.id, performed_on: today(), sets: rows.map(r => ({ weight_kg: r.weight || null, reps: r.reps })) }, increase: null, easier_offer: null, weight_is_a_guess: false });
   }
 }
 // Takes back what the API has of the workout under way, so none of it is kept.
@@ -287,7 +293,7 @@ const takeBack = (d: Draft) => { if (d.revision) data.outbox[d.id!] = { remove: 
 export function restart() {
   const d = data.draft!;
   takeBack(d);
-  data.draft = { ...d, id: newID(), revision: 0, sent: null, started_at: new Date().toISOString(), touched: Date.now(), rows: {}, felt: {}, turn: data.me!.id, open: null };
+  data.draft = { ...d, id: newID(), revision: 0, sent: null, started_at: new Date().toISOString(), touched: Date.now(), rows: {}, felt: {}, tried: {}, turn: data.me!.id, open: null };
   fill();
   view.setup = false;
   save();

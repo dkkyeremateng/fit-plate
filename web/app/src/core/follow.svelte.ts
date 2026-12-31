@@ -5,6 +5,7 @@ import { sheetOpen, toast, toTop, ui } from './ui.svelte';
 import { listWords, mmss, plural, reducedMotion } from './words';
 import { GAP, beep, buzz, chime, eachAwake, everySecond, hush, letSleep, openAudio, say, stayAwake } from './sound.svelte';
 import { clockOf, leadWith, phasesOf, variantName } from '../figures/clocks.svelte';
+import { answerOf, asks } from './first.svelte';
 import { EASY_SEC, breaks, coolSteps, cycleSec, ledSharing, moves, repSec, restAfter, twoSided, type Step } from './pace.svelte';
 import { after, changed, current, doing, easySet, exercise, exercises, hasLeft, isDone, isShared, lifterFor, lifters, nameOf, nextRow, other, platesFor, setsOf, sharing, straightOn, timed, together, upNext, workout } from './session.svelte';
 import type { Done, Exercise } from './types';
@@ -150,6 +151,7 @@ function beginBreak(want?: string) {
   if (!next) return beginEnd();
   const { e, who, easy } = next, same = last?.exId === e.id, change = who.some(x => needsPlates(e, x, easy));
   const swap = same && !last.easy && ledSharing(e) === 'turns' && last.who[0].p !== who[0].p;
+  const asked = !!last && !last.easy && last.who.some(x => asks(exercise(last.exId), x.p) && !answerOf(exercise(last.exId), x.p));
   const straight = !!last && !last.easy && !same && straightOn(exercise(last.exId), who[0].p);
   // After a short set, aim for the bottom of the range again instead of repeating it.
   if (!easy) who.forEach(x => { const row = setsOf(e, x.p)[x.i], { is_bodyweight, rep_min } = doing(e, x.p); if (!row.own && !is_bodyweight) row.reps = Math.max(row.reps, Math.min(row.goal, rep_min)); });
@@ -157,7 +159,16 @@ function beginBreak(want?: string) {
   workout().open = e.id;
   acts().forEach(a => Object.assign(clockOf(a.id), { sec: 0, paused: reducedMotion }));
   const people = together() ? `${listWords(who.map(x => nameOf(x.p)))}. ` : '', name = twoMoves() ? '' : `${moveName(act())}. `;
-  say(`${last ? swap ? 'Swap. ' : straight ? 'Straight on. ' : 'Rest. ' : 'Get ready. '}${last ? 'Next, ' : ''}${people}${same && !last!.easy ? setWords() : `${name}${spec(true)}`}. ${change ? loadWords() : ''}`);
+  say(`${last ? swap ? 'Swap. ' : straight ? 'Straight on. ' : 'Rest. ' : 'Get ready. '}${last ? 'Next, ' : ''}${people}${same && !last!.easy ? setWords() : `${name}${spec(true)}`}. ${change ? loadWords() : ''}${asked ? ' How was that weight? Answer on the screen' : ''}`);
+}
+// The weight or reps of the set coming up changed during the rest, so the plates and the time for them can too.
+export function replan(id: string, p: string) {
+  const g = led.guide;
+  if (g?.stage !== 'break' || g.easy || g.exId !== id || !g.who.some(x => x.p === p)) return;
+  const had = g.change;
+  g.change = g.who.some(x => needsPlates(ex(), x, false));
+  if (had && !g.change) g.t = Math.min(g.t, Math.max(0, length() - READY)); // less time, but never straight into the set
+  say(`${spec(true)}. ${g.change ? loadWords() : ''}`);
 }
 export const setWords = () => led.guide!.easy ? 'an easy set' : `set ${led.guide!.who[0].i + 1} of ${setsOf(ex(), led.guide!.who[0].p).length}`;
 // Two people doing a version each, at the same time.

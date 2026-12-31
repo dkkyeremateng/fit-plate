@@ -78,6 +78,7 @@ type Target struct {
 	Goal       int // the fewest reps or seconds to aim for
 	Last       *Workout
 	Outcome    string
+	Guess      bool    // never done, and nobody chose this weight: ask how the first set was
 	NextWeight float64 // for BuildReps
 	From       []Load  // before the increase, or nil when there is nothing to undo
 	AtTop      bool    // at the heaviest weight or the most reps, so a harder exercise is the next step
@@ -194,10 +195,27 @@ func repeat(l Load, n int) []Load {
 	return out
 }
 
+// settled is for the first time someone does a lift from a guess, when they are still finding their weight.
+// Only the last weight counts, as if every set was done with it. The guess they started from never comes back.
+func settled(lift Lift) Lift {
+	from, n := lift.Sets[len(lift.Sets)-1], len(lift.Sets)
+	for n > 0 && lift.Sets[n-1].Weight == from.Weight {
+		n--
+	}
+	if n == 0 {
+		return lift
+	}
+	sets := slices.Clone(lift.Sets[n:])
+	for len(sets) < len(lift.Sets) {
+		sets = append(sets, from)
+	}
+	return Lift{sets, lift.Felt}
+}
+
 // NextTarget follows one exercise through someone's whole history, oldest first, and gives the next target.
 // Because it starts from the workouts themselves, a late sync, an edit or a deleted workout can't leave a wrong target behind.
 func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answer) Target {
-	t := Target{Outcome: FirstTime, Goal: e.RepMin, Sets: repeat(Load{firstWeight(e, g, level), e.RepMin}, e.Sets)}
+	t := Target{Outcome: FirstTime, Guess: !e.IsBodyweight, Goal: e.RepMin, Sets: repeat(Load{firstWeight(e, g, level), e.RepMin}, e.Sets)}
 	var done []Lift         // every time this lift was done
 	held, asked := false, 0 // asked: how many times it had been done when they last answered an easier offer
 
@@ -211,7 +229,7 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 			if e.IsBodyweight {
 				to.Weight, t.Goal = 0, to.Reps
 			}
-			t.Sets, t.From, t.AtTop = repeat(to, e.Sets), nil, false
+			t.Sets, t.From, t.AtTop, t.Guess = repeat(to, e.Sets), nil, false, false
 		case a.Kind == AnswerUndo && a.ExerciseID == e.ID && t.From != nil:
 			t.Sets, t.From = t.From, nil
 			t.Goal = e.RepMin
@@ -264,6 +282,9 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 	for i := range history {
 		w := &history[i]
 		if lift, ok := w.Lifts[e.ID]; ok && len(lift.Sets) > 0 {
+			if t.Guess {
+				lift = settled(lift)
+			}
 			goal := e.RepMin
 			if e.IsBodyweight {
 				goal = lift.Sets[0].Target

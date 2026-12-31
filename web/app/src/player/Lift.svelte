@@ -19,6 +19,7 @@
   import { lookUnder } from './cover.svelte';
   import Dots from './Dots.svelte';
   import Moves from './Moves.svelte';
+  import FirstSet from './FirstSet.svelte';
   import Feels from './Feels.svelte';
   import OwnNote from './OwnNote.svelte';
   import PairClock from './PairClock.svelte';
@@ -48,7 +49,7 @@
   {#if sub.full}<p class="note b">This phone's storage is full, so new sets may not be kept. Stay online until this goes away.</p>{/if}
   {#if rest.on}<div class="p-box"><p><span id="rest-left" role="timer" aria-label="Rest" class="fig tab">{mmss(rest.left)}</span> rest left</p><button type="button" onclick={() => lookUnder(false)} class="link">Show the rest</button></div>{/if}
   <div class={people.length > 1 ? 'p-duo' : ''}>{#each people as p (p)}<Person {ex} {p} />{/each}</div>
-  {#if all}<Feels {ex} />{/if}
+  {#if all}<Feels {ex} />{:else}<FirstSet {ex} />{/if}
   {#if waiting}<button type="button" onclick={() => giveTurn(waiting!)} class="wait-row"><span class="person b"><Avatar name={nameOf(waiting)} theirs={!isMe(waiting)} />{nameOf(waiting)}</span><span class="sm">{then < 0 ? 'All sets done' : `Set ${then + 1} next: ${setsLabel(ex, [setsOf(ex, waiting)[then]])}`}</span></button>{/if}
   <PairClock {ex} /><ShareHint {ex} /><OwnNote id={ex.id} />
   {#if two}{#each people as p (p)}<p class="p-line"><b>{nameOf(p)}:</b> {doing(ex, p).tip}</p>{/each}{:else}<p class="p-line">{ex.tip}</p>{/if}

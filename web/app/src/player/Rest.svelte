@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setLabel } from '../core/labels';
   import { data } from '../core/store.svelte';
-  import { doing, exercises, isDone, nameOf, nextRow, setsOf, timed, together, upNext } from '../core/session.svelte';
+  import { doing, exercises, isDone, nameOf, nextRow, platesFor, setsOf, timed, together, upNext } from '../core/session.svelte';
   import { openBreaks } from '../core/settings.svelte';
   import { longerRest, pauseRest, rest } from '../core/timers.svelte';
   import type { Exercise } from '../core/types';
@@ -10,6 +10,7 @@
   import Play from '../parts/Play.svelte';
   import { liftingNow, lookUnder, restShare } from './cover.svelte';
   import Feels from './Feels.svelte';
+  import FirstSet from './FirstSet.svelte';
   import PlateHint from './PlateHint.svelte';
   import SetRow from './SetRow.svelte';
   let { ex }: { ex: Exercise } = $props();
@@ -30,6 +31,8 @@
     <Feels {ex} />
     {#if up}{#each who as p (p)}<PlateHint ex={up} {p} weight={setsOf(up, p)[nextRow(up, p)].weight} />{/each}{/if}
   {:else}
+    <FirstSet {ex} both />
+    {#each who as p (p)}{const rows = $derived(setsOf(ex, p))}{const i = $derived(nextRow(ex, p))}{#if i > 0 && rows[i].weight !== rows[i - 1].weight && platesFor(ex, p, rows[i].weight)}<div>{#if together()}<p class="sm b">{nameOf(p)}</p>{/if}<PlateHint {ex} {p} weight={rows[i].weight} /></div>{/if}{/each}
     {#if !together()}<div class="p-person"><p class="sm b">Your sets. Tap a done one to change it</p><SetRow {ex} p={data.me!.id} /></div>{/if}
     <button type="button" onclick={() => lookUnder(true)} class="link start">Change {who.some(p => !doing(ex, p).is_bodyweight) ? 'weight or reps' : timed(ex) ? 'time' : 'reps'} for the next set</button>
   {/if}

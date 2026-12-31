@@ -442,3 +442,51 @@ func TestTheHeaviestWeight(t *testing.T) {
 		}
 	}
 }
+
+// The first time, people look for their weight. What they end on counts, never the guess.
+func TestTheFirstWeightIsOnlyAGuess(t *testing.T) {
+	e, _ := ExerciseByID("goblet_squat")
+	at := func(kg float64, reps int) Set { return Set{Weight: kg, Reps: reps, Target: e.RepMin} }
+	day := func(id, felt string, sets ...Set) Workout {
+		return Workout{ID: id, Date: "2026-01-01", Label: "A", Lifts: map[string]Lift{e.ID: {sets, felt}}}
+	}
+	next := func(answers []Answer, days ...Workout) Target { return NextTarget(e, Gear{}, 0, days, answers) }
+	same := func(t Target, kg float64, reps int) bool {
+		return !slices.ContainsFunc(t.Sets, func(l Load) bool { return l != Load{kg, reps} })
+	}
+	if got := next(nil); !got.Guess {
+		t.Error("never done, and not a guess")
+	}
+	if b, _ := ExerciseByID("air_squat"); NextTarget(b, Gear{}, 0, nil, nil).Guess {
+		t.Error("a guess without a weight")
+	}
+	low := e.RepMin
+	for name, c := range map[string]struct {
+		day  Workout
+		kg   float64
+		reps int
+	}{
+		"heavier after one set":         {day("1", "", at(8, low), at(10, low), at(10, low)), 10, low + 1},
+		"lighter after one set":         {day("1", "", at(8, low-3), at(6.5, low), at(6.5, low)), 6.5, low + 1},
+		"found on the last one":         {day("1", "", at(8, low), at(10, low), at(12, low)), 12, low + 1},
+		"up, and back again":            {day("1", "", at(8, low), at(10, low-2), at(8, low)), 8, low + 1},
+		"hard, so it waits":             {day("1", "hard", at(8, low), at(10, low), at(10, low)), 10, low},
+		"the right one straight away":   {day("1", "", at(8, low), at(8, low), at(8, low)), 8, low + 1},
+		"stopped early, after a change": {day("1", "", at(8, low), at(10, low)), 10, low},
+	} {
+		if got := next(nil, c.day); !same(got, c.kg, c.reps) || got.Guess || got.Easier != nil || got.Last == nil {
+			t.Errorf("%s: %+v, want %v kg for %d", name, got, c.kg, c.reps)
+		}
+	}
+	// Someone who chose their weight, or has done it before, may just be tired. Then it stays as it was.
+	tired := day("2", "", at(8, low), at(8, low), at(6, low))
+	chose := []Answer{{Kind: AnswerTarget, ExerciseID: e.ID, Weight: 8, Accepted: true}}
+	if got := next(chose); got.Guess {
+		t.Error("a chosen weight is no guess")
+	}
+	for name, got := range map[string]Target{"chosen": next(chose, tired), "second time": next(nil, day("1", "", at(8, low), at(8, low), at(8, low)), tired)} {
+		if got.Sets[0].Weight != 8 {
+			t.Errorf("%s: %+v", name, got.Sets)
+		}
+	}
+}

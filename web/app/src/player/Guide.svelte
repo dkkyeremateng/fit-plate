@@ -16,6 +16,7 @@
   import Feel from './Feel.svelte';
   import Feels from './Feels.svelte';
   import Moves from './Moves.svelte';
+  import FirstSet from './FirstSet.svelte';
   import OwnNote from './OwnNote.svelte';
   import PlateHint from './PlateHint.svelte';
   import PlayBar from './PlayBar.svelte';
@@ -49,6 +50,7 @@
   </section>
   <section class="p-panel">
     <div class="p-coming"><Thumb id={own.id} /><div><p class="sm">{g.last ? 'Next' : 'First'}, exercise {at + 1} of {list.length}</p><h3>{two ? ex.name : variantName(own.id) || own.name}</h3><p>{#if g.easy}{@render about()}{:else}{setWords().replace(/^s/, 'S')}{/if}</p></div></div>
+    {#if lastEx}<FirstSet ex={lastEx} both />{/if}
     {#if !g.easy}<div class="p-plan">{#each g.who as x (x.p)}{const e = $derived(doing(ex, x.p))}
       <div class="fix">{#if together()}<Avatar name={nameOf(x.p)} theirs={!isMe(x.p)} />{/if}<p class="grow"><span class="sm">{together() ? nameOf(x.p) : 'Your next set'}{two ? `, ${e.name}` : ''}</span><br /><b>{specOf(x)}</b></p><button type="button" onclick={() => planReps(x, -1)} aria-label="{unit} for {together() ? nameOf(x.p) : 'your next set'}">−</button><button type="button" onclick={() => planReps(x, 1)} aria-label="{more} for {together() ? nameOf(x.p) : 'your next set'}">+</button></div>{/each}</div>{/if}
     {#if g.easy}<p class="p-line">A light set to warm up. It isn't counted.</p>{/if}

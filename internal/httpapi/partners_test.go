@@ -228,6 +228,41 @@ func testID(n int) string {
 	return "0b8f5a52-6f0e-4a43-9a53-0c1f4f7a2" + string("0123456789abcdef"[n/16]) + string("0123456789abcdef"[n%16]) + "0"
 }
 
+// The first weight is a guess until someone has lifted it. What only the lifter should know stays with them.
+func TestTheFirstWeightIsAskedAbout(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, false)
+	guess := func(who int, mode string) any {
+		return ama.want(200, "GET", "/v1/training?mode="+mode, nil).get("workouts", 0, "exercises", 0, "targets", who, "target", "weight_is_a_guess")
+	}
+	if ama.target("goblet_squat").get("weight_is_a_guess") != true {
+		t.Error("Ama has never done it")
+	}
+	ama.save(uuid.NewString(), a.finished("A", done("goblet_squat", 8, 10, 10, 10)))
+	if ama.target("goblet_squat").get("weight_is_a_guess") != false {
+		t.Error("Ama has done it now")
+	}
+	for _, workouts := range []bool{false, true} {
+		kofi.shares(workouts, false, true)
+		if got := guess(1, "separate"); got != workouts {
+			t.Errorf("Kofi's first time, workouts shared %v: %v", workouts, got)
+		}
+	}
+	// Each person's weights are listed, so their first set can change to one they really have.
+	kofi.want(200, "PUT", "/v1/me/equipment", obj{"items": []string{"dumbbells"}, "dumbbell_weights_kg": []float64{7, 9}})
+	for mode, want := range map[string]int{"separate": 2, "shared": 0} {
+		got := ama.want(200, "GET", "/v1/training?mode="+mode, nil)
+		mine, theirs := got.list("people", 0, "loads", "dumbbell_weights_kg"), got.list("people", 1, "loads", "dumbbell_weights_kg")
+		if want == 0 {
+			want = len(mine) // together they use what is in the room
+		}
+		if len(theirs) != want {
+			t.Errorf("%s: %v for Kofi, %v for Ama", mode, theirs, mine)
+		}
+	}
+}
+
 // Recording someone's sets shows what they do next, and only what they share of what they did.
 func TestTrainingTogetherKeepsWhatIsPrivate(t *testing.T) {
 	a := newApp(t)

@@ -10,7 +10,7 @@ export interface Me {
 export interface LoadedSet { weight_kg: number | null; reps: number; plates_per_end?: number[] | null }
 export interface Target {
   exercise_id?: string; sets: LoadedSet[]; target_reps: number; last_time?: { workout_id: string; performed_on: string; sets: LoadedSet[] } | null;
-  increase?: { from: LoadedSet[]; to: LoadedSet } | null; easier_offer?: any;
+  increase?: { from: LoadedSet[]; to: LoadedSet } | null; easier_offer?: any; weight_is_a_guess?: boolean;
 }
 type EasySet = (LoadedSet & { weight_kg: number }) | null;
 // instead: what your partner does in that place, when only one of you trains with equipment.
@@ -19,10 +19,14 @@ export interface Option { exercise_id: string; reason: string; sets: number; tar
 export interface Slot { planned_id: string; use: string; was: string; missing: string[]; too_hard: string[]; harder?: string | null; options: Option[] }
 export interface Row { weight: number; reps: number; goal: number; done: boolean; guided?: boolean; own?: boolean }
 export interface Way { minutes: number; sets: number[] }
+export type HowHeavy = 'light' | 'right' | 'heavy';
+// How a first weight was. at: the set they answered about. was: the sets after it, before the answer changed them.
+export interface Tried { at: number; how: HowHeavy; note: string; was: Pick<Row, 'weight' | 'reps' | 'goal' | 'own'>[] }
 export interface Draft {
   id: string | null; revision: number; label: string; mode: string; name: string; minutes: number; started_at: string | null; touched: number | null;
   warm_up?: string[]; people: { id: string; name: string }[]; slots: Slot[]; pairs: string[][]; ways: Way[]; way: Way | null; short: number;
   rows: Record<string, Record<string, Row[]>>; felt: Record<string, Record<string, string>>; turn: string; open: string | null; sent?: string | null; gone?: boolean;
+  tried?: Record<string, Record<string, Tried>>; // not in a workout started before the app asked
 }
 export interface Done { id: string; label: string; mode?: string; name: string; performed_on: string; exercises: any[]; new_bests: any[]; [more: string]: any }
 // An exercise in the workout in hand: what the catalogue says about it, with the targets.
