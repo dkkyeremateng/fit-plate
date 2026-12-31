@@ -6,20 +6,24 @@
   import { toCheck } from '../core/review.svelte';
   import { openPartner } from '../core/partner.svelte';
   import { LEVELS, openPlan } from '../core/plan.svelte';
-  import { installed } from '../core/reminders.svelte';
+  import { installed, myReminders, openReminders, trouble } from '../core/reminders.svelte';
   import { data, sub } from '../core/store.svelte';
   import { changeMe, unsentWords } from '../core/sync.svelte';
   import { setLook, theme } from '../core/theme.svelte';
   import { openSheet } from '../core/ui.svelte';
-  import { ready } from '../core/meals.svelte';
+  import { clockWords, ready } from '../core/meals.svelte';
   import { openFood } from '../meals/food.svelte';
   import { openReview } from '../meals/review.svelte';
   import Avatar from '../parts/Avatar.svelte';
   import Choice from '../parts/Choice.svelte';
   import GoRow from '../parts/GoRow.svelte';
-  import Reminders from './Reminders.svelte';
   const me = $derived(data.me!), unsent = $derived(unsentWords());
   let name = $state(data.me!.name);
+  const at = (time: string) => { const [h, m] = time.split(':').map(Number); return clockWords(h * 60 + m); };
+  const reminded = $derived.by(() => {
+    const mine = trouble() ? null : myReminders(), on = [mine?.this_device && `workouts ${at(mine.time)}`, mine?.kitchen_here && `kitchen ${at(mine.kitchen_time)}`].filter(Boolean).join(', ');
+    return on ? on[0].toUpperCase() + on.slice(1) : 'For workout days and the kitchen';
+  });
 </script>
 
 <section class="slab"><div class="acc-me"><Avatar name={me.name} size="" /><p class="grow"><span class="b">{me.name}</span><br /><span class="sm muted">{me.email}</span></p></div>
@@ -31,8 +35,8 @@
   <div class="stack" style="gap:8px"><p class="b">Lifting experience</p><Choice label="Lifting experience" options={LEVELS} value={me.experience} pick={experience => changeMe({ experience })} /></div>
   <div class="go-rows">{#if ready()}<GoRow name="Your food" about="Calories, meal times, cooking and shopping, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/if}<GoRow name="Your plan" about="Goal, time and exercises" icon="flag" go={() => openPlan()} />
     <GoRow name="Your equipment" about="What your workouts can use" icon="train" colour="var(--lime)" go={openGear} />
-    <GoRow name="Partner and sharing" about={data.partner ? `Linked with ${data.partner.name}` : 'Train and keep a streak together'} icon="heart" colour="var(--berry-soft)" go={openPartner} /></div></section>
-<Reminders />
+    <GoRow name="Partner and sharing" about={data.partner ? `Linked with ${data.partner.name}` : 'Train and keep a streak together'} icon="heart" colour="var(--berry-soft)" go={openPartner} />
+    <GoRow name="Reminders" about={reminded} icon="bell" colour="var(--tang-soft)" go={openReminders} /></div></section>
 <section class="slab"><div><h3>Light or dark</h3><p class="sm muted" style="margin-top:4px">Dark is easier on your eyes in the evening. This is for this phone only.</p></div>
   <Choice label="Light or dark" options={[['auto', 'Same as phone'], ['light', 'Light'], ['dark', 'Dark']]} value={theme.look} pick={setLook} look="page" /></section>
 {#if zone && zone !== me.timezone}<section class="slab"><h3>Your days</h3><p class="muted">Your days follow {me.timezone}. This phone is on {zone}.</p><button type="button" onclick={setZone} class="btn quiet">Use this phone's time zone</button></section>{/if}

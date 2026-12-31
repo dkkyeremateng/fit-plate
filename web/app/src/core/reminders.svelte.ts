@@ -1,7 +1,7 @@
 // Reminders of workout days, and of what the kitchen needs for the next day. Both are off until someone turns them on, for each phone on its own.
 import { call, why } from './api';
 import { data } from './store.svelte';
-import { toast } from './ui.svelte';
+import { openSheet, toast } from './ui.svelte';
 
 export const iphone = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 export const installed = matchMedia('(display-mode: standalone)').matches;
@@ -17,6 +17,11 @@ export function trouble() {
   if (!window.isSecureContext) return 'Reminders need a secure (https) address.';
   if (iphone) return installed ? 'Reminders need iOS 16.4 or later. Update your phone to use them.' : 'On iPhone, reminders only work from the Home Screen. In Safari, tap Share, then Add to Home Screen. Open FitPlate from there and come back here.';
   return "This browser can't show reminders.";
+}
+
+export function openReminders() {
+  openSheet('reminders', { title: 'Reminders', close: 'Done' });
+  loadReminders();
 }
 
 /* ---- This phone ---- */

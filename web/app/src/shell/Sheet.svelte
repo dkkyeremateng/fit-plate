@@ -6,6 +6,7 @@
   import Invites from '../account/Invites.svelte';
   import Password from '../account/Password.svelte';
   import Privacy from '../account/Privacy.svelte';
+  import Reminders from '../account/Reminders.svelte';
   import Remove from '../account/Remove.svelte';
   import SignIn from '../account/SignIn.svelte';
   import Add from '../sheets/Add.svelte';
@@ -37,7 +38,7 @@
   import Options from '../train/Options.svelte';
   // What is inside, and the colour of the top.
   const INSIDE: Record<string, [Component, string?]> = {
-    account: [Account, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
+    account: [Account, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], reminders: [Reminders, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
     add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
     basics: [Basics, 'tang'], keep: [Keep, 'tang'], stock: [Stock, 'tang'],
     block: [Block], cooking: [Cooking, 'tang'], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], log: [Log, 'tang'], own: [OwnSheet, 'tang'], picker: [Picker, 'tang'],

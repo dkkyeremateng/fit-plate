@@ -1,4 +1,4 @@
-import { account, expect, says, test } from '../fitplate.js';
+import { account, expect, openRow, says, tap, test } from '../fitplate.js';
 
 // The test browsers can't reach a push service, so this phone makes up an address and nothing is ever sent.
 const pushes = page => page.addInitScript(() => {
@@ -22,6 +22,7 @@ test('the kitchen reminder is its own choice, with its own time', async ({ ama, 
     await p.route('**/v1/me/reminders/test**', r => { tried = new URL(r.request().url()).search; return r.fulfill({ status: 204 }); });
   } });
   await account(page);
+  await openRow(page, 'Reminders');
   const kitchen = page.getByRole('switch', { name: /^Remind me what the kitchen needs/ }), workouts = page.getByRole('switch', { name: /^Remind me on workout days/ });
   await expect(kitchen).not.toBeChecked();
   await expect(page.getByLabel('Time in the evening')).toHaveCount(0);
@@ -42,10 +43,14 @@ test('the kitchen reminder is its own choice, with its own time', async ({ ama, 
   await expect(page.getByLabel('Time', { exact: true })).toHaveValue('18:00');
   await page.reload();
   await account(page);
+  await openRow(page, 'Reminders');
   await expect(kitchen).toBeChecked();
   await expect(workouts).toBeChecked();
   await expect(page.getByLabel('Time in the evening')).toHaveValue('20:15');
 
+  await tap(page, 'Done');
+  await expect(page.getByRole('button', { name: /^Reminders/ })).toContainText('Workouts 6:00 pm, kitchen 8:15 pm');
+  await openRow(page, 'Reminders');
   await workouts.click();
   await says(page, 'The reminder is off on this phone');
   await expect(kitchen).toBeChecked();
@@ -53,6 +58,7 @@ test('the kitchen reminder is its own choice, with its own time', async ({ ama, 
   await expect(page.getByLabel('Time in the evening')).toHaveCount(0);
   await page.reload();
   await account(page);
+  await openRow(page, 'Reminders');
   await expect(kitchen).not.toBeChecked();
   await expect(workouts).not.toBeChecked();
 });
