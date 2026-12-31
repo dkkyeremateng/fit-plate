@@ -1652,7 +1652,7 @@ paths:
                   type: integer
                   nullable: true
                   enum: [0, 1, 2, 4, 8, 12, null]
-                  description: '0 means you don''t buy it. Null leaves it to the app: some are always on the list when due, the others only when a planned meal uses them.'
+                  description: '0 means you don''t buy it. Null leaves it to the meals: it is on the list when a planned meal uses it and it is due.'
       responses:
         '200': { $ref: '#/components/responses/Market' }
         default: { $ref: '#/components/responses/Problem' }
@@ -2957,7 +2957,6 @@ components:
             size: { type: number }
             unit: { type: string, enum: [g, ml] }
         usual_weeks: { type: integer, description: 'Only for kitchen basics: how many weeks one lasts two people.' }
-        first_basic: { type: boolean, description: A basic that is on the list until someone says they don't buy it. }
         limit:
           type: object
           description: The most a person should have in a day by Ghana's national guidelines, and what is in one pack.

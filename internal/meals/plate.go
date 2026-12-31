@@ -324,6 +324,36 @@ func Needs(l *Library, eaters []Eater, plan, cooked Days, on string) map[string]
 	return need
 }
 
+// BasicsOn is what the meals of one day use from a packet that lasts for weeks, with the meals that use it. Recipes name it
+// in their steps, like vinegar to wash a salad, or have it by the spoon, like honey.
+func BasicsOn(l *Library, eaters []Eater, plan Days, date string) map[string][]string {
+	uses := map[string][]string{}
+	for _, e := range eaters {
+		plates := e.Day(l, plan[date])
+		for _, t := range e.Times {
+			plate, ok := plates[t.ID]
+			if !ok {
+				continue
+			}
+			m := l.meal[plate.MealID]
+			add := func(food string) {
+				if !slices.Contains(uses[food], m.ID) {
+					uses[food] = append(uses[food], m.ID)
+				}
+			}
+			for _, b := range slices.Concat(m.Basics, l.side[plate.Side].Basics) {
+				add(b.Food)
+			}
+			for _, i := range m.Ingredients {
+				if l.food[i.Food].Spoon != nil {
+					add(i.Food)
+				}
+			}
+		}
+	}
+	return uses
+}
+
 // Reasons a meal doesn't suit someone.
 const (
 	HasAvoided   = "avoided" // has a food they avoid

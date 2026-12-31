@@ -213,24 +213,24 @@ export const basicOf = (id: string) => data.market?.basics.find(b => b.food_id =
 // The choices for one. Null leaves it to the meals. What a recipe counts, like a tin of milk, comes with the meal anyway.
 export const oftenFor = (food: Food): [number | null, string][] => {
   const words = 'When a meal needs it', [, ...weeks] = HOW_OFTEN;
-  return !food.spoon ? [[0, words], ...weeks] : food.first_basic || !data.market?.never ? HOW_OFTEN : [[null, words], ...HOW_OFTEN];
+  return !food.spoon ? [[0, words], ...weeks] : !data.market?.never ? HOW_OFTEN : [[null, words], ...HOW_OFTEN];
 };
 export function oftenOf(food: Food): number | null {
   const basic = basicOf(food.id), { never } = data.market!;
-  return basic?.by_meal || !basic && never && food.spoon && !food.first_basic && !never.includes(food.id) ? null : basic?.every_weeks || 0;
+  return basic?.by_meal || !basic && never && food.spoon && !never.includes(food.id) ? null : basic?.every_weeks || 0;
 }
 // Where it is now, on the lists as this phone has them.
 export function basicWords(food: Food) {
   const basic = basicOf(food.id), on = (id: ListID) => !!lists.find(l => l.id === id)?.rows.some(r => r.id === food.id);
-  if (!basic) return '';
+  if (!basic) return food.spoon ? '' : on('week') ? "On this week's list" : on('next') ? "On next week's list" : ''; // counted from the recipes
   if (basic.ticked) return 'Ticked on your list';
   if (basic.next_on && basic.next_on >= addDays(today(), 7)) return `Next on ${shortDay(basic.next_on)}`;
   return on('week') || !basic.by_meal ? "On this week's list" : on('next') ? "On next week's list" : '';
 }
-// For sugar and salt: what a pack comes to for each person, and whether that is over the guideline.
+// For sugar and salt someone buys regularly: what a pack comes to for each person, and whether that is over the guideline.
 export function eachDay(food: Food) {
-  const every = basicOf(food.id)?.every_weeks;
-  if (!every || !food.limit) return null;
+  const basic = basicOf(food.id), every = basic?.every_weeks;
+  if (!every || basic.by_meal || !food.limit) return null;
   const people = data.market!.shared ? 2 : 1, exact = food.limit.pack_g / every / 7 / people, each = exact < 10 ? Math.round(exact * 10) / 10 : Math.round(exact);
   return { each, most: food.limit.day_g, over: each > food.limit.day_g, people };
 }

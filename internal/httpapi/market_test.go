@@ -126,7 +126,10 @@ func TestMarketSettings(t *testing.T) {
 	got = ama.want(200, "DELETE", "/v1/market/keeps/tomatoes", nil)
 	same(t, "and every week again", got.row("two", "tomatoes")["weekly"], true)
 
-	same(t, "sugar to start with", got.row("week", "sugar") != nil, true)
+	same(t, "no sugar in their meals", got.row("week", "sugar"), obj(nil))
+	same(t, "salt for the stew", got.row("week", "salt")["for"], []any{"chicken_cabbage_stew"})
+	got = ama.want(200, "PUT", "/v1/market/basics/sugar", obj{"every_weeks": 4})
+	same(t, "sugar for their tea", got.row("week", "sugar")["amount"], 1.0)
 	got = ama.want(200, "PUT", "/v1/market/basics/sugar", obj{"every_weeks": 0})
 	same(t, "no sugar", got.row("week", "sugar") == nil, true)
 	got = ama.want(200, "PUT", "/v1/market/basics/honey", obj{"every_weeks": 8})

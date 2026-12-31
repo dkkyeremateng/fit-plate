@@ -73,7 +73,7 @@
       <div class="stalls">{#each stalls.filter(s => s.left.length) as s (s.colour)}{const left = $derived(s.left.filter(r => !r.done).length)}
         <section class={['stall', s.colour, { shut: shut(s.colour) }]} id="stall-{s.colour}">{@render head(s.colour, s.title, left ? `${left} to buy` : 'All done')}
           {#if !shut(s.colour)}<div class="stall-in">
-            {#if s.category === 'Basics'}<div class="keep-note basics-note"><p>For the whole house, when they are due or a meal needs them.</p><button type="button" onclick={openBasics} class="chip">Change these</button></div>
+            {#if s.category === 'Basics'}<p class="keep-note">For your planned meals, and anything you buy regularly.</p>
             {:else if storeWords(s.all)}<p class="keep-note">{storeWords(s.all)}</p>{/if}
             {#each groupsOf(which, s.all, s.left) as [title, some] (title)}{#if title}<h3 class="type-h">{title}</h3>{/if}{#each some as item (item.key)}<Item {item} list={which} />{/each}{/each}</div>{/if}</section>{/each}</div>
       {#if basket.length}<section class={['basket', { shut: shut('basket') }]} id="stall-basket">{@render head('basket', 'In your basket', String(basket.length))}

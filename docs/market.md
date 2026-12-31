@@ -13,8 +13,8 @@ How the lists are made. The sums are in `internal/market`: `market.go` (what a k
 - Ticks belong to a week, by its Monday. What was bought for next week is still ticked when that week starts.
 - A bigger shop starts with the first tick. Until its days are over, the other lists leave out what it covers.
 - Things that don't keep are on the bigger lists too, as things to buy every week.
-- Kitchen basics, such as salt and sugar, come back when they are due.
-- Other basics, such as vinegar and black pepper, are only on a list when a meal of those days uses them and the last pack should be finished. The row says for which meal. A bigger list goes by all the planned meals. Someone can also say how often they buy one, or that they don't, and that goes first.
+- Kitchen basics, such as salt, vinegar and tea, are on a list when a meal of those days uses them and the last pack should be finished. The row says for which meal. A bigger list goes by all the planned meals.
+- Someone can also say how often they buy one, for what they use outside their meals, or that they don't buy it. That goes first.
 - How long a pack lasts is `usual_weeks` in the library. The two weeks for a bottle of vinegar are a judgement: washing the salad for one meal takes about half of it.
 - A kitchen says how often it shops, in the food settings. Every week shows this week and the next. Every 2 weeks or every month shows only that list, because the fresh things for each week are on it. Nothing that was ticked is lost when that changes, and what people added and haven't bought moves along.
 

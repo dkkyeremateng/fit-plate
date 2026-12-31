@@ -8,6 +8,7 @@ const row = (page, name) => page.locator('.shop-row').filter({ hasText: name }).
 const basket = page => page.locator('.basket');
 const linger = page => page.clock.runFor(2500); // a ticked row stays where it is for a moment
 const names = async (who, ids) => { const { foods } = await who.api('GET', '/v1/food'), all = new Map(foods.map(f => [f.id, f])); return ids.map(id => all.get(id).name); };
+const buys = async (who, ...ids) => { for (const id of ids) await who.api('PUT', `/v1/market/basics/${id}`, { every_weeks: 4 }); }; // whatever they eat
 const shareKitchen = async (server, ama, kofi) => {
   server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
   await kofi.api('PUT', '/v1/kitchen/ask');
@@ -15,6 +16,7 @@ const shareKitchen = async (server, ama, kofi) => {
 };
 
 test('a ticked thing stays for a moment, then goes to the basket, and can come back', async ({ ama, open }) => {
+  await buys(ama, 'sugar');
   const page = await open(ama);
   await tab(page, 'Market');
   const all = (await lists(ama)).week.rows.length;
@@ -76,6 +78,7 @@ test('a whole trip without a connection, also after closing the app', async ({ a
 
 test('two phones shop from one list, and it follows the meals', async ({ ama, kofi, server, open }) => {
   await shareKitchen(server, ama, kofi);
+  await buys(ama, 'salt', 'sugar', 'tea');
   const hers = await open(ama), his = await open(kofi);
   for (const page of [hers, his]) { await tab(page, 'Market'); await expect(page.getByText(/^Shared with (Ama|Kofi)\./)).toBeVisible(); }
   await row(hers, 'Iodised salt').click();
@@ -217,11 +220,13 @@ test('a kitchen basic comes with the meal that uses it', async ({ ama, open }) =
 
   await tab(page, 'Market');
   await expect(basics.locator('.shop-row').filter({ hasText: 'Vinegar' })).toContainText(/For .*Jollof/);
-  await tap(page, 'Change these');
+  await expect(basics.locator('.shop-row').filter({ hasText: 'Seasoning cubes' })).toHaveCount(0);
+  await expect(basics.getByRole('button', { name: 'Change these' })).toHaveCount(0);
+  await tap(page, 'Kitchen basics');
   const choice = sheet.getByLabel('How often you buy vinegar'), honey = sheet.getByLabel('How often you buy honey');
   await expect(choice.locator('option:checked')).toHaveText('When a meal needs it');
   await expect(honey.locator('option:checked')).toHaveText('When a meal needs it');
-  await expect(sheet.getByLabel('How often you buy sugar').locator('option').first()).toHaveText("We don't buy it");
+  await expect(sheet.getByLabel('How often you buy seasoning cubes').locator('option:checked')).toHaveText('When a meal needs it');
   await choice.selectOption("We don't buy it");
   await expect.poll(async () => (await ama.api('GET', '/v1/market')).never).toEqual(['vinegar']);
   await expect(basics.getByText('Vinegar', { exact: true })).toHaveCount(0);
@@ -232,6 +237,7 @@ test('a kitchen basic comes with the meal that uses it', async ({ ama, open }) =
 });
 
 test('things people add can be taken off, and emptying the basket asks first', async ({ ama, open }) => {
+  await buys(ama, 'sugar');
   const page = await open(ama);
   await tab(page, 'Market');
   for (const [name, where] of [['Charcoal', 'Dry goods and oils'], ['Sobolo', 'Fruit, greens and veg']]) {
@@ -277,6 +283,7 @@ test('nothing jumps while ticking, and a stall opens from the way round', async 
 });
 
 test('on Monday without a connection, the list for next week is the one for this week', async ({ ama, open }) => {
+  await buys(ama, 'sugar');
   const page = await open(ama), { next } = await lists(ama);
   await tab(page, 'Market');
   await tap(page, 'Next week');

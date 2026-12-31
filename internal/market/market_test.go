@@ -38,7 +38,7 @@ func planned(weeks int) meals.Days {
 func noBasics() State {
 	none, s := 0, State{Basics: map[string]*Basic{}}
 	for _, f := range meals.BuiltIn().Foods {
-		if f.FirstBasic {
+		if f.Spoon != nil {
 			s.Basics[f.ID] = &Basic{Every: &none}
 		}
 	}
@@ -431,7 +431,10 @@ func TestKeeping(t *testing.T) {
 }
 
 func TestBasics(t *testing.T) {
-	m := kitchen(t, State{}, mon)
+	m := kitchen(t, noBasics(), mon)
+	for id, weeks := range map[string]int{"evap_milk": 1, "sugar": 4, "salt": 8} {
+		m.SetBasic(id, weeks)
+	}
 	get := func(m *Market, list, id string) string {
 		for _, r := range m.list(list).Rows {
 			if r.ID == id {
@@ -446,7 +449,7 @@ func TestBasics(t *testing.T) {
 		}
 	}
 	if get(m, Month, "salt") != "salt 1" || get(m, ThisWeek, "honey") != "" {
-		t.Error("what a kitchen starts with")
+		t.Error("what they buy regularly")
 	}
 	// Bought on Monday, sugar is due again four weeks later.
 	m.Tick(mon, "sugar", 1, mon)
@@ -517,7 +520,7 @@ func TestBasicsOfMeals(t *testing.T) {
 	}
 
 	// What someone says goes first.
-	m := New(meals.BuiltIn(), State{}, mon, nil, salad, nil)
+	m := New(meals.BuiltIn(), State{}, mon, []meals.Eater{{ID: "ama", Times: []meals.Time{meals.UsualTimes()[2]}}}, salad, nil)
 	vinegar, _ := m.Library.FindFood("vinegar")
 	if m.Every(vinegar) != 2 || !m.ByMeal(vinegar) || len(m.Never()) > 0 {
 		t.Error("nobody chose yet")
@@ -533,5 +536,31 @@ func TestBasicsOfMeals(t *testing.T) {
 	m.AnyBasic("vinegar")
 	if m.Every(vinegar) != 2 || !m.ByMeal(vinegar) {
 		t.Error("back to how it was")
+	}
+}
+
+// Nothing is bought just because every kitchen has it.
+func TestNoBasicsWithoutMeals(t *testing.T) {
+	kitchenOf := func(plans []string, meal string) *Market {
+		eater := meals.Eater{ID: "ama", Kcal: 1800, Plans: plans, Times: []meals.Time{meals.UsualTimes()[2]}}
+		return New(meals.BuiltIn(), State{}, mon, []meals.Eater{eater}, meals.Days{wed: {"lunch": meal}}, nil)
+	}
+	basics := func(m *Market) (list []string) {
+		for _, r := range m.list(ThisWeek).Rows {
+			if f, _ := m.Library.FindFood(r.ID); f.Category == meals.Basics {
+				list = append(list, r.ID)
+			}
+		}
+		return list
+	}
+	// The stew has no salt of its own, and the yam beside it does.
+	if got := basics(kitchenOf(nil, "corned_beef_stew")); !slices.Equal(got, []string{"salt"}) {
+		t.Errorf("salt for the yam: %v", got)
+	}
+	if got := basics(kitchenOf([]string{"keto"}, "corned_beef_stew")); got != nil {
+		t.Errorf("avocado instead of yam: %v", got)
+	}
+	if got := basics(kitchenOf(nil, "angwamo_sardine")); got != nil {
+		t.Errorf("no salt at all: %v", got)
 	}
 }

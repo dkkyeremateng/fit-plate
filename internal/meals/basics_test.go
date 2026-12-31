@@ -35,11 +35,6 @@ func TestRecipesNameTheirBasics(t *testing.T) {
 	}
 	for _, s := range l.Sides {
 		check(s.ID, []string{s.How}, s.Basics, s.Takes)
-		for _, b := range s.Basics { // the market only looks for the others in meals
-			if f, _ := l.FindFood(b.Food); !f.FirstBasic {
-				t.Errorf("%s: not every kitchen has %s", s.ID, b.Food)
-			}
-		}
 	}
 }
 

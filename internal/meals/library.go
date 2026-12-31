@@ -39,7 +39,6 @@ type Food struct {
 	Bulk     *Bulk    `json:"bulk,omitempty"`    // the rough size of one unit
 	// Kitchen basics are bought for the whole house, whatever is planned.
 	UsualWeeks int    `json:"usual_weeks,omitempty"` // how long one lasts two people
-	FirstBasic bool   `json:"first_basic,omitempty"` // on the list until someone says they don't buy it
 	Limit      *Limit `json:"limit,omitempty"`
 	Spoon      *Spoon `json:"spoon,omitempty"`   // a basic that is bought by the packet and cooked by the spoon
 	Unknown    bool   `json:"unknown,omitempty"` // nobody knows its food values

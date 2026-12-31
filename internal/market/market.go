@@ -124,11 +124,12 @@ type Market struct {
 	Plan    meals.Days // from last week to the next
 	Cooked  meals.Days // the day a planned meal is cooked, where that is another day
 	needs   map[string]map[string]float64
+	uses    map[string]map[string][]string // the basics of each day, with their meals
 }
 
 // New puts what a kitchen remembers next to what it plans to eat.
 func New(l *meals.Library, state State, today string, eaters []meals.Eater, plan, cooked meals.Days) *Market {
-	m := &Market{Library: l, State: state, Today: today, Eaters: eaters, Plan: plan, Cooked: cooked, needs: map[string]map[string]float64{}}
+	m := &Market{Library: l, State: state, Today: today, Eaters: eaters, Plan: plan, Cooked: cooked, needs: map[string]map[string]float64{}, uses: map[string]map[string][]string{}}
 	if m.Weeks == nil {
 		m.Weeks = map[string]map[string]Tick{}
 	}
@@ -362,7 +363,7 @@ func (m *Market) Every(f meals.Food) int {
 	if b := m.Basics[f.ID]; b != nil && b.Every != nil {
 		return *b.Every
 	}
-	if f.FirstBasic || len(m.cooked(f, m.monday(), "")) > 0 {
+	if len(m.cooked(f, m.monday(), "")) > 0 {
 		return f.UsualWeeks
 	}
 	return 0
@@ -371,7 +372,7 @@ func (m *Market) Every(f meals.Food) int {
 // ByMeal says if a basic is only bought because a planned meal has it: nobody chose how often.
 func (m *Market) ByMeal(f meals.Food) bool {
 	b := m.Basics[f.ID]
-	return !f.FirstBasic && (b == nil || b.Every == nil) && m.Every(f) > 0
+	return (b == nil || b.Every == nil) && m.Every(f) > 0
 }
 
 // Never lists the basics someone said they don't buy.
@@ -385,9 +386,7 @@ func (m *Market) Never() []string {
 	return list
 }
 
-// cooked lists the planned meals that need a basic, from one day up to another, or to the end of the plan. Some name it in
-// their steps, like vinegar to wash a salad. Others have it by the spoon, like honey, and then a kitchen that never bought
-// any needs a bottle. What is counted in tins is on the list already.
+// cooked lists the planned meals that use a basic, from one day up to another, or to the end of the plan.
 func (m *Market) cooked(f meals.Food, from, end string) []string {
 	var list []string
 	if f.UsualWeeks == 0 {
@@ -397,11 +396,12 @@ func (m *Market) cooked(f meals.Food, from, end string) []string {
 		if date < from || end != "" && date >= end {
 			continue
 		}
-		for _, time := range slices.Sorted(maps.Keys(m.Plan[date])) {
-			meal, ok := m.Library.Find(m.Plan[date][time])
-			if ok && !slices.Contains(list, meal.ID) && (slices.ContainsFunc(meal.Basics, func(b meals.Pinch) bool { return b.Food == f.ID }) ||
-				f.Spoon != nil && slices.ContainsFunc(meal.Ingredients, func(i meals.Amount) bool { return i.Food == f.ID })) {
-				list = append(list, meal.ID)
+		if m.uses[date] == nil {
+			m.uses[date] = meals.BasicsOn(m.Library, m.Eaters, m.Plan, date)
+		}
+		for _, id := range m.uses[date][f.ID] {
+			if !slices.Contains(list, id) {
+				list = append(list, id)
 			}
 		}
 	}

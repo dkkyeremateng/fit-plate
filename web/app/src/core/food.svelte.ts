@@ -11,7 +11,7 @@ export interface Per { grams: number; kcal: number; protein: number; fat: number
 export interface Food {
   id: string; name: string; category: string; unit: [string, string] | null; keep: Keeping;
   raw?: 'fish' | 'shellfish' | 'chicken' | 'meat'; freezes?: boolean; chilled?: boolean; dry?: boolean; bulk?: { size: number; unit: string };
-  usual_weeks?: number; first_basic?: boolean; limit?: { pack_g: number; day_g: number };
+  usual_weeks?: number; limit?: { pack_g: number; day_g: number };
   per?: Per; spoon?: { unit: [string, string]; per: Per }; unknown?: boolean; own?: boolean;
   shared?: boolean; like?: string; // someone added it, and it was checked for everyone
 }

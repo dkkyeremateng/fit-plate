@@ -27,7 +27,7 @@
 .shop-row[aria-pressed="true"] .name { text-decoration: line-through; color: var(--ink-2); font-weight: 500; } .shop-row[aria-pressed="true"] .food { opacity: .45; }
 .keep-btn { flex: none; width: 36px; display: grid; place-items: center; color: var(--ink-2); } .keep-btn svg { width: 20px; height: 20px; } .stall-in .keep-btn { margin-right: -10px; }
 .type-h { font-size: 17px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); } .shop-item + .type-h { padding-top: 22px; }
-.keep-note { padding: 2px 0 8px; font-size: 15px; line-height: 1.4; color: var(--ink-2); } .basics-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.keep-note { padding: 2px 0 8px; font-size: 15px; line-height: 1.4; color: var(--ink-2); }
 .basket { margin-top: 2px; border-radius: 28px; background: var(--mint-2); scroll-margin-top: 16px; } .basket .stall-h button { min-height: 64px; } .basket > .btn { margin: 4px 18px 18px; width: calc(100% - 36px); background: var(--card); } .basket .shop-row .food { background: var(--card); }
 .shop-end { display: grid; gap: 26px; margin-top: 2px; } .shop-add, .shop-more { display: grid; gap: 12px; } .shop-add .input { margin: 0; } .shop-more h3 + p { margin-top: 3px; }
 /* How long food lasts, and the kitchen basics */
