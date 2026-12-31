@@ -4,4 +4,4 @@
 </script>
 
 <section class="slab"><p>It then opens like any other app, full screen, and works without a connection.</p><ol class="how">{#each steps as step (step)}<li>{step}</li>{/each}</ol>
-  <p class="sm muted">Reminders on workout days are under Your account{iphone ? '. On iPhone they only work from the Home Screen' : ''}.</p></section>
+  <p class="sm muted">Reminders are under Your account{iphone ? '. On iPhone they only work from the Home Screen' : ''}.</p></section>

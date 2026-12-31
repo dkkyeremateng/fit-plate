@@ -62,6 +62,7 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("GET /v1/me/exercises", s.getChoices)
 	mine("PATCH /v1/me/exercises/{exercise_id}", s.setChoice)
 	mine("GET /v1/me/reminders", s.getReminders)
+	mine("GET /v1/me/reminders/now", s.currentReminders)
 	mine("PUT /v1/me/reminders", s.setReminders)
 	mine("PUT /v1/me/reminders/device", s.addReminderDevice)
 	mine("DELETE /v1/me/reminders/device", s.removeReminderDevice)

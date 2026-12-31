@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"fitplate/internal/training"
@@ -82,6 +84,25 @@ func TestLibrary(t *testing.T) {
 		made := 4*f.Per.Protein + 9*f.Per.Fat + 4*f.Per.Carbs
 		if f.Per.Kcal < made*0.85-8 || f.Per.Kcal > made*1.35+25 {
 			t.Errorf("%s has %.0f kcal, but its protein, fat and carbs make %.0f", f.ID, f.Per.Kcal, made)
+		}
+	}
+}
+
+// The kitchen reminder only knows what to soak from the food, so every recipe that starts with something soaked needs one.
+func TestRecipesSayWhatToSoak(t *testing.T) {
+	l := BuiltIn()
+	soaked := regexp.MustCompile(`(?i)soaked|overnight|soaking water`)
+	for _, m := range l.Meals {
+		has := false
+		foods := slices.Clone(m.Ingredients)
+		if side, ok := l.side[m.Side]; ok {
+			foods = append(foods, side.Takes...)
+		}
+		for _, i := range foods {
+			has = has || l.food[i.Food].Soak != ""
+		}
+		if says := soaked.MatchString(strings.Join(m.Steps, " ")); says != has {
+			t.Errorf("%s: the recipe says to soak something %v, its foods %v", m.ID, says, has)
 		}
 	}
 }

@@ -36,6 +36,7 @@ type Food struct {
 	Freezes  bool     `json:"freezes,omitempty"` // goes in the freezer in a kitchen that has one
 	Chilled  bool     `json:"chilled,omitempty"` // never in the cupboard
 	Dry      bool     `json:"dry,omitempty"`     // needs a dry place
+	Soak     string   `json:"soak,omitempty"`    // what goes in water the evening before it is cooked
 	Bulk     *Bulk    `json:"bulk,omitempty"`    // the rough size of one unit
 	// Kitchen basics are bought for the whole house, whatever is planned.
 	UsualWeeks int    `json:"usual_weeks,omitempty"` // how long one lasts two people

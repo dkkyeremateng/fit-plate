@@ -80,13 +80,14 @@ An app that works out targets by itself must match `internal/training/testdata/p
 
 **Changing workouts by hand:** send both workouts to `POST /v1/training/plan/check` after each change. It answers with how they look, what is wrong and what can be added. Save them with `PUT /v1/training/plan`.
 
-**Reminders on workout days** are off until someone turns them on, for each phone on its own:
+**Reminders** of workout days, and of what the kitchen needs for the next day, are off until someone turns them on, for each phone on its own:
 
-1. `GET /v1/me/reminders` has the days, the time and `public_key`. Before anyone chooses, the days suit their plan.
-2. Ask for permission, subscribe with the browser's push manager and `public_key`, and send the address to `PUT /v1/me/reminders/device`. Send it again when the app opens, because it can change.
-3. The message is empty. The phone shows its own words, so nothing about anyone passes through the push services.
+1. `GET /v1/me/reminders` has the days, both times and `public_key`. Before anyone chooses, the days suit their plan.
+2. Ask for permission, subscribe with the browser's push manager and `public_key`, and send the address to `PUT /v1/me/reminders/device`. Send it again when the app opens, because it can change. `workouts` and `kitchen` say which kinds this phone gets.
+3. The message is empty, so nothing about anyone passes through the push services. When it arrives, the phone asks `GET /v1/me/reminders/now` for the words.
 
-`internal/push` sends them once a minute, at most one a day, up to two hours late, and never on a day with a workout or a rest day someone chose. The server needs to reach the push services over HTTPS. Its key is made by itself and kept in the database.
+`internal/push` sends them once a minute, at most one a day, of each kind, up to two hours late. Nobody is told to train on a day with a workout or a rest day they chose. The kitchen reminder comes the evening before, and only when the next day needs something: cooked meals or raw fish and meat out of the freezer, something to soak, or a cooking day in a kitchen that doesn't cook every day. `Tonight` in `internal/store/tonight.go` works that out.
+The server needs to reach the push services over HTTPS. Its key is made by itself and kept in the database.
 On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later). An Android app would need its own way in.
 
 **What the server refuses:** when something kept offline is refused with a 422, keep it, say what is wrong, and send the rest. Let the person try again or remove it.

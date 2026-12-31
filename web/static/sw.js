@@ -38,10 +38,18 @@ async function picture(request) {
   return answer;
 }
 
-// A reminder arrives empty, so its words are here and nothing about you went through anyone else's servers.
-self.addEventListener('push', event => {
-  event.waitUntil(self.registration.showNotification("It's a workout day", { body: "Your next workout is ready when you are.", icon: '/icons/icon-192.png', tag: 'workout-day', renotify: true }));
-});
+// A reminder arrives empty, so nothing about you goes through anyone else's servers. Its words come straight from ours.
+self.addEventListener('push', event => event.waitUntil(notify()));
+async function notify() {
+  let notices = [];
+  try {
+    const answer = await fetch('/v1/me/reminders/now', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (answer.ok) ({ notices } = await answer.json());
+  } catch { /* no connection after all */ }
+  // A phone has to show something for every message, or the browser stops passing them on.
+  if (!notices.length) notices = [{ kind: 'reminder', title: 'A reminder from FitPlate', body: 'Your workouts and meals are in the app.' }];
+  for (const { kind, title, body } of notices) await self.registration.showNotification(title, { body, icon: '/icons/icon-192.png', tag: kind, renotify: true });
+}
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {

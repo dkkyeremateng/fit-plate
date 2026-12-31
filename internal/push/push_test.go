@@ -44,7 +44,7 @@ func TestABusyServiceIsTriedAgain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := errors.Join(st.AddLogin(t.Context(), []byte("x"), u, "", now.Add(24*time.Hour)), st.AddPushDevice(t.Context(), u, []byte("x"), "https://fcm.googleapis.com/fcm/send/private", store.Reminder{Days: []int{1}, Minute: 18 * 60})); err != nil {
+		if err := errors.Join(st.AddLogin(t.Context(), []byte("x"), u, "", now.Add(24*time.Hour)), st.AddPushDevice(t.Context(), u, []byte("x"), store.Device{Endpoint: "https://fcm.googleapis.com/fcm/send/private", Workouts: true}, store.Reminder{Days: []int{1}, Minute: 18 * 60})); err != nil {
 			t.Fatal(err)
 		}
 		phone := &answers{left: c.answers}

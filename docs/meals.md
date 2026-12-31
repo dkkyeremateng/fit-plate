@@ -67,6 +67,8 @@ A kitchen says how often it cooks lunch and dinner: every day, every 2 or 3 days
 - What is cooked already stays in the plan when someone changes how often they cook, unless it wouldn't keep.
 - Which meals freeze well is a judgement. A cook hasn't checked it.
 
+Anyone can ask for a reminder the evening before. It names the cooked meals and the raw fish or meat to move from the freezer to the fridge, what to soak, and what gets cooked on a cooking day. Raw food is only named when it was ticked or counted at home, and only once it has been there longer than fish and meat keep in the fridge. Each food in the library says in `soak` if it goes in water the evening before, and a test holds that against the recipes.
+
 ## Sources
 
 1. [Mifflin 1990](https://doi.org/10.1093/ajcn/51.2.241) (abstract)

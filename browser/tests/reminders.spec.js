@@ -1,0 +1,82 @@
+import { account, expect, says, test } from '../fitplate.js';
+
+// The test browsers can't reach a push service, so this phone makes up an address and nothing is ever sent.
+const pushes = page => page.addInitScript(() => {
+  let made = null;
+  const say = answer => async () => answer;
+  Object.defineProperty(window, 'Notification', { configurable: true, value: { permission: 'granted', requestPermission: say('granted') } });
+  Object.defineProperty(window, 'PushManager', { configurable: true, value: class {} });
+  const address = 'https://fcm.googleapis.com/fcm/send/made-up';
+  const pushManager = { getSubscription: async () => made || (localStorage.getItem('test-push') && (made = { endpoint: address, unsubscribe })), subscribe: async () => { localStorage.setItem('test-push', '1'); return made = { endpoint: address, unsubscribe }; } };
+  async function unsubscribe() { localStorage.removeItem('test-push'); made = null; }
+  const container = navigator.serviceWorker || {};
+  Object.defineProperty(container, 'ready', { configurable: true, get: say({ pushManager }) });
+  Object.defineProperty(container, 'getRegistration', { configurable: true, value: say({}) });
+  if (!navigator.serviceWorker) Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: Object.assign(container, { register: say({}), addEventListener() {} }) });
+});
+
+test('the kitchen reminder is its own choice, with its own time', async ({ ama, open }) => {
+  let tried = '';
+  const page = await open(ama, { serviceWorkers: 'block', before: async p => {
+    await pushes(p);
+    await p.route('**/v1/me/reminders/test**', r => { tried = new URL(r.request().url()).search; return r.fulfill({ status: 204 }); });
+  } });
+  await account(page);
+  const kitchen = page.getByRole('switch', { name: /^Remind me what the kitchen needs/ }), workouts = page.getByRole('switch', { name: /^Remind me on workout days/ });
+  await expect(kitchen).not.toBeChecked();
+  await expect(page.getByLabel('Time in the evening')).toHaveCount(0);
+
+  await kitchen.click();
+  await says(page, 'The reminder is on');
+  await expect(kitchen).toBeChecked();
+  await expect(workouts).not.toBeChecked();
+  await expect(page.getByLabel('Time in the evening')).toHaveValue('19:30');
+  await page.getByLabel('Time in the evening').fill('20:15');
+  await page.getByLabel('Time in the evening').blur();
+  await says(page, 'Reminders saved');
+  await page.getByRole('button', { name: 'Send a kitchen reminder now to try it' }).click();
+  await says(page, 'Sent. It should show in a few seconds');
+  expect(tried).toBe('?kind=kitchen');
+
+  await workouts.click();
+  await expect(page.getByLabel('Time', { exact: true })).toHaveValue('18:00');
+  await page.reload();
+  await account(page);
+  await expect(kitchen).toBeChecked();
+  await expect(workouts).toBeChecked();
+  await expect(page.getByLabel('Time in the evening')).toHaveValue('20:15');
+
+  await workouts.click();
+  await says(page, 'The reminder is off on this phone');
+  await expect(kitchen).toBeChecked();
+  await kitchen.click();
+  await expect(page.getByLabel('Time in the evening')).toHaveCount(0);
+  await page.reload();
+  await account(page);
+  await expect(kitchen).not.toBeChecked();
+  await expect(workouts).not.toBeChecked();
+});
+
+test('a message shows what the server says, and always something', async ({ ama, open, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only there can a test look inside the service worker');
+  const page = await open(ama);
+  const worker = page.context().serviceWorkers()[0] || await page.context().waitForEvent('serviceworker');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  const arrives = notices => worker.evaluate(async notices => {
+    const real = self.fetch;
+    if (notices) self.fetch = async path => path === '/v1/me/reminders/now' ? Response.json({ notices }) : Promise.reject();
+    const shown = [];
+    self.registration.showNotification = async (title, { body, tag }) => { shown.push(`${tag}, ${title}: ${body}`); }; // the test browser never allows real ones
+    const waits = [], event = new PushEvent('push');
+    event.waitUntil = x => waits.push(x);
+    self.dispatchEvent(event);
+    await Promise.all(waits);
+    self.fetch = real;
+    return shown;
+  }, notices);
+  expect(await arrives(), 'nothing was sent, so the server has no words').toEqual(['reminder, A reminder from FitPlate: Your workouts and meals are in the app.']);
+  expect(await arrives([{ kind: 'kitchen', title: "For tomorrow's cooking", body: 'Soak overnight: black-eyed peas.' }, { kind: 'workouts', title: "It's a workout day", body: 'Ready.' }]))
+    .toEqual(["kitchen, For tomorrow's cooking: Soak overnight: black-eyed peas.", "workouts, It's a workout day: Ready."]);
+  await page.context().setOffline(true);
+  expect(await arrives()).toHaveLength(1);
+});
