@@ -59,9 +59,10 @@ export interface Planned { time_id: string; meal_id: string | null; plate: Plate
 export interface Use { date: string; time_id: string; from: 'fresh' | 'fridge' | 'freezer' }
 export interface Pot { meal_id: string; cook_on: string; scale: number; uses: Use[] }
 // with: the partner you had it with. partner_first: they logged it before you, so they aren't asked. offer: their log that this one answers, until it is sent.
+// skipped: they didn't have it, and every figure is 0.
 // Everything after `photo` is missing in what a phone kept from before it was there.
 export interface MealLog { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null;
-  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null }
+  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean }
 export interface MealSettings {
   health_condition: boolean | null; sex: string | null; birth_year: number | null; height_cm: number | null; activity: string | null; weight_goal: string; kcal_target: number | null; kcal_by_hand: boolean; kcal_floor: number;
   hide_kcal: boolean; eating_plans: string[]; avoid: string[]; meal_times: MealTime[]; hours: Record<string, number>; fast_hours: number | null; eating_from: number | null;

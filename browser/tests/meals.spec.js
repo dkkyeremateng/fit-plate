@@ -298,3 +298,57 @@ test("meals that don't suit someone say so in one line, and why when opened", as
   const gaps = await page.locator('.day-meals .chips').evaluate(e => { const b = [...e.children].map(c => c.getBoundingClientRect()); return b.slice(1).map((r, i) => r.top > b[i].top ? r.top - b[i].bottom : r.left - b[i].right); });
   for (const px of gaps) expect(px).toBeGreaterThanOrEqual(8);
 });
+
+test('a meal you skipped is kept as skipped, counts as nothing, and can be put right', async ({ ama, open }) => {
+  await target(ama);
+  const page = await open(ama), lunch = (await day(ama, page)).meals.find(m => m.time_id === 'lunch'), kept = async () => (await logs(ama)).map(l => [l.time_id, l.meal_id, l.skipped, l.kcal, !!l.photo]);
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await sheet(page).locator('input[type=file]').setInputFiles(DOT);
+  await expect(sheet(page).getByAltText('What you had')).toBeVisible();
+  await tap(page, 'Save');
+  await expect.poll(kept).toMatchObject([['lunch', lunch.meal_id, false, expect.any(Number), true]]);
+
+  // It was a mistake: they skipped it. The picture goes too.
+  const row = page.locator('.tl.meal.done');
+  await row.locator('.tl-main').click();
+  await tap(page, 'Edit log');
+  await sheet(page).getByRole('radio', { name: /^I skipped it/ }).click();
+  await expect(sheet(page).getByText('How much of it?')).toHaveCount(0);
+  await expect(sheet(page).getByText('Picture', { exact: true })).toHaveCount(0);
+  await tap(page, 'Save changes');
+  await says(page, 'Entry updated');
+  await expect.poll(kept).toEqual([['lunch', lunch.meal_id, true, 0, false]]);
+  await expect(sheet(page)).toContainText('You skipped this meal');
+  await page.keyboard.press('Escape');
+  await expect(row).toContainText('Lunch, skipped');
+  await tab(page, 'Meals');
+  await expect(page.getByText('You skipped this')).toBeVisible();
+  await expect(page.locator('.day-total')).toContainText(/0 of \d+ kcal logged/);
+  await expect(page.locator('.day-total')).not.toContainText("aren't known");
+  expect((await day(ama, page)).meals.find(m => m.time_id === 'lunch').meal_id).toBe(lunch.meal_id);
+
+  // They had it after all, with the figures of the whole plate.
+  await page.getByRole('button', { name: 'Edit your lunch log' }).click();
+  await expect(sheet(page).getByRole('radio', { name: /^I skipped it/ })).toHaveAttribute('aria-checked', 'true');
+  await sheet(page).getByRole('radio', { name: /The planned meal/ }).click();
+  await tap(page, 'Save changes');
+  await expect.poll(kept).toEqual([['lunch', lunch.meal_id, false, Math.round(lunch.plate.kcal / 10) * 10, false]]);
+});
+
+test('something extra has nothing to skip, and skipping works without a connection', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await tap(page, 'Log something else');
+  await expect(sheet(page).getByLabel('What was it?')).toBeVisible();
+  await expect(sheet(page).getByRole('radio', { name: /^I skipped it/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Log dinner' }).click();
+  await sheet(page).getByRole('radio', { name: /^I skipped it/ }).click();
+  await tap(page, 'Save');
+  await says(page, 'Dinner marked as skipped');
+  await expect(page.getByText('You skipped this')).toBeVisible();
+  expect(await logs(ama)).toEqual([]);
+  await page.context().setOffline(false);
+  await expect.poll(async () => (await logs(ama)).map(l => [l.time_id, l.skipped])).toEqual([['dinner', true]]);
+});

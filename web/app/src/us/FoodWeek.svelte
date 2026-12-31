@@ -1,13 +1,13 @@
 <script lang="ts">
   // Calories and protein from the meals you logged, a bar for each of the last seven days. Today is still going, so it stays out of the average.
-  import { logsOn, numbers, platesOn, target, total } from '../core/meals.svelte';
+  import { loggedCount, logsOn, myTimes, numbers, platesOn, target, total } from '../core/meals.svelte';
   import { addDays, dayWords, today, weekOf } from '../core/store.svelte';
   import type { MealLog } from '../core/types';
   import { plural } from '../core/words';
   const days = $derived([6, 5, 4, 3, 2, 1, 0].map(n => addDays(today(), -n)).map(day => ({ day, logs: logsOn(day) }))), logs = $derived(days.flatMap(d => d.logs)), blank = $derived(logs.filter(l => l.kcal === null || l.protein_g === null).length);
   const plans = $derived(weekOf(today()).map(day => total(platesOn(day), 'protein_g')).filter(Boolean)), protein = $derived(plans.length ? Math.round(plans.reduce((a, b) => a + b) / plans.length) : 0);
   function chart(key: 'kcal' | 'protein_g', aim: number) {
-    const rows = days.map(({ day, logs }) => { const known = logs.filter((l: MealLog) => l[key] !== null); return { day, now: day === today(), value: known.length ? Math.round(total(known, key)) : null }; });
+    const rows = days.map(({ day, logs }) => { const known = logs.filter((l: MealLog) => l[key] !== null); return { day, now: day === today(), value: known.some(l => !l.skipped) || known.length && loggedCount(day) === myTimes().length ? Math.round(total(known, key)) : null }; });
     const past = rows.filter(r => !r.now && r.value !== null), high = Math.max(1, aim, ...rows.map(r => r.value || 0)) * 1.06, up = (n: number) => n / high * 100;
     return { rows: rows.map(r => ({ ...r, up: up(r.value || 0) })), at: up(aim), mean: past.length ? Math.round(past.reduce((sum, r) => sum + r.value!, 0) / past.length) : null };
   }

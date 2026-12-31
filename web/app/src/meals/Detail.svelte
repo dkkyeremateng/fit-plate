@@ -23,7 +23,7 @@
   const plan = $derived(day ? planned(day, time) : undefined), meal = $derived(mealOf(day ? plan?.meal_id : id)), slot = $derived(kitchenTimes().find(t => t.id === time)), mine = $derived(day ? plan?.plate : meal && plateFor(meal));
   // Something else was logged, so that is what shows. The planned meal is still there for whoever cooks it.
   let see = $state<'had' | 'plan' | 'recipe'>('had');
-  const log = $derived(day ? logged(day, time) : undefined), other = $derived(!!log && (!log.meal_id || log.meal_id !== plan?.meal_id)), photo = $derived(log && !other && pictureUrl(log)), name = $derived(data.partner?.name || ''), canLog = $derived(!!slot?.me && day <= today());
+  const log = $derived(day ? logged(day, time) : undefined), other = $derived(!!log && (log.skipped ? !meal : !log.meal_id || log.meal_id !== plan?.meal_id)), photo = $derived(log && !log.skipped && !other && pictureUrl(log)), name = $derived(data.partner?.name || ''), canLog = $derived(!!slot?.me && day <= today());
   const plates = $derived([...(mine ? [{ who: 'You', plate: mine as Dished }] : []), ...(plan?.partner_plate ? [{ who: name, plate: plan.partner_plate }] : [])]), ours = $derived(plates.length > 1), first = $derived(plates[0]);
   const sides = $derived([...new Set(plates.map(p => p.plate.side))].map(sideOf).filter(x => !!x)), pot = $derived(plates.reduce((sum, p) => sum + p.plate.scale, 0) / 2), sameSide = $derived(sides.length < 2);
   // Cooked once for more meals: the amounts are for the whole pot, and its own side may cook with it.
@@ -54,6 +54,7 @@
       <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal on your plate,{' '}{/if}{#if from}{from}{:else}{leftWords(meal.minutes)} to make{/if}</p></div>
     {#if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{/if}
   </section>
+  {#if log?.skipped}<p class="note info">You skipped this meal, so nothing from it is counted.</p>{/if}
   {#if log && other}<p class="note info">You had {logTitle(log)} instead.</p>{@render back()}{/if}
   {#if problem && (mine || !day)}<p class="note">{misfitWords(problem)}</p>{/if}
   <section class="meal-in">

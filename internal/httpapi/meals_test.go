@@ -518,3 +518,53 @@ func TestCutShort(t *testing.T) {
 		same(t, kind, w.Code, 503)
 	}
 }
+
+func skips(date, time string, meal any, name string) obj {
+	return but(ate(date, time, name), obj{"meal_id": meal, "planned": true, "kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0, "skipped": true})
+}
+
+func TestSkippedMeal(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, false)
+	path := "/v1/meals/logs/" + testID(1)
+	lunch := ama.meals().at("2026-03-02", "lunch")
+
+	// She had it with him, with a picture. Then it turns out she skipped it.
+	ama.want(204, "PUT", path, both(ate("2026-03-02", "lunch", "Jollof"), nil))
+	same(t, "a picture", ama.photo(testID(1), picture(t, 40)).Status, 200)
+	same(t, "he is asked", len(kofi.offers()), 1)
+	ama.want(204, "PUT", path, but(skips("2026-03-02", "lunch", lunch, "Lunch"), obj{"with_partner": true}))
+	got := ama.meals()
+	same(t, "skipped", []any{got.get("logs", 0, "skipped"), got.get("logs", 0, "kcal"), got.get("logs", 0, "photo"), got.get("logs", 0, "with")}, []any{true, 0.0, nil, nil})
+	same(t, "he isn't asked", len(kofi.offers()), 0)
+	same(t, "the plan stays", got.at("2026-03-02", "lunch"), lunch)
+
+	// He says they had it together after all, so she is still asked.
+	kofi.want(204, "PUT", "/v1/meals/logs/"+testID(2), but(ate("2026-03-02", "lunch", "Lunch"), obj{"meal_id": lunch, "with_partner": true}))
+	same(t, "she is asked", len(ama.offers()), 1)
+
+	// A log without the word is a meal again, also from an older app.
+	ama.want(204, "PUT", path, ate("2026-03-02", "lunch", "Kenkey"))
+	same(t, "she had it", ama.meals().get("logs", 0, "skipped"), false)
+
+	for _, wrong := range []obj{{"kcal": 10}, {"fat_g": nil}, {"time_id": nil}, {"plate": obj{"part": "half", "kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0}, "meal_id": nil}} {
+		ama.refused(422, "invalid", "PUT", path, but(skips("2026-03-02", "lunch", lunch, "Lunch"), wrong), "skipped")
+	}
+}
+
+// A meal somebody skipped isn't cooked because of it, and holds nothing in the kitchen still.
+func TestSkippedMealInTheKitchen(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-03T08:00:00Z")
+	ama := a.add("Ama", "Africa/Accra")
+	const old = "kontomire_agushi"
+	ama.meals()
+	ama.cooks(3, "2026-03-03")
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-03/lunch", obj{"meal_id": old, "whole_pot": true})
+	ama.want(204, "PUT", "/v1/meals/logs/"+testID(9), skips("2026-03-03", "lunch", old, "Kontomire"))
+	mine := but(ourStew(in("kontomire", 1), in("agushi", 0.25)), obj{"name": "Kontomire, my way", "from": old, "instead": true, "ahead": 3})
+	got := ama.addMeal(1, mine)
+	same(t, "the pot is still to come", []any{got.at("2026-03-03", "lunch"), got.at("2026-03-04", "lunch")}, []any{testID(1), testID(1)})
+	same(t, "what she skipped stays", got.get("logs", 0, "meal_id"), old)
+}

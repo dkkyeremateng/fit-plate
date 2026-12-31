@@ -1449,6 +1449,7 @@ paths:
       description: |
         Make the ID on the phone, so sending twice is harmless. Send the figures you showed. They stay as they are when a recipe changes later.
         There is one log for each meal time of a day, so a new one takes the place of the old.
+        `skipped` says they didn't have the meal. That is only a record. It changes nothing in the kitchen, and a partner never sees it.
         With `with_partner`, your partner is asked if the meal goes in their day too. Without a partner it is ignored.
       requestBody:
         required: true
@@ -1474,6 +1475,7 @@ paths:
                 share_photo: { type: boolean, description: Your partner may see the picture of a meal you had together. Leave it out to keep what was there. }
                 plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
                 offer: { type: string, nullable: true, description: The ID from the partner's notes that this log answers. They aren't asked again. }
+                skipped: { type: boolean, description: 'They didn''t have this meal. It needs a `time_id`, 0 for every figure and no `plate`. `meal_id` and `name` are of the planned meal. Its picture goes, and `with_partner` counts as false.' }
       responses:
         '204': { description: Saved }
         default: { $ref: '#/components/responses/Problem' }
@@ -3123,7 +3125,7 @@ components:
         fat_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
     MealLog:
       type: object
-      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, plate, with, share_photo, partner_first]
+      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, skipped, plate, with, share_photo, partner_first]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         date: { type: string, format: date }
@@ -3138,6 +3140,7 @@ components:
         carbs_g: { type: integer, nullable: true }
         fat_g: { type: integer, nullable: true }
         photo: { type: string, nullable: true, description: Changes with every new picture. }
+        skipped: { type: boolean, description: They didn't have it. Never show it as something they ate. }
         plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
         with: { type: string, nullable: true, description: The name of the partner you had it with. }
         share_photo: { type: boolean, description: That partner may see the picture. }

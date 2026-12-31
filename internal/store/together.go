@@ -75,7 +75,7 @@ const mostOffers = 10
 // An offer is open until it is answered, or until the other person logged the meal by themselves.
 const openOffer = ` FROM meal_logs l LEFT JOIN meal_photos p ON p.log_id = l.id
 	WHERE l.user_id = ?1 AND l.with_link = ?2 AND l.with_answered = 0 AND l.logged_on >= ?4 AND NOT EXISTS (SELECT 1 FROM meal_logs m
-		WHERE m.user_id = ?3 AND m.logged_on = l.logged_on AND (
+		WHERE m.user_id = ?3 AND m.logged_on = l.logged_on AND m.skipped = 0 AND (
 			m.time_id = l.time_id AND (m.with_link = l.with_link OR m.meal_id = l.meal_id)
 			OR (m.time_id IS NULL OR l.time_id IS NULL) AND m.with_link = l.with_link AND m.meal_id = l.meal_id))`
 
@@ -157,7 +157,7 @@ func (s *Store) Corrections(ctx context.Context, userID, from string) ([]Correct
 		return nil
 	}, `SELECT l.id, m.id, l.logged_on, l.name, m.offer_figures, l.plate, l.kcal, l.protein_g, l.carbs_g, l.fat_g, m.kcal, m.protein_g, m.carbs_g, m.fat_g
 		FROM meal_logs m JOIN meal_logs l ON l.id = m.offer_id
-		WHERE m.user_id = ?1 AND l.user_id = ?2 AND l.with_link = ?3 AND l.logged_on >= ?4 AND l.plate IS NOT NULL
+		WHERE m.user_id = ?1 AND m.skipped = 0 AND l.user_id = ?2 AND l.with_link = ?3 AND l.logged_on >= ?4 AND l.plate IS NOT NULL
 			AND NOT EXISTS (SELECT 1 FROM food_profiles WHERE user_id = ?1 AND (health_condition = 1 OR hide_kcal = 1))
 		ORDER BY l.logged_on DESC, l.updated_at DESC, l.id`, userID, p.User.ID, p.link, from)
 }

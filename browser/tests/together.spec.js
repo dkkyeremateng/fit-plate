@@ -229,3 +229,22 @@ test('a meal had together that is changed before it was sent is not asked about 
   await expect(card).toHaveCount(0);
   expect((await ama.api('GET', '/v1/partner/notes')).meals).toEqual([]);
 });
+
+test('a meal you skipped stays yours, and one they had with you is still offered', async ({ ama, kofi, open, server }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  const page = await open(ama), date = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await sheet(page).getByRole('radio', { name: /^I skipped it/ }).click();
+  await expect(sheet(page).getByRole('switch', { name: /^Kofi had it too/ })).toHaveCount(0);
+  await tap(page, 'Save');
+  await says(page, 'Lunch marked as skipped');
+  await expect.poll(async () => (await logs(ama)).map(l => [l.skipped, l.with])).toEqual([[true, null]]);
+  const seen = JSON.stringify(await kofi.api('GET', '/v1/partner/notes'));
+  expect(seen).not.toContain('skipped');
+  await kofi.api('PUT', `/v1/meals/logs/${randomUUID()}`, had(date, { time_id: 'lunch', time_name: 'Lunch', name: 'Waakye' }));
+  await page.reload();
+  await tap(page, 'Add to my day');
+  await expect(sheet(page)).not.toContainText('You already logged');
+  await tap(page, 'Save');
+  await expect.poll(async () => (await logs(ama)).map(l => [l.name, l.skipped, l.with])).toEqual([['Waakye', false, 'Kofi']]);
+});

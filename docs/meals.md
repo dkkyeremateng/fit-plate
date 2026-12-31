@@ -33,6 +33,8 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **No pressure.** Diet apps are linked with eating disorder symptoms, though not shown to cause them [16]. So there are no streaks or praise for eating less, figures can be hidden, and very low logs get a kind word instead of a well done.
 
+**Skipped meals.** Someone can say they skipped a meal. It counts as 0, gets a dash instead of a tick, and changes nothing else: not the other meals, the calorie target or what the kitchen cooks. A day with nothing but a skipped meal is left out of the averages. A partner never sees it.
+
 ## Food
 
 - Food figures come from the FAO/INFOODS table [17] and, for a few foods, the US food database and published studies. They are estimates, and depend on how someone cooks.

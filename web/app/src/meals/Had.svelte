@@ -8,7 +8,7 @@
   import { editLog } from '../sheets/Log.svelte';
   import Macros from './Macros.svelte';
   let { log, plan = '', see }: { log: MealLog; plan?: string; see: (what: 'plan' | 'recipe') => void } = $props();
-  const photo = $derived(pictureUrl(log)), listed = $derived(mealOf(log.meal_id)), some = $derived([log.protein_g, log.carbs_g, log.fat_g].some(n => (n ?? null) !== null));
+  const photo = $derived(log.skipped ? '' : pictureUrl(log)), listed = $derived(mealOf(log.meal_id)), some = $derived(!log.skipped && [log.protein_g, log.carbs_g, log.fat_g].some(n => (n ?? null) !== null));
   const missing = $derived(listed ? [] : ([['calories', log.kcal], ['protein', log.protein_g], ['carbs', log.carbs_g], ['fat', log.fat_g]] as [string, number | null | undefined][]).filter(([, n]) => (n ?? null) === null).map(x => x[0]));
 </script>
 

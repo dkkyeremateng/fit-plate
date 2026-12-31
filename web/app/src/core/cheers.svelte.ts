@@ -21,11 +21,11 @@ export const shareWorkout = (id: string) => later(() => call('PUT', `/v1/workout
 export const sawNotes = () => { const id = newShare()?.workout_id; return later(() => call('POST', '/v1/partner/notes/seen'), () => { if (id) seenIt(id); }); };
 
 // Meals they say you had together. One you logged by yourself needs no answer, also before the API knows.
-export const offers = () => data.partner ? (data.notes?.meals || []).filter(o => !allLogs().some(l => l.offer === o.id || l.date === o.date && (o.time_id && l.time_id === o.time_id ? l.with || l.meal_id && l.meal_id === o.meal_id : !(o.time_id && l.time_id) && l.with && l.meal_id && l.meal_id === o.meal_id))) : [];
+export const offers = () => data.partner ? (data.notes?.meals || []).filter(o => !allLogs().some(l => l.offer === o.id || !l.skipped && l.date === o.date && (o.time_id && l.time_id === o.time_id ? l.with || l.meal_id && l.meal_id === o.meal_id : !(o.time_id && l.time_id) && l.with && l.meal_id && l.meal_id === o.meal_id))) : [];
 export const notNow = (id: string) => later(() => call('DELETE', `/v1/partner/notes/meals/${id}`), () => {});
 export const askAgain = (id: string) => later(() => call('PUT', `/v1/partner/notes/meals/${id}`), () => {});
 // Your partner put a plate you shared right, after your part of it went into your day.
-export const corrections = () => data.partner && numbers() ? (data.notes?.corrections || []).filter(c => logOf(c) && !allLogs().some(l => l.offer === c.id)) : [];
+export const corrections = () => data.partner && numbers() ? (data.notes?.corrections || []).filter(c => logOf(c) && !logOf(c)!.skipped && !allLogs().some(l => l.offer === c.id)) : [];
 export const logOf = (c: Correction) => allLogs().find(l => l.id === c.log_id);
 export function takeFigures(c: Correction) {
   saveLog({ ...$state.snapshot(logOf(c)!) as MealLog, ...c.figures, offer: c.id });

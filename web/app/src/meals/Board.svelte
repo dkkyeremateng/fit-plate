@@ -9,6 +9,7 @@
   import Dish from '../parts/Dish.svelte';
   import Icon from '../parts/Icon.svelte';
   import LogPic from '../parts/LogPic.svelte';
+  import Tock from '../parts/Tock.svelte';
   import { openLog } from '../sheets/Log.svelte';
   import { openPicker } from '../sheets/Picker.svelte';
   import { openBlock, type Picked } from './picked.svelte';
@@ -19,9 +20,9 @@
 
 {#if !wide}
   <div class="board">{#each weekShown() as day, i (day)}
-    <button type="button" onclick={() => seeMealDay(day)} aria-pressed={day === mealDay()} class={{ today: day === today(), past: day < today() }} aria-label="{DAY_NAMES[i]}: {mine.map(t => { const log = logged(day, t.id); return log ? logTitle(log) : mealIn(day, t.id)?.short_name; }).filter(Boolean).join(', ') || 'nothing planned'}{loggedCount(day) ? `. ${loggedCount(day)} of ${myTimes().length} logged` : ''}">
+    <button type="button" onclick={() => seeMealDay(day)} aria-pressed={day === mealDay()} class={{ today: day === today(), past: day < today() }} aria-label="{DAY_NAMES[i]}: {mine.map(t => { const log = logged(day, t.id); return log ? `${logTitle(log)}${log.skipped ? ', skipped' : ''}` : mealIn(day, t.id)?.short_name; }).filter(Boolean).join(', ') || 'nothing planned'}{loggedCount(day) ? `. ${loggedCount(day)} of ${myTimes().length} logged` : ''}">
       <span class="hd"><span class="wd">{DAY_NAMES[i].slice(0, 3)}</span><b class="dn">{+day.slice(8)}</b></span>
-      {#each mine as t (t.id)}{const log = $derived(logged(day, t.id))}<span class="bd">{#if log}<LogPic {log} />{:else}<Dish id={mealIn(day, t.id)?.id} />{/if}{#if log}<i class="tock"><Icon name="check" heavy={3.2} /></i>{/if}</span>{/each}</button>{/each}</div>
+      {#each mine as t (t.id)}{const log = $derived(logged(day, t.id))}<span class="bd">{#if log}<LogPic {log} />{:else}<Dish id={mealIn(day, t.id)?.id} />{/if}{#if log}<Tock {log} />{/if}</span>{/each}</button>{/each}</div>
 {:else}
   <div class="board wide" style:--rows={all.length}>
     <div class="b-names" aria-hidden="true"><span></span>{#each all as t (t.id)}<span>{t.name}</span>{/each}</div>
@@ -30,7 +31,7 @@
       {#each all as t (t.id)}
         {const log = $derived(t.me ? logged(day, t.id) : undefined)}{const meal = $derived(mealIn(day, t.id))}{const on = $derived(sel?.kind === 'meal' && sel.day === day && sel.time === t.id)}
         <div class={['b-cell', { done: !!log, on }]}><button type="button" onclick={() => openBlock({ kind: 'meal', day, time: t.id }, t.name)} aria-pressed={on} class="b-main">{#if log}<LogPic {log} />{:else}<Dish id={meal?.id} />{/if}<b>{log ? logTitle(log) : meal?.short_name || 'Nothing planned'}</b>{#if !t.me}<span class="sm">Just {data.partner?.name}</span>{/if}{#if !log && fromWords(day, t.id)}<span class="sm">{upper(fromWords(day, t.id))}</span>{/if}</button>
-          <span class="b-do">{#if log}<button type="button" onclick={() => openLog(day, t.id)} class="chip ok"><Icon name="check" heavy={3.2} />Logged</button>{:else}
+          <span class="b-do">{#if log}<button type="button" onclick={() => openLog(day, t.id)} class="chip ok"><Icon name={log.skipped ? 'minus' : 'check'} heavy={3.2} />{log.skipped ? 'Skipped' : 'Logged'}</button>{:else}
             {#if t.me && day <= today() && day === mealDay()}<button type="button" onclick={() => openLog(day, t.id)} aria-label="Log {lower(t.name)}" class="chip">Log</button>{/if}
             {#if canSwap(day)}<button type="button" onclick={() => openPicker(day, t.id)} aria-label="Swap {DAY_NAMES[i]} {lower(t.name)}" class="chip round"><Icon name="swap" /></button>{/if}{/if}</span></div>{/each}
     </div>{/each}

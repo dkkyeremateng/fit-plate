@@ -47,7 +47,7 @@
           <button type="button" onclick={() => openFast(day)} aria-pressed={isSel('fast', day)} aria-label="Fasting from {clock(eat.to)}" class="cal-fast" style:top="{px(Math.min(hours - 0.5, Math.max(eat.to / 60 - from, placed.end))) + 3}px" style:bottom="0"><span><Icon name="fast" />From {short(eat.to)}</span></button>{/if}
         {#each placed.list as { x, top, high } (x.id)}{const first = $derived(firstOf(x))}
           <button type="button" onclick={() => openItem(x, day)} aria-pressed={isSel(x.kind, day, x.id)} style:top="{top}px" style:height="{high}px" class={['ev', x.kind, x.kind === 'workout' && x.state, { done: x.done, next: x === now }]}><b>{titleOf(x)}</b>
-            <span class="ev-w"><span class="ev-at">{#if x.done}<Icon name="check" heavy={3.2} />{/if}{x.kind === 'extra' ? 'Extra' : short(x.at)}</span><span class="ev-more">{more(x, day)}</span></span>
+            <span class="ev-w"><span class="ev-at">{#if x.done}<Icon name={x.kind !== 'workout' && x.log?.skipped ? 'minus' : 'check'} heavy={3.2} />{/if}{x.kind === 'extra' ? 'Extra' : short(x.at)}</span><span class="ev-more">{more(x, day)}</span></span>
             {#if x.kind !== 'workout'}{#if x.log}<LogPic log={x.log} />{:else if x.kind === 'meal' && x.meal}<Dish id={x.meal.id} />{/if}{:else if first}<Thumb id={first} />{/if}</button>{/each}
         {#if day === today() && minute >= from * 60 && minute <= to * 60}<span class="cal-now" style:top="{px(minute / 60 - from)}px"></span>{/if}</div>{/each}
   </div>

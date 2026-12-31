@@ -1,7 +1,7 @@
 <script lang="ts" module>
   // What you had: the planned meal or something else, how much of it, and a picture if you like. Only you see it, apart from the name of a meal you had with your partner, and their part of a plate you shared.
   import { mealOf, type Meal } from '../core/food.svelte';
-  import { fullName, logged, myTimes, numbers, pictureUrl, planned } from '../core/meals.svelte';
+  import { fullName, logged, myTimes, numbers, pictureUrl, planned, plateFor } from '../core/meals.svelte';
   import { shrink } from '../core/photos';
   import { data, today } from '../core/store.svelte';
   import type { MealLog, MealOffer, Plate, SharedPlate } from '../core/types';
@@ -11,7 +11,7 @@
   // What one whole portion holds.
   interface Base { meal_id: string | null; name: string; kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null }
   interface Draft {
-    old: MealLog | null; date: string; time_id: string | null; time_name: string; plan: Base | null; what: 'plan' | 'other'; was: Base | null; meal_id: string; name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null;
+    old: MealLog | null; date: string; time_id: string | null; time_name: string; plan: Base | null; what: 'plan' | 'other' | 'skip'; was: Base | null; meal_id: string; name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null;
     who: string; together: boolean; show: boolean; shared: boolean; share: SharedPlate['part']; offer: MealOffer | null; extra: string; // who: the partner it can be with. show: they may see the picture. shared: the figures are of one plate for two, and share is your part of it
     amount: MealLog['amount']; picture: Blob | null | undefined; url: string; wrong: string; busy: boolean;
     first: string; loading: boolean; coming: Promise<unknown> | null; // first: what was typed when it opened. loading: a picture is being made ready. coming: your partner's picture
@@ -26,7 +26,7 @@
   }
   // A meal your partner says you had together. The amount and the figures are your own, and start as your part if you shared a plate.
   export function openOffer(offer: MealOffer) {
-    const mine = myTimes().find(t => t.id === offer.time_id), taken = !!mine && !!logged(offer.date, mine.id), time = taken ? undefined : mine;
+    const mine = myTimes().find(t => t.id === offer.time_id), there = mine && logged(offer.date, mine.id), taken = !!there && !there.skipped, time = taken ? undefined : mine;
     begin(null, offer.date, time?.id || null, time?.name || 'Extra', offer);
     const now = open.now!;
     if (taken) now.extra = `You already logged ${lower(mine.name)}, so this goes in as something extra.`;
@@ -47,13 +47,13 @@
   }
   export const editLog = (log: MealLog) => begin(log, log.date, log.time_id, log.time_name);
   function begin(old: MealLog | null, date: string, time_id: string | null, time_name: string, offer: MealOffer | null = null) {
-    const whole = (n?: number | null) => n === null || n === undefined ? null : n / BY[old!.amount];
-    const was = old && { meal_id: old.meal_id, name: old.name, kcal: whole(old.kcal), protein_g: whole(old.protein_g), carbs_g: whole(old.carbs_g), fat_g: whole(old.fat_g) };
-    const now = time_id ? planned(date, time_id) : undefined, meal = mealOf(now?.meal_id);
-    const plan = old?.planned ? was : meal && now?.plate ? { meal_id: meal.id, name: fullName(meal, now.plate.side), ...figures(meal, now.plate) } : null;
-    const from = offer || (old && !old.planned ? old : null), other = !!from && !(offer && plan?.meal_id && plan.meal_id === offer.meal_id), listed = mealOf(from?.meal_id)?.id || '', typed = !other || listed ? null : old ? old.with && old.plate || old : numbers() ? offer?.figures : null;
+    const whole = (n?: number | null) => n === null || n === undefined ? null : n / BY[old!.amount], had = old?.skipped ? null : old; // a skipped one says nothing about what they had
+    const was = had && { meal_id: had.meal_id, name: had.name, kcal: whole(had.kcal), protein_g: whole(had.protein_g), carbs_g: whole(had.carbs_g), fat_g: whole(had.fat_g) };
+    const now = time_id ? planned(date, time_id) : undefined, meal = mealOf(now?.meal_id || (old?.skipped ? old.meal_id : null)), plate = now?.plate || old?.skipped && meal && plateFor(meal);
+    const plan = had?.planned ? was : meal && plate ? { meal_id: meal.id, name: fullName(meal, plate.side), ...figures(meal, plate) } : null;
+    const from = offer || (had && !had.planned ? had : null), other = !!from && !(offer && plan?.meal_id && plan.meal_id === offer.meal_id), listed = mealOf(from?.meal_id)?.id || '', typed = !other || listed ? null : had ? had.with && had.plate || had : numbers() ? offer?.figures : null;
     open.now = {
-      old, date, time_id, time_name, plan, was, what: other || !plan ? 'other' : 'plan', meal_id: other ? listed : '', name: other && !listed ? from!.name.slice(0, 60) : '',
+      old, date, time_id, time_name, plan, was, what: old?.skipped ? 'skip' : other || !plan ? 'other' : 'plan', meal_id: other ? listed : '', name: other && !listed ? from!.name.slice(0, 60) : '',
       kcal: typed?.kcal ?? null, protein: typed?.protein_g ?? null, carbs: typed?.carbs_g ?? null, fat: typed?.fat_g ?? null,
       who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, shared: !!(old?.with && old.plate), share: old?.plate?.part || 'half', offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false, first: '', loading: false, coming: null
     };
@@ -64,7 +64,7 @@
 
 <script lang="ts">
   import { library } from '../core/food.svelte';
-  import { AMOUNTS, plateFor, removeLog, saveLog, settings } from '../core/meals.svelte';
+  import { AMOUNTS, removeLog, saveLog, settings } from '../core/meals.svelte';
   import { addDays, niceDay } from '../core/store.svelte';
   import { listWords } from '../core/words';
   import Choice from '../parts/Choice.svelte';
@@ -109,9 +109,19 @@
     for (const [n, most, words] of [[d.protein, 500, 'protein'], [d.carbs, 1000, 'carbs'], [d.fat, 500, 'fat']] as [number | null, number, string][]) if (n !== null && !(n >= 0 && n <= most)) return `Enter ${words} as one number from 0 to ${most} g, or leave it empty.`;
     return { meal_id: null, name: d.name.trim(), kcal: d.kcal, protein_g: d.protein, carbs_g: d.carbs, fat_g: d.fat };
   }
+  // Only a record. It takes the place of what was logged, with its picture.
+  async function skip(d: Draft) {
+    const { old, plan, time_name } = d;
+    Object.assign(d, { busy: true, wrong: '' });
+    await saveLog({ id: old?.id || newID(), date: d.date, time_id: d.time_id, time_name, planned: !!plan, meal_id: plan?.meal_id || null, name: plan?.name || time_name, amount: 'all', kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, plate: null, photo: null,
+      with: null, share_photo: false, partner_first: !!old?.partner_first, skipped: true, ...(old?.offer && { offer: old.offer }) }, old && pictureUrl(old) ? null : undefined);
+    toast(old ? 'Entry updated' : `${time_name} marked as skipped`);
+    closeSheet('log');
+  }
   async function keep(event: SubmitEvent) {
     event.preventDefault();
     if (!d || d.busy || d.loading) return;
+    if (d.what === 'skip') return skip(d);
     const whole = base(d);
     if (typeof whole === 'string') { d.wrong = whole; return; }
     // Nobody who said yes to the health question gets figures, also not in what is kept.
@@ -141,9 +151,10 @@
   {#if d.time_id || d.old}<p class="muted">{niceDay(d.date)}</p>{:else}<label class="field-l">Which day<select bind:value={d.date} class="input">{#each days as day (day)}<option value={day}>{niceDay(day)}</option>{/each}</select></label>{/if}
   {#if d.extra}<p class="note info">{d.extra}</p>{/if}
   <section class="slab"><h3>What did you have?</h3>
-    {#if d.plan}<div role="radiogroup" aria-label="What you had" class="rule">
-      <Radio name={d.plan.name} about={quiet || d.plan.kcal === null ? 'The planned meal' : `The planned meal, ${Math.round(d.plan.kcal / 10) * 10} kcal`} on={d.what === 'plan'} pick={() => { d.what = 'plan'; }} />
-      <Radio name="Something else" on={d.what === 'other'} pick={() => { d.what = 'other'; }} /></div>{/if}
+    {#if d.plan || d.time_id && !d.offer}<div role="radiogroup" aria-label="What you had" class="rule">
+      {#if d.plan}<Radio name={d.plan.name} about={quiet || d.plan.kcal === null ? 'The planned meal' : `The planned meal, ${Math.round(d.plan.kcal / 10) * 10} kcal`} on={d.what === 'plan'} pick={() => { d.what = 'plan'; }} />{/if}
+      <Radio name={d.plan ? 'Something else' : 'I had something'} on={d.what === 'other'} pick={() => { d.what = 'other'; }} />
+      {#if d.time_id && !d.offer}<Radio name="I skipped it" about={quiet ? 'Your other meals stay as they are' : 'It counts as 0 kcal, and your other meals stay as they are'} on={d.what === 'skip'} pick={() => { d.what = 'skip'; d.wrong = ''; }} />{/if}</div>{/if}
     {#if d.what === 'other'}
       <label class="field-l">A meal from the list<select bind:value={d.meal_id} class="input"><option value="">Not on the list</option>{#each list as m (m.id)}<option value={m.id}>{m.short_name}</option>{/each}</select></label>
       {#if !d.meal_id}<label class="field-l">What was it?<input bind:value={d.name} maxlength="60" autocomplete="off" placeholder="Jollof and chicken, for example" class="input" /></label>
@@ -152,7 +163,7 @@
           <div class="three">{@render grams('Protein', 500, () => d.protein, n => { d.protein = n; })}{@render grams('Carbs', 1000, () => d.carbs, n => { d.carbs = n; })}{@render grams('Fat', 500, () => d.fat, n => { d.fat = n; })}</div>
           <p class="sm muted">{split ? 'For the whole plate, in grams.' : 'In grams, for example from the packet.'} Leave empty what you don't know.</p>{/if}{/if}{/if}
     {#if d.what === 'plan' || d.meal_id}<div class="stack" style="gap:8px"><p class="b">How much of it?</p><Choice label="How much" options={Object.entries(AMOUNTS).map(([key, [words]]) => [key as MealLog['amount'], words])} value={d.amount} pick={v => { d.amount = v; }} /></div>{/if}</section>
-  {#if d.who}<section class="slab"><SwitchRow name="{d.who} had it too" about={first ? `They logged it first, so they have it in their day.` : `They can add it to their own day with one tap. They see the meal and the time${split ? ', and their part of the plate' : ', not how much you had or your calories'}.`} on={d.together} toggle={() => { d.together = !d.together; }} />
+  {#if d.what !== 'skip'}{#if d.who}<section class="slab"><SwitchRow name="{d.who} had it too" about={first ? `They logged it first, so they have it in their day.` : `They can add it to their own day with one tap. They see the meal and the time${split ? ', and their part of the plate' : ', not how much you had or your calories'}.`} on={d.together} toggle={() => { d.together = !d.together; }} />
     {#if typed && d.together && !first && !quiet}<SwitchRow name="We shared one plate" about="Enter the whole plate above. {d.who}'s part is filled in for them, so they see those figures." on={d.shared} toggle={() => { d.shared = !d.shared; }} />
       {#if split}<div class="stack" style="gap:8px"><p class="b">Your part of the plate</p><Choice label="Your part of the plate" options={PARTS} value={d.share} pick={v => { d.share = v; }} />
         <p class="sm muted" aria-live="polite">{mine.length ? `${listWords(mine)} ${mine.length === 1 && d.kcal === null ? 'goes' : 'go'} in your day. The rest is filled in for ${d.who}.` : 'Fill in the calories or grams above to divide them.'}</p></div>{/if}{/if}</section>{/if}
@@ -160,7 +171,7 @@
     {#if d.url}<img src={d.url} alt="What you had" class="log-photo" />{/if}
     <div class={{ pair: !!d.url }}><label class="btn {d.url ? 'quiet' : 'soft'} file"><input type="file" accept="image/*" onchange={add} disabled={d.loading} />{d.loading ? 'Getting it ready' : d.url ? 'Change picture' : 'Add a picture'}</label>{#if d.url}<button type="button" onclick={drop} class="btn quiet">Remove picture</button>{/if}</div>
     {#if d.url && d.together && !first}<SwitchRow name="Show {d.who} this picture" about="They can keep it with their own entry." on={d.show} toggle={() => { d.show = !d.show; }} />{/if}
-    <p class="sm muted">Optional. Only you can see your pictures{d.together && !first ? ', unless you show one here' : ''}, and they come with you to a new phone. The app doesn't guess calories from them.</p></section>
+    <p class="sm muted">Optional. Only you can see your pictures{d.together && !first ? ', unless you show one here' : ''}, and they come with you to a new phone. The app doesn't guess calories from them.</p></section>{/if}
   <p role="alert" class="err">{d.wrong}</p>
   <button type="submit" disabled={d.busy || d.loading} class="btn big">{d.old ? 'Save changes' : 'Save'}</button>
   {#if d.old}<button type="button" onclick={remove} class="btn danger">Delete this entry</button>{/if}

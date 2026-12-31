@@ -1,7 +1,7 @@
 <script lang="ts">
   // What was logged on a day, next to what the plan adds up to.
   import { mealOf } from '../core/food.svelte';
-  import { loggedCount, logsOn, myTimes, numbers, plannedOn, platesOn, settings, target, total } from '../core/meals.svelte';
+  import { loggedWords, logsOn, numbers, plannedOn, platesOn, settings, target, total } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import { listWords, plural } from '../core/words';
   import { openFood } from './food.svelte';
@@ -9,7 +9,7 @@
   const plates = $derived(platesOn(day)), eaten = $derived(logsOn(day)), planKcal = $derived(total(plates, 'kcal')), kcal = $derived(total(eaten, 'kcal')), planProtein = $derived(total(plates, 'protein_g')), protein = $derived(total(eaten, 'protein_g'));
   const goal = $derived(target()), blank = $derived(eaten.filter(l => l.kcal === null).length), unknown = $derived(eaten.filter(l => l.protein_g === null || l.carbs_g === null || (l.fat_g ?? null) === null).length), gap = $derived(goal ? goal - planKcal : 0);
   const hadCarbs = $derived(total(eaten, 'carbs_g')), hadFat = $derived(total(eaten, 'fat_g')), carbs = $derived(total(plates, 'carbs_g')), limit = $derived(data.meals?.carb_limit_g), share = (n: number, of: number) => `${Math.min(100, n / Math.max(1, of) * 100)}%`;
-  const count = $derived(eaten.length ? `${loggedCount(day)} of ${plural(myTimes().length, 'meal')} logged.` : `${plural(plates.length, 'meal')} planned.`), title = $derived(day === today() ? 'Your day' : 'This day');
+  const count = $derived(eaten.length ? `${loggedWords(day)}.` : `${plural(plates.length, 'meal')} planned.`), title = $derived(day === today() ? 'Your day' : 'This day');
   const part = $derived(listWords([...new Set(plannedOn(day).filter(m => m.plate).map(m => mealOf(m.meal_id)).filter(m => m?.unknown).map(m => m!.short_name))]));
 </script>
 

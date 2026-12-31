@@ -45,6 +45,7 @@ type mealLogReply struct {
 	Carbs    *int    `json:"carbs_g"`
 	Fat      *int    `json:"fat_g"`
 	Photo    *string `json:"photo"`
+	Skipped  bool    `json:"skipped"`
 
 	Plate        *store.Plate `json:"plate"`
 	With         *string      `json:"with"`
@@ -115,6 +116,7 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 		SharePhoto  *bool        `json:"share_photo"`
 		Offer       *string      `json:"offer"`
 		Plate       *store.Plate `json:"plate"`
+		Skipped     bool         `json:"skipped"`
 	}
 	if err := read(r, &in); err != nil {
 		return err
@@ -149,6 +151,11 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 			"plate", "Send the figures of the whole plate and of the part they had. Only for a meal they typed in.")
 	}
 	together := store.Together{With: in.WithPartner, SharePhoto: in.SharePhoto}
+	if in.Skipped {
+		none := func(n *int) bool { return n != nil && *n == 0 }
+		check(in.TimeID != nil && in.Plate == nil && none(in.Kcal) && none(in.Protein) && none(in.Carbs) && none(in.Fat), "skipped", "Send one of their meal times, 0 for every figure and no plate.")
+		together.With, together.SharePhoto = new(bool), nil // nobody had it together
+	}
 	if in.Offer != nil {
 		offer, err := uuid.Parse(*in.Offer)
 		check(err == nil && len(*in.Offer) == 36, "offer", "Use the ID of the offer, or null.")
@@ -157,7 +164,7 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 	if len(wrong) > 0 {
 		return invalid(wrong...)
 	}
-	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs, Fat: in.Fat, Plate: in.Plate}, together)
+	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs, Fat: in.Fat, Plate: in.Plate, Skipped: in.Skipped}, together)
 	if errors.Is(err, store.ErrTaken) {
 		return idTaken
 	} else if err != nil {
