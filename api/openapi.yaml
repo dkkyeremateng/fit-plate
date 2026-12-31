@@ -1476,6 +1476,7 @@ paths:
                 plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
                 offer: { type: string, nullable: true, description: The ID from the partner's notes that this log answers. They aren't asked again. }
                 skipped: { type: boolean, description: 'They didn''t have this meal. It needs a `time_id`, 0 for every figure and no `plate`. `meal_id` and `name` are of the planned meal. Its picture goes, and `with_partner` counts as false.' }
+                eaten_at: { type: integer, nullable: true, minimum: 0, maximum: 1439, description: 'When they finished eating, in minutes after midnight. Ask someone who fasts and logs a meal outside their eating hours. Left out counts as null.' }
       responses:
         '204': { description: Saved }
         default: { $ref: '#/components/responses/Problem' }
@@ -3104,6 +3105,17 @@ components:
         hours: { $ref: '#/components/schemas/Hours' }
         fast_hours: { type: integer, enum: [0, 12, 14, 16, 20], description: 0 stops it. }
         eating_from: { type: integer, minimum: 240, maximum: 1200, description: Minutes after midnight. }
+        later_start: { nullable: true, allOf: [{ $ref: '#/components/schemas/LaterStart' }] }
+    LaterStart:
+      type: object
+      description: |
+        One day they start eating later than `eating_from`, to get their full fast after a late meal. Only when they ask for it. They still get all their eating hours that day.
+        For today or tomorrow, and never longer than their fast. Null takes it away, and so does another fast or another usual start.
+      required: [date, from]
+      additionalProperties: false
+      properties:
+        date: { type: string, format: date }
+        from: { type: integer, minimum: 0, maximum: 1439, description: Minutes after midnight. }
     Plate:
       type: object
       nullable: true
@@ -3140,7 +3152,7 @@ components:
         fat_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
     MealLog:
       type: object
-      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, skipped, plate, with, share_photo, partner_first]
+      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, skipped, eaten_at, plate, with, share_photo, partner_first]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         date: { type: string, format: date }
@@ -3156,6 +3168,7 @@ components:
         fat_g: { type: integer, nullable: true }
         photo: { type: string, nullable: true, description: Changes with every new picture. }
         skipped: { type: boolean, description: They didn't have it. Never show it as something they ate. }
+        eaten_at: { type: integer, nullable: true, description: 'Minutes after midnight, when they said so.' }
         plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
         with: { type: string, nullable: true, description: The name of the partner you had it with. }
         share_photo: { type: boolean, description: That partner may see the picture. }
@@ -3167,7 +3180,7 @@ components:
         today: { type: string, format: date }
         settings:
           type: object
-          required: [health_condition, sex, birth_year, height_cm, activity, weight_goal, kcal_target, kcal_by_hand, kcal_floor, hide_kcal, eating_plans, avoid, meal_times, hours, fast_hours, eating_from]
+          required: [health_condition, sex, birth_year, height_cm, activity, weight_goal, kcal_target, kcal_by_hand, kcal_floor, hide_kcal, eating_plans, avoid, meal_times, hours, fast_hours, eating_from, later_start]
           properties:
             health_condition: { type: boolean, nullable: true, description: Null until they answer. }
             sex: { type: string, nullable: true }
@@ -3185,6 +3198,7 @@ components:
             hours: { $ref: '#/components/schemas/Hours' }
             fast_hours: { type: integer, nullable: true }
             eating_from: { type: integer, nullable: true }
+            later_start: { nullable: true, allOf: [{ $ref: '#/components/schemas/LaterStart' }] }
         numbers: { type: boolean, description: 'False after a yes to the health question, or when they chose to hide calories.' }
         day: { $ref: '#/components/schemas/DayFigures' }
         carb_limit_g: { type: integer, nullable: true }

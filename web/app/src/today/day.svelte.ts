@@ -38,15 +38,15 @@ const ahead = $derived.by((): Record<string, string> => {
 export function dayItems(day: string): Item[] {
   const items: Item[] = [], now = today(), usual = workoutAt();
   if (ready()) {
-    const hours = mealHours();
+    const hours = mealHours(day);
     for (const t of myTimes()) {
       const log = logged(day, t.id), plan = planned(day, t.id);
       if (day < now && !log && !plan) continue; // from before there was a plan
-      items.push({ kind: 'meal', id: t.id, at: hours[t.id], name: t.name, meal: mealOf(plan?.meal_id), log, done: !!log });
+      items.push({ kind: 'meal', id: t.id, at: log?.eaten_at ?? hours[t.id], name: t.name, meal: mealOf(plan?.meal_id), log, done: !!log });
     }
     // Nobody said when they had something extra, so it comes after the last meal they logged.
     const last = Math.max(540, ...items.filter(x => x.done).map(x => x.at));
-    extrasOn(day).forEach((log, i) => items.push({ kind: 'extra', id: log.id, at: last + 20 + i * 10, log, done: true }));
+    extrasOn(day).forEach((log, i) => items.push({ kind: 'extra', id: log.id, at: log.eaten_at ?? last + 20 + i * 10, log, done: true }));
   }
   const did = day === now ? !underWay() && doneToday() : [...justDone(), ...data.history.list].find(w => w.performed_on === day), lift = { kind: 'workout' as const, id: 'workout' };
   if (did) items.push({ ...lift, at: !did.finished_at ? usual : dayOf(did.finished_at) > day ? 1439 : Math.max(300, minuteOf(did.finished_at) - 30), done: true, state: 'done', name: did.name, label: did.label, did });

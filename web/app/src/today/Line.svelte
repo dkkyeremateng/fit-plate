@@ -7,7 +7,7 @@
   import Now from './Now.svelte';
   import Row from './Row.svelte';
   let { day }: { day: string } = $props();
-  const items = $derived(dayItems(day)), here = $derived(day === today()), now = $derived(here ? nowItem(items) : null), minute = $derived(minuteNow()), eat = $derived(eatingHours());
+  const items = $derived(dayItems(day)), here = $derived(day === today()), now = $derived(here ? nowItem(items) : null), minute = $derived(minuteNow()), eat = $derived(eatingHours(day));
   // Where the mark goes: before the fast that is running, before the first thing still to come, or at the end.
   const mark = $derived.by(() => {
     if (!here) return -2;

@@ -568,3 +568,42 @@ func TestSkippedMealInTheKitchen(t *testing.T) {
 	same(t, "the pot is still to come", []any{got.at("2026-03-03", "lunch"), got.at("2026-03-04", "lunch")}, []any{testID(1), testID(1)})
 	same(t, "what she skipped stays", got.get("logs", 0, "meal_id"), old)
 }
+
+// When someone who fasts ate late, and the one day they start later because of it.
+func TestLateMeal(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-02T18:00:00Z")
+	ama := a.add("Ama", "Africa/Accra")
+	ama.sets(obj{"health_condition": false, "birth_year": 1992, "hide_kcal": false})
+	late := func(date string, from int) obj { return obj{"later_start": obj{"date": date, "from": from}} }
+	ama.refused(422, "invalid", "PATCH", "/v1/meals/settings", late("2026-03-03", 810), "later_start")
+	got := ama.sets(obj{"fast_hours": 20, "eating_from": 720})
+	same(t, "as usual", got.get("settings", "later_start"), nil)
+
+	dinner := obj{"date": "2026-03-02", "time_id": "dinner", "time_name": "Dinner", "planned": false, "meal_id": nil, "name": "Jollof", "amount": "all", "kcal": nil, "protein_g": nil, "carbs_g": nil}
+	path := "/v1/meals/logs/" + testID(1)
+	ama.want(204, "PUT", path, but(dinner, obj{"eaten_at": 1050}))
+	same(t, "half past five", ama.meals().get("logs", 0, "eaten_at"), 1050.0)
+	ama.refused(422, "invalid", "PUT", path, but(dinner, obj{"eaten_at": 1440}), "eaten_at")
+	ama.want(204, "PUT", path, dinner)
+	same(t, "not said", ama.meals().get("logs", 0, "eaten_at"), nil)
+	ama.want(204, "PUT", path, but(dinner, obj{"skipped": true, "eaten_at": 1050, "kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0}))
+	same(t, "nothing was eaten", ama.meals().get("logs", 0, "eaten_at"), nil)
+
+	for name, x := range map[string]obj{"earlier than usual": late("2026-03-03", 720), "longer than the fast": late("2026-03-03", 1200), "too far ahead": late("2026-03-04", 810), "yesterday": late("2026-03-01", 810), "a word": {"later_start": "13:30"}, "half": {"later_start": obj{"date": "2026-03-03"}}} {
+		t.Run(name, func(t *testing.T) { ama.refused(422, "invalid", "PATCH", "/v1/meals/settings", x, "later_start") })
+	}
+	want := obj{"date": "2026-03-03", "from": 810.0}
+	same(t, "tomorrow at half past one", ama.sets(late("2026-03-03", 810)).get("settings", "later_start"), want)
+	same(t, "other settings leave it", ama.sets(obj{"hide_kcal": true}).get("settings", "later_start"), want)
+	same(t, "the usual start stays", ama.meals().get("settings", "eating_from"), 720.0)
+	a.at("2026-03-04T08:00:00Z")
+	same(t, "the fast after that day counts from it", ama.meals().get("settings", "later_start"), want)
+	a.at("2026-03-05T08:00:00Z")
+	same(t, "over", ama.meals().get("settings", "later_start"), nil)
+	for name, x := range map[string]obj{"taken back": {"later_start": nil}, "another start": {"eating_from": 780}, "another fast": {"fast_hours": 16, "eating_from": 720}, "no fast": {"fast_hours": 0}} {
+		ama.sets(obj{"fast_hours": 20, "eating_from": 720})
+		ama.sets(late("2026-03-05", 810))
+		same(t, name, ama.sets(x).get("settings", "later_start"), nil)
+	}
+}

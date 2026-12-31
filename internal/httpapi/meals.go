@@ -139,6 +139,21 @@ type settingsReply struct {
 	Hours      map[string]int `json:"hours"`
 	FastHours  *int           `json:"fast_hours"`
 	EatingFrom *int           `json:"eating_from"`
+	Later      *laterStart    `json:"later_start"`
+}
+
+// laterStart is one day someone starts eating later, after a late meal the evening before.
+type laterStart struct {
+	Date string `json:"date"`
+	From int    `json:"from"`
+}
+
+// laterOf still has the one of yesterday, because the fast after that day counts from it.
+func laterOf(p store.FoodProfile, today string) *laterStart {
+	if p.LaterOn == nil || p.LaterFrom == nil || *p.LaterOn < training.AddDays(today, -1) {
+		return nil
+	}
+	return &laterStart{*p.LaterOn, *p.LaterFrom}
 }
 
 type plannedMeal struct {
@@ -293,7 +308,7 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 		return err
 	}
 	out := mealsReply{Today: t.Today, Numbers: !value(p.Health) && !p.HideKcal, Weeks: []mealWeek{}, Sizes: map[string]sizeReply{},
-		Settings: settingsReply{p.Health, p.Sex, p.BirthYear, p.HeightCm, p.Activity, p.Goal, p.Kcal, p.ByHand, meals.Floor(p.Male(), 0), p.HideKcal, p.Plans, p.Avoid, p.Times, p.Hours, p.FastHours, p.EatingFrom}}
+		Settings: settingsReply{p.Health, p.Sex, p.BirthYear, p.HeightCm, p.Activity, p.Goal, p.Kcal, p.ByHand, meals.Floor(p.Male(), 0), p.HideKcal, p.Plans, p.Avoid, p.Times, p.Hours, p.FastHours, p.EatingFrom, laterOf(p, t.Today)}}
 	if limit := meals.Combine(p.Plans).Carbs; limit > 0 {
 		n := int(limit)
 		out.Carbs = &n
@@ -394,6 +409,7 @@ type settingsInput struct {
 	Hours      *map[string]int `json:"hours"`
 	FastHours  *int            `json:"fast_hours"` // 0 stops it
 	EatingFrom *int            `json:"eating_from"`
+	Later      json.RawMessage `json:"later_start"` // null takes it away
 }
 
 // put changes a profile, and lists what can't be used.
@@ -461,6 +477,20 @@ func (s *server) put(in settingsInput, u store.User, p *store.FoodProfile, kg fl
 	if in.EatingFrom != nil && check(p.FastHours != nil && *in.EatingFrom >= 4*60 && *in.EatingFrom <= 20*60, "eating_from", "Use minutes after midnight from 240 to 1200, with a fast.") {
 		p.EatingFrom = in.EatingFrom
 	}
+	if in.FastHours != nil || in.EatingFrom != nil {
+		p.LaterOn, p.LaterFrom = nil, nil
+	}
+	if in.Later != nil {
+		var later *laterStart
+		err, today := json.Unmarshal(in.Later, &later), s.today(u)
+		if p.LaterOn, p.LaterFrom = nil, nil; later != nil || err != nil {
+			// Never longer than the fast they chose. A meal at midnight is the latest one it can count from.
+			good := err == nil && p.FastHours != nil && p.EatingFrom != nil && (later.Date == today || later.Date == training.AddDays(today, 1)) && later.From > *p.EatingFrom && later.From < *p.FastHours*60
+			if check(good, "later_start", "Use today or tomorrow, and minutes after midnight between your usual start and the end of a full fast.") {
+				p.LaterOn, p.LaterFrom = &later.Date, &later.From
+			}
+		}
+	}
 	settle(p, known, adult, low)
 	return wrong
 }
@@ -487,6 +517,9 @@ func settle(p *store.FoodProfile, known, adult, low bool) {
 		if fast, _ := meals.FindFast(*p.FastHours); !adult || low || fast.Strict && strictClash(*p) {
 			p.FastHours, p.EatingFrom = nil, nil
 		}
+	}
+	if p.FastHours == nil {
+		p.LaterOn, p.LaterFrom = nil, nil
 	}
 	for id := range p.Hours {
 		if id != workoutAt && !slices.ContainsFunc(p.Times, func(t meals.Time) bool { return t.ID == id }) {

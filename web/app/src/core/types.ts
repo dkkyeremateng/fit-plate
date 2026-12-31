@@ -62,10 +62,11 @@ export interface Pot { meal_id: string; cook_on: string; scale: number; uses: Us
 // skipped: they didn't have it, and every figure is 0.
 // Everything after `photo` is missing in what a phone kept from before it was there.
 export interface MealLog { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null;
-  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean }
+  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean; eaten_at?: number | null } // eaten_at: minutes after midnight, when someone who fasts said so
 export interface MealSettings {
   health_condition: boolean | null; sex: string | null; birth_year: number | null; height_cm: number | null; activity: string | null; weight_goal: string; kcal_target: number | null; kcal_by_hand: boolean; kcal_floor: number;
   hide_kcal: boolean; eating_plans: string[]; avoid: string[]; meal_times: MealTime[]; hours: Record<string, number>; fast_hours: number | null; eating_from: number | null;
+  later_start?: { date: string; from: number } | null; // one day they start eating later, after a late meal. Not in an answer kept from before it was there
 }
 export interface Figures { kcal: number; protein_g: number; fat_g: number; carbs_g: number }
 export interface CheckIn { state: 'care' | 'none' | 'low' | 'waiting' | 'data' | 'ready'; due_on: string | null; recent_days: number; earlier_days: number; weekly_kg: number; from_kcal: number; to_kcal: number; why: string | null; see: string | null }

@@ -34,6 +34,8 @@ type FoodProfile struct {
 	Hours      map[string]int // minutes after midnight, for what they moved
 	FastHours  *int
 	EatingFrom *int
+	LaterOn    *string // one day they start eating later than that, after a late meal
+	LaterFrom  *int
 }
 
 // Male is for the formula and the lowest target.
@@ -269,13 +271,13 @@ func (t *Table) fill() {
 	}
 }
 
-const profileColumns = "user_id, health_condition, sex, birth_year, height_cm, activity, weight_goal, kcal_target, kcal_by_hand, hide_kcal, eating_plans, carbs_since, avoid, meal_times, hours, fast_hours, eating_from"
+const profileColumns = "user_id, health_condition, sex, birth_year, height_cm, activity, weight_goal, kcal_target, kcal_by_hand, hide_kcal, eating_plans, carbs_since, avoid, meal_times, hours, fast_hours, eating_from, later_on, later_from"
 
 func readProfile(ctx context.Context, q querier, userID string) (FoodProfile, error) {
 	var p FoodProfile
 	var plans, avoid, times, hours string
 	err := q.QueryRowContext(ctx, "SELECT "+profileColumns+" FROM food_profiles WHERE user_id = ?", userID).Scan(&p.UserID, &p.Health, &p.Sex, &p.BirthYear, &p.HeightCm, &p.Activity, &p.Goal, &p.Kcal, &p.ByHand, &p.HideKcal,
-		&plans, &p.CarbsSince, &avoid, &times, &hours, &p.FastHours, &p.EatingFrom)
+		&plans, &p.CarbsSince, &avoid, &times, &hours, &p.FastHours, &p.EatingFrom, &p.LaterOn, &p.LaterFrom)
 	if errors.Is(err, sql.ErrNoRows) {
 		return FoodProfile{UserID: userID, Goal: meals.Hold, Plans: []string{}, Avoid: []string{}, Times: meals.FirstTimes(), Hours: map[string]int{}}, nil
 	} else if err != nil {
@@ -286,8 +288,8 @@ func readProfile(ctx context.Context, q querier, userID string) (FoodProfile, er
 
 func saveProfile(ctx context.Context, tx *sql.Tx, p FoodProfile) error {
 	list := func(v any) string { raw, _ := json.Marshal(v); return string(raw) } // plain values always encode
-	_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO food_profiles ("+profileColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		p.UserID, p.Health, p.Sex, p.BirthYear, p.HeightCm, p.Activity, p.Goal, p.Kcal, p.ByHand, p.HideKcal, list(p.Plans), p.CarbsSince, list(p.Avoid), list(p.Times), list(p.Hours), p.FastHours, p.EatingFrom)
+	_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO food_profiles ("+profileColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		p.UserID, p.Health, p.Sex, p.BirthYear, p.HeightCm, p.Activity, p.Goal, p.Kcal, p.ByHand, p.HideKcal, list(p.Plans), p.CarbsSince, list(p.Avoid), list(p.Times), list(p.Hours), p.FastHours, p.EatingFrom, p.LaterOn, p.LaterFrom)
 	return err
 }
 
@@ -628,6 +630,7 @@ type MealLog struct {
 	Fat      *int
 	Photo    *string // its tag. Nil means there is none
 	Skipped  bool    // they didn't have it, and all figures are 0
+	EatenAt  *int    // minutes after midnight, when someone who fasts said so
 
 	Plate        *Plate  // they ate from one plate with that partner
 	With         *string // the name of the partner they had it with, or nil
@@ -635,7 +638,7 @@ type MealLog struct {
 	PartnerFirst bool    // the partner logged it first, so they aren't asked about this one
 }
 
-const logColumns = `l.id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, p.tag, skipped, share_photo, with_answered = 2, plate,
+const logColumns = `l.id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, p.tag, skipped, eaten_at, share_photo, with_answered = 2, plate,
 	(SELECT u.name FROM partnerships k JOIN users u ON u.id = CASE k.user_a_id WHEN l.user_id THEN k.user_b_id ELSE k.user_a_id END WHERE k.id = l.with_link)`
 
 // MealLogs reads what someone ate from one day up to another, newest day first. Only ever for the person themselves.
@@ -644,7 +647,7 @@ func (s *Store) MealLogs(ctx context.Context, userID, from, before string) ([]Me
 	return list, each(ctx, s.db, func(r *sql.Rows) error {
 		var l MealLog
 		var plate *string
-		err := r.Scan(&l.ID, &l.Date, &l.TimeID, &l.TimeName, &l.Planned, &l.MealID, &l.Name, &l.Amount, &l.Kcal, &l.Protein, &l.Carbs, &l.Fat, &l.Photo, &l.Skipped, &l.SharePhoto, &l.PartnerFirst, &plate, &l.With)
+		err := r.Scan(&l.ID, &l.Date, &l.TimeID, &l.TimeName, &l.Planned, &l.MealID, &l.Name, &l.Amount, &l.Kcal, &l.Protein, &l.Carbs, &l.Fat, &l.Photo, &l.Skipped, &l.EatenAt, &l.SharePhoto, &l.PartnerFirst, &plate, &l.With)
 		if err == nil {
 			l.Plate, err = readPlate(plate)
 		}
@@ -681,10 +684,10 @@ func (s *Store) SaveMealLog(ctx context.Context, userID string, l MealLog, t Tog
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO meal_logs (id, user_id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, plate, skipped, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		_, err = tx.ExecContext(ctx, `INSERT INTO meal_logs (id, user_id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, plate, skipped, eaten_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET logged_on = excluded.logged_on, time_id = excluded.time_id, time_name = excluded.time_name, planned = excluded.planned, meal_id = excluded.meal_id, name = excluded.name,
-				amount = excluded.amount, kcal = excluded.kcal, protein_g = excluded.protein_g, carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, plate = excluded.plate, skipped = excluded.skipped, updated_at = excluded.updated_at`,
-			l.ID, userID, l.Date, l.TimeID, l.TimeName, l.Planned, l.MealID, l.Name, l.Amount, l.Kcal, l.Protein, l.Carbs, l.Fat, plate, l.Skipped, s.now())
+				amount = excluded.amount, kcal = excluded.kcal, protein_g = excluded.protein_g, carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, plate = excluded.plate, skipped = excluded.skipped, eaten_at = excluded.eaten_at, updated_at = excluded.updated_at`,
+			l.ID, userID, l.Date, l.TimeID, l.TimeName, l.Planned, l.MealID, l.Name, l.Amount, l.Kcal, l.Protein, l.Carbs, l.Fat, plate, l.Skipped, l.EatenAt, s.now())
 		if err != nil {
 			return err
 		}

@@ -148,17 +148,39 @@ export const fullName = (meal: Meal, side?: string | null) => nameOf(meal, side)
 export const clock = (minute: number) => { const m = ((Math.round(minute) % 1440) + 1440) % 1440, h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
 export const clockWords = (minute: number) => minute === 720 ? '12 noon' : minute === 1440 ? 'midnight' : clock(minute);
 export const minuteNow = () => { const [h, m] = now().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: data.me?.timezone }).split(':').map(Number); return h % 24 * 60 + m; };
-export function eatingHours() {
+// As usual, or on one day. After a late meal they can start later once, and still get all their hours.
+export function eatingHours(day = '') {
   if (!ready()) return null;
-  const { fast_hours, eating_from } = settings(), fast = library()?.fasts.find(f => f.hours === fast_hours);
-  return fast && eating_from !== null ? { from: eating_from, to: Math.min(1440, eating_from + fast.eating_hours * 60) } : null;
+  const { fast_hours, eating_from, later_start } = settings(), fast = library()?.fasts.find(f => f.hours === fast_hours);
+  if (!fast || eating_from === null) return null;
+  const from = day && later_start?.date === day ? later_start.from : eating_from;
+  return { from, to: Math.min(1440, from + fast.eating_hours * 60) };
 }
+const ateAt = (day: string) => logsOn(day).filter(l => !l.skipped && typeof l.eaten_at === 'number').map(l => l.eaten_at!);
+// The last meal after the eating hours of a day, and the first one before them.
+export const ateLate = (day: string) => { const eat = eatingHours(day), last = Math.max(-1, ...ateAt(day)); return eat && last > eat.to ? last : null; };
+export const ateEarly = (day: string) => { const eat = eatingHours(day), first = Math.min(1440, ...ateAt(day)); return eat && first < eat.from ? first : null; };
+const halves = (minutes: number) => { const n = Math.round(minutes / 30); return `${n > 1 ? Math.floor(n / 2) : ''}${n % 2 ? '½' : ''}`; };
+// The fast that is running now, when they ate outside their hours: how long it really is, and what a full one would be.
+export function realFast() {
+  const day = today(), eat = eatingHours(day), minute = minuteNow();
+  if (!eat || minute >= eat.from && minute < eat.to) return null;
+  const morning = minute < eat.from, early = morning ? ateEarly(day) : null, usual = eatingHours()!.from;
+  if (early !== null) return { words: `You ate at ${clockWords(early)} today. Your eating hours still start at ${clockWords(eat.from)}.`, start: null };
+  const evening = morning ? addDays(day, -1) : day, next = addDays(evening, 1), at = ateLate(evening);
+  if (at === null) return null;
+  const { from } = eatingHours(next)!, fast = settings().fast_hours!, full = at + fast * 60 - 1440, when = morning ? 'today' : 'tomorrow', ate = `You last ate at ${clockWords(at)}${morning ? ' yesterday' : ''}`;
+  if (from !== usual) return { words: `${ate}, so you start at ${clockWords(from)} ${when}. After that it is ${clockWords(usual)} again.`, start: { date: next, from: null, name: `Start at ${clockWords(usual)} after all`, about: '' } };
+  return { words: `${ate}, so this fast is about ${halves(1440 - at + from)} hours.`,
+    start: full > usual ? { date: next, from: full, name: `Start later ${when}`, about: `You would eat from ${clockWords(full)}, after a full ${fast} hours. Only that day.` } : null };
+}
+export const startLater = (start: { date: string; from: number | null }) => setMeals({ later_start: start.from === null ? null : { date: start.date, from: start.from } }, start.from === null ? 'You start at your usual time' : `You start at ${clockWords(start.from)}`);
 export const leftWords = (m: number) => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
 const USUAL: Record<string, number> = { breakfast: 450, snack_am: 630, lunch: 780, snack_pm: 960, dinner: 1140, snack_eve: 1230 };
 const usualAt = (t: MealTime) => USUAL[t.id] ?? (t.order < 10 ? 390 : t.order < 30 ? 690 : t.order < 50 ? 1050 : 1260);
-// Everything stays inside the eating hours, with room between meals.
-export function mealHours(): Record<string, number> {
-  const eat = eatingHours(), lo = eat ? eat.from : 300, hi = eat ? eat.to - 30 : 1380, times = myTimes(), own = settings().hours;
+// Everything stays inside the eating hours, with room between meals. As usual, or on one day.
+export function mealHours(day = ''): Record<string, number> {
+  const eat = eatingHours(day), lo = eat ? eat.from : 300, hi = eat ? eat.to - 30 : 1380, times = myTimes(), own = settings().hours;
   const list = times.map(t => ({ id: t.id, at: Math.min(hi, Math.max(lo, own[t.id] ?? usualAt(t))) })).sort((a, b) => a.at - b.at), gap = Math.min(60, (hi - lo) / Math.max(1, times.length - 1));
   list.forEach((x, i) => { if (i) x.at = Math.max(x.at, list[i - 1].at + gap); });
   for (let i = list.length - 1; i >= 0; i--) list[i].at = Math.min(list[i].at, i === list.length - 1 ? hi : list[i + 1].at - gap);

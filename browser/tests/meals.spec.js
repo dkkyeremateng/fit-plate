@@ -352,3 +352,98 @@ test('something extra has nothing to skip, and skipping works without a connecti
   await page.context().setOffline(false);
   await expect.poll(async () => (await logs(ama)).map(l => [l.time_id, l.skipped])).toEqual([['dinner', true]]);
 });
+
+/* ---- Eating outside your hours ---- */
+const setClock = (page, hour, minute, days = 0) => page.evaluate(([h, m, n]) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(h, m, 0, 0); return d.getTime(); }, [hour, minute, days]).then(at => page.clock.setSystemTime(at)).then(() => page.clock.runFor(61_000));
+const fasts = (who, hours, from = 720) => who.api('PATCH', '/v1/meals/settings', { health_condition: false, birth_year: 1992 }).then(() => who.api('PATCH', '/v1/meals/settings', { fast_hours: hours, eating_from: from }));
+
+test('a late dinner shows how long the fast really is, and you can start later once', async ({ ama, open }) => {
+  await fasts(ama, 20);
+  const page = await open(ama), card = page.locator('.fast-card'), later = async () => (await ama.api('GET', '/v1/meals')).settings.later_start;
+  await setClock(page, 17, 35);
+  await tab(page, 'Meals');
+  await expect(card).toContainText('Fasting until 12 noon');
+  await expect(card.getByRole('button')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log dinner' }).click();
+  const when = sheet(page).getByLabel('When did you finish eating?');
+  await expect(when).toHaveValue(/^17:3[5-7]$/);
+  await expect(sheet(page)).toContainText('Your eating hours are 12 noon to 4:00 pm.');
+  await when.fill('23:00');
+  await tap(page, 'Save');
+  await expect(sheet(page).getByRole('alert')).toContainText("It isn't 11:00 pm yet");
+  await when.fill('17:30');
+  await tap(page, 'Save');
+  await expect(card).toContainText('You last ate at 5:30 pm, so this fast is about 18½ hours.');
+  await expect.poll(async () => (await logs(ama)).map(l => [l.time_id, l.eaten_at])).toEqual([['dinner', 1050]]);
+  await expect(card).toContainText('You would eat from 1:30 pm, after a full 20 hours. Only that day.');
+
+  await tab(page, 'Today');
+  await expect(page.locator('.tl.fast.now')).toContainText('You last ate at 5:30 pm');
+  await page.locator('.tl.fast.now button').click();
+  await card.getByRole('button', { name: 'Start later tomorrow' }).click();
+  await expect(card).toContainText('Fasting until 1:30 pm');
+  await expect(card).toContainText('After that it is 12 noon again.');
+  expect(await later()).toMatchObject({ from: 810 });
+  await card.getByRole('button', { name: 'Start at 12 noon after all' }).click();
+  await expect(card).toContainText('Fasting until 12 noon');
+  expect(await later()).toBe(null);
+  await card.getByRole('button', { name: 'Start later tomorrow' }).click();
+  await expect(card).toContainText('Fasting until 1:30 pm');
+  await page.keyboard.press('Escape');
+
+  // The next day: still fasting at noon, all four hours after that, and nothing left of it the day after.
+  await setClock(page, 12, 10, 1);
+  await expect(page.locator('.tl.fast.now')).toContainText('You can eat from 1:30 pm');
+  await setClock(page, 13, 40);
+  await tab(page, 'Meals');
+  await expect(card).toContainText('You can eat until 5:30 pm');
+  await setClock(page, 18, 0);
+  await expect(card).toContainText('Fasting until 12 noon');
+  await expect(card.getByRole('button')).toHaveCount(0);
+});
+
+test('the app only asks when you ate outside your eating hours', async ({ ama, open }) => {
+  await fasts(ama, 16);
+  const page = await open(ama), card = page.locator('.fast-card'), when = sheet(page).getByLabel('When did you finish eating?');
+  await setClock(page, 13, 0);
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await expect(sheet(page).getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(when).toHaveCount(0);
+  await tap(page, 'Save');
+  // In the evening, dinner was at seven after all. Lunch says nothing about when, and can stay like that.
+  await setClock(page, 21, 0);
+  await page.getByRole('button', { name: 'Edit your lunch log' }).click();
+  await expect(when).toHaveValue('');
+  await tap(page, 'Save changes');
+  await page.getByRole('button', { name: 'Log dinner' }).click();
+  await sheet(page).getByRole('radio', { name: /^I skipped it/ }).click();
+  await expect(when).toHaveCount(0);
+  await sheet(page).getByRole('radio').first().click();
+  await when.fill('19:00');
+  await tap(page, 'Save');
+  await expect.poll(async () => (await logs(ama)).map(l => [l.time_id, l.eaten_at]).sort()).toEqual([['dinner', 1140], ['lunch', null]]);
+  await expect(card).not.toContainText('You last ate');
+});
+
+test('on a computer the evening fast stays below a late dinner', async ({ ama, open }) => {
+  await fasts(ama, 20);
+  const { today } = await ama.api('GET', '/v1/meals');
+  await ama.api('PUT', `/v1/meals/logs/${crypto.randomUUID()}`, { date: today, time_id: 'dinner', time_name: 'Dinner', planned: false, meal_id: null, name: 'Jollof rice', amount: 'all', kcal: 340, protein_g: 12, carbs_g: 42, fat_g: 13, eaten_at: 1050 });
+  const page = await open(ama, { viewport: { width: 1280, height: 850 } }), day = page.locator('.cal-day.today'), fast = day.getByRole('button', { name: 'Fasting from 5:30 pm' });
+  await setClock(page, 17, 35);
+  const box = await fast.boundingBox(), dinner = await day.getByRole('button', { name: /Jollof rice/ }).boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(dinner.y + dinner.height);
+  expect(box.height).toBeGreaterThan(24);
+  await fast.click();
+  await expect(page.locator('.fast-card')).toContainText('You last ate at 5:30 pm');
+});
+
+test('without a fast nobody is asked when they ate', async ({ ama, open }) => {
+  const page = await open(ama);
+  await setClock(page, 22, 0);
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Log dinner' }).click();
+  await expect(sheet(page).getByRole('button', { name: 'Save' })).toBeVisible();
+  await expect(sheet(page).getByLabel('When did you finish eating?')).toHaveCount(0);
+});

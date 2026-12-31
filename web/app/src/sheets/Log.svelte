@@ -1,9 +1,9 @@
 <script lang="ts" module>
   // What you had: the planned meal or something else, how much of it, and a picture if you like. Only you see it, apart from the name of a meal you had with your partner, and their part of a plate you shared.
   import { mealOf, type Meal } from '../core/food.svelte';
-  import { fullName, logged, myTimes, numbers, pictureUrl, planned, plateFor } from '../core/meals.svelte';
+  import { clock, eatingHours, fullName, logged, lowWeight, minuteNow, myTimes, numbers, pictureUrl, planned, plateFor } from '../core/meals.svelte';
   import { shrink } from '../core/photos';
-  import { data, today } from '../core/store.svelte';
+  import { addDays, data, today } from '../core/store.svelte';
   import type { MealLog, MealOffer, Plate, SharedPlate } from '../core/types';
   import { ask, closeSheet, openSheet, toast } from '../core/ui.svelte';
   import { newID } from '../core/session.svelte';
@@ -14,6 +14,7 @@
     old: MealLog | null; date: string; time_id: string | null; time_name: string; plan: Base | null; what: 'plan' | 'other' | 'skip'; was: Base | null; meal_id: string; name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null;
     who: string; together: boolean; show: boolean; shared: boolean; share: SharedPlate['part']; offer: MealOffer | null; extra: string; // who: the partner it can be with. show: they may see the picture. shared: the figures are of one plate for two, and share is your part of it
     amount: MealLog['amount']; picture: Blob | null | undefined; url: string; wrong: string; busy: boolean;
+    eaten: string | null; opened: string; // when they finished eating, as in a time box. Null until they touch it. opened: the time it was then
     first: string; loading: boolean; coming: Promise<unknown> | null; // first: what was typed when it opened. loading: a picture is being made ready. coming: your partner's picture
   }
   const open = $state<{ now: Draft | null }>({ now: null });
@@ -37,8 +38,18 @@
   }
   // Nothing, when some food values of the meal aren't known.
   const figures = (meal: Meal, plate: Plate) => meal.unknown ? { kcal: null, protein_g: null, carbs_g: null, fat_g: null } : { kcal: plate.kcal, protein_g: plate.protein_g, carbs_g: plate.carbs_g, fat_g: plate.fat_g };
+  const boxOf = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`, minuteOf = (box: string) => { const [h, m] = box.split(':').map(Number); return h * 60 + m; };
+  // Asked while they fast, or to change what they said: today, or in the morning after.
+  function asksWhen(d: Draft) {
+    if (d.what === 'skip' || !eatingHours() || lowWeight()) return false;
+    if (d.old?.eaten_at != null) return true;
+    const minute = minuteOf(d.opened), eat = eatingHours(today())!;
+    return d.date === today() ? minute < eat.from || minute >= eat.to : d.date === addDays(today(), -1) && minute < eat.from;
+  }
+  // A new one of today starts at the time it is now. Nobody knows when they had an older one.
+  const eatenOf = (d: Draft) => d.eaten ?? (d.old ? d.old.eaten_at != null ? boxOf(d.old.eaten_at) : '' : d.date === today() ? d.opened : '');
   // What would be lost by leaving now.
-  const typedIn = (d: Draft) => [d.meal_id, d.name.trim(), d.kcal, d.protein, d.carbs, d.fat].join('|');
+  const typedIn = (d: Draft) => [d.eaten, d.meal_id, d.name.trim(), d.kcal, d.protein, d.carbs, d.fat].join('|');
   function stay() {
     const d = open.now;
     if (!d || d.busy || typedIn(d) === d.first && !d.loading && !(d.picture && !d.offer) && d.picture !== null) return false;
@@ -55,7 +66,7 @@
     open.now = {
       old, date, time_id, time_name, plan, was, what: old?.skipped ? 'skip' : other || !plan ? 'other' : 'plan', meal_id: other ? listed : '', name: other && !listed ? from!.name.slice(0, 60) : '',
       kcal: typed?.kcal ?? null, protein: typed?.protein_g ?? null, carbs: typed?.carbs_g ?? null, fat: typed?.fat_g ?? null,
-      who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, shared: !!(old?.with && old.plate), share: old?.plate?.part || 'half', offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false, first: '', loading: false, coming: null
+      who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, shared: !!(old?.with && old.plate), share: old?.plate?.part || 'half', offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false, eaten: null, opened: boxOf(minuteNow()), first: '', loading: false, coming: null
     };
     open.now.first = typedIn(open.now);
     openSheet('log', { title: time_name === 'Extra' ? 'Something else you had' : time_name, close: 'Cancel', stay, onClose() { if (open.now?.picture) URL.revokeObjectURL(open.now.url); open.now = null; } });
@@ -64,8 +75,8 @@
 
 <script lang="ts">
   import { library } from '../core/food.svelte';
-  import { AMOUNTS, removeLog, saveLog, settings } from '../core/meals.svelte';
-  import { addDays, niceDay } from '../core/store.svelte';
+  import { AMOUNTS, clockWords, removeLog, saveLog, settings } from '../core/meals.svelte';
+  import { niceDay } from '../core/store.svelte';
   import { listWords } from '../core/words';
   import Choice from '../parts/Choice.svelte';
   import Radio from '../parts/Radio.svelte';
@@ -114,7 +125,7 @@
     const { old, plan, time_name } = d;
     Object.assign(d, { busy: true, wrong: '' });
     await saveLog({ id: old?.id || newID(), date: d.date, time_id: d.time_id, time_name, planned: !!plan, meal_id: plan?.meal_id || null, name: plan?.name || time_name, amount: 'all', kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, plate: null, photo: null,
-      with: null, share_photo: false, partner_first: !!old?.partner_first, skipped: true, ...(old?.offer && { offer: old.offer }) }, old && pictureUrl(old) ? null : undefined);
+      with: null, share_photo: false, partner_first: !!old?.partner_first, skipped: true, eaten_at: null, ...(old?.offer && { offer: old.offer }) }, old && pictureUrl(old) ? null : undefined);
     toast(old ? 'Entry updated' : `${time_name} marked as skipped`);
     closeSheet('log');
   }
@@ -122,6 +133,8 @@
     event.preventDefault();
     if (!d || d.busy || d.loading) return;
     if (d.what === 'skip') return skip(d);
+    const eaten = asksWhen(d) && eatenOf(d) ? minuteOf(eatenOf(d)) : null;
+    if (eaten !== null && d.date === today() && eaten > minuteNow()) { d.wrong = `It isn't ${clock(eaten)} yet. Enter when you finished eating.`; return; }
     const whole = base(d);
     if (typeof whole === 'string') { d.wrong = whole; return; }
     // Nobody who said yes to the health question gets figures, also not in what is kept.
@@ -133,6 +146,7 @@
     const answers = d.offer?.id || d.old?.offer; // also when it is changed before it was sent
     const log: MealLog = { id: d.old?.id || newID(), date: d.date, time_id: d.time_id, time_name: d.time_name, planned: d.what === 'plan', meal_id: whole.meal_id, name: whole.name, amount,
       kcal: had(all.kcal), protein_g: had(all.protein_g), carbs_g: had(all.carbs_g), fat_g: had(all.fat_g), plate, photo: d.old?.photo ?? null,
+      eaten_at: eaten,
       with: d.together && d.who || null, share_photo: d.together && d.show, partner_first: d.old?.partner_first || !!d.offer, ...(answers && { offer: answers }) };
     try { await saveLog(log, $state.snapshot(d.picture) as Blob | null | undefined); } catch (error) {
       console.error('A meal could not be kept', error);
@@ -163,6 +177,8 @@
           <div class="three">{@render grams('Protein', 500, () => d.protein, n => { d.protein = n; })}{@render grams('Carbs', 1000, () => d.carbs, n => { d.carbs = n; })}{@render grams('Fat', 500, () => d.fat, n => { d.fat = n; })}</div>
           <p class="sm muted">{split ? 'For the whole plate, in grams.' : 'In grams, for example from the packet.'} Leave empty what you don't know.</p>{/if}{/if}{/if}
     {#if d.what === 'plan' || d.meal_id}<div class="stack" style="gap:8px"><p class="b">How much of it?</p><Choice label="How much" options={Object.entries(AMOUNTS).map(([key, [words]]) => [key as MealLog['amount'], words])} value={d.amount} pick={v => { d.amount = v; }} /></div>{/if}</section>
+  {#if asksWhen(d)}{const eat = $derived(eatingHours(d.date)!)}<section class="slab"><label class="field-l">When did you finish eating?<input type="time" value={eatenOf(d)} oninput={event => { d.eaten = event.currentTarget.value; d.wrong = ''; }} class="input" /></label>
+    <p class="sm muted">Your eating hours are {clockWords(eat.from)} to {clockWords(eat.to)}. {d.old && d.old.eaten_at == null || d.date !== today() ? 'You can leave this empty if you ate in that time.' : 'Change this if you ate earlier.'} It only changes how long your fast shows.</p></section>{/if}
   {#if d.what !== 'skip'}{#if d.who}<section class="slab"><SwitchRow name="{d.who} had it too" about={first ? `They logged it first, so they have it in their day.` : `They can add it to their own day with one tap. They see the meal and the time${split ? ', and their part of the plate' : ', not how much you had or your calories'}.`} on={d.together} toggle={() => { d.together = !d.together; }} />
     {#if typed && d.together && !first && !quiet}<SwitchRow name="We shared one plate" about="Enter the whole plate above. {d.who}'s part is filled in for them, so they see those figures." on={d.shared} toggle={() => { d.shared = !d.shared; }} />
       {#if split}<div class="stack" style="gap:8px"><p class="b">Your part of the plate</p><Choice label="Your part of the plate" options={PARTS} value={d.share} pick={v => { d.share = v; }} />

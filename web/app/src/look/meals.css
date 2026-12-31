@@ -86,12 +86,12 @@
 .day-total { display: grid; gap: 12px; }
 .day-total .fig { font-size: 26px; }
 .fast-card { display: grid; gap: 14px; padding: 20px; border-radius: 28px; background: var(--berry); color: #fff; --on: #fff; --act: #fff; --act-ink: #A81F51; }
-.fast-left { font-size: 32px; margin-top: 4px; }
+.fast-left { font-size: 32px; margin-top: 4px; } .fast-real { display: grid; gap: 10px; } .now-more { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .fb-track { position: relative; height: 26px; border-radius: 13px; background: rgb(60 5 25 / .35); }
 .fb-track i { position: absolute; inset: 0 auto 0 0; border-radius: 13px; background: var(--tang-line); }
 .fb-track b { position: absolute; top: -5px; bottom: -5px; width: 5px; margin-left: -2px; border-radius: 3px; background: var(--paper); box-shadow: 0 0 0 3px var(--berry); }
 .fb-ends { position: relative; height: 20px; margin-top: 10px; font-weight: 600; }
-.fb-ends span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.fb-ends span { position: absolute; transform: translateX(-50%); white-space: nowrap; } .fb-ends.near span:first-child { transform: translateX(calc(-100% + 12px)); }
 .library { padding: 34px 0 0 var(--pad); display: grid; gap: 12px; }
 .library h3 { margin-top: 8px; }
 .lib-top p { margin-top: 3px; }
