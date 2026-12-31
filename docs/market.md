@@ -11,11 +11,13 @@ How the lists are made. The sums are in `internal/market`: `market.go` (what a k
 - A kitchen that shops every 2 weeks or every month has all of those weeks planned, until its shop runs out. The bigger list adds up the food for each day something is cooked, so nothing on it is a guess. For a kitchen that shops every week, the days without a plan count like the days that have one.
 - What wasn't bought yet on a bigger list is only for the days that are left. What was ticked stays bought until the shop runs out, unless a swap or bigger portions need more.
 - Amounts are added up for everyone who eats, then rounded up: whole ones of what is counted, quarter cups, 5 g.
+- A row shows the amount the way it is sold: dry food by weight, bread and cut vegetables as what they are enough for. On the bigger lists oil comes in bottles (250 ml, 500 ml, 1, 2 or 5 litres) and groundnut paste in jars (250 g, 500 g or 1 kg), with what is really needed next to it. These sizes are a judgement: a market may sell others. A tick still counts what the meals need, not the whole pack.
+- Most of what a bigger shop buys once goes in the cupboard. The list says that once above them. A row only says so when it is different: the freezer, the fridge, somewhere dry, or their own choice.
 - A tick keeps how much was bought in all. When a swap needs more, the food is back on the list with what is missing.
 - Ticks belong to a week, by its Monday. What was bought for next week is still ticked when that week starts.
 - A bigger shop starts with the first tick. Until its days are over, the other lists leave out what it covers.
 - Things that don't keep are on the bigger lists too, as things to buy every week.
-- Kitchen basics, such as salt, vinegar and tea, are on a list when a meal of those days uses them and the last pack should be finished. The row says for which meal. The same goes for a bigger list.
+- Kitchen basics, such as salt, vinegar and tea, are on a list when a meal of those days uses them and the last pack should be finished. The row says for which meal, or for how many. The same goes for a bigger list.
 - Someone can also say how often they buy one, for what they use outside their meals, or that they don't buy it. That goes first.
 - How long a pack lasts is `usual_weeks` in the library. The two weeks for a bottle of vinegar are a judgement: washing the salad for one meal takes about half of it.
 - A kitchen can say what it has at home, on the market page. The planned meals use that first, from the day it was counted, so every list only asks for the rest. Counting a food again takes the place of what was ticked for it, because that is in the kitchen too.

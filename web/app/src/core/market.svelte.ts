@@ -111,15 +111,24 @@ const measured = (food: Food) => ['g', 'tsp', 'tbsp'].includes(food.unit?.[0] ||
 const more = (r: Shown) => !r.done && r.bought > (r.row.before || 0);
 const toGet = (r: Shown) => r.row.amount - (more(r) ? r.bought : r.row.before || 0);
 export const amountWords = (r: Shown) => r.food ? amountOf(r.id, toGet(r)) + (more(r) ? ' more' : '') : '';
-// How much that is by weight, or in all the weeks of a bigger shop.
-export function bulkWords(r: Shown, list: ListID) {
-  const { food, row } = r;
-  if (!food || list === 'week') return '';
-  if (isBig(list) && row.weekly) return more(r) || !row.total ? '' : `${measured(food) ? amountOf(r.id, row.total) : fraction(row.total)} for ${BIG[list].weeks}`;
-  if (!food.bulk || onTrip(r)) return '';
-  const all = food.bulk.size * toGet(r), { unit } = food.bulk;
-  return `about ${all >= 1000 ? `${Math.ceil(all / 100) / 10} ${unit === 'g' ? 'kg' : 'litres'}` : `${Math.ceil(all / 10) * 10} ${unit}`}`;
+// The same in the way it is sold: oil by the bottle, dry food by weight, and never a pile of tablespoons.
+const weighs = (n: number, unit: string) => n >= 1000 ? `${Math.ceil(n / 100) / 10} ${unit === 'g' ? 'kg' : n > 1000 ? 'litres' : 'litre'}` : `${Math.ceil(n / 10) * 10} ${unit}`;
+const PACKS: Record<string, [name: string, sizes: number[]]> = { ml: ['bottle', [250, 500, 1000, 2000, 5000]], groundnut_paste: ['jar', [250, 500, 1000]] };
+export function buyWords(r: Shown, list: ListID): string {
+  const { food, row } = r, amount = amountWords(r), n = toGet(r);
+  if (!food || n < 0.125) return amount;
+  const whole = /^(cup,|cup of|slice)/.test(food.unit?.[0] || '') ? `Enough for ${amount}` : amount; // sold whole, counted as it is cut
+  if (isBig(list) && row.weekly) return more(r) || !row.total || row.total <= n ? whole : `${whole}${/^[\d¼½¾]+$/.test(whole) ? ' now' : ''}, ${measured(food) ? amountOf(r.id, row.total) : fraction(row.total)} in all`;
+  if (!food.bulk || onTrip(r)) return whole;
+  const need = Math.round(food.bulk.size * n), about = `bout ${weighs(need, food.bulk.unit)}${more(r) ? ' more' : ''}`, pack = PACKS[food.bulk.unit] || PACKS[r.id];
+  if (pack && isBig(list) && !more(r)) {
+    const size = pack[1].find(x => x >= need) || pack[1].at(-1)!, count = Math.ceil(need / size);
+    return `${plural(count, pack[0])} of ${weighs(size, food.bulk.unit)}. You need a${about}`;
+  }
+  return `A${about}${!more(r) && food.unit?.[0].startsWith('cup') ? `, or ${amount.replace(/ dry$/, '')}` : ''}`;
 }
+// Most of what keeps goes in the cupboard. That is said once above them, not on each.
+export const inCupboard = (r: Shown) => isBig(r.row.list) && !r.row.weekly && !r.row.for?.length && r.row.keep?.place === 'cupboard' && !r.row.keep.own && !r.food?.dry;
 const COLD = 2; // days raw fish and meat keep in the fridge at most
 const onTrip = (r: Shown) => !!r.food?.raw && r.row.keep?.place !== 'freezer';
 export function hintOf(r: Shown): string {
@@ -131,8 +140,9 @@ export function hintOf(r: Shown): string {
 function keepHint(r: Shown): string {
   const food = r.food!, { row } = r, keep = row.keep!;
   const meals = (row.for || []).map(id => mealOf(id)?.short_name).filter(name => !!name) as string[];
-  if (meals.length) return `For ${meals[0]}${meals.length > 1 ? ` and ${plural(meals.length - 1, 'more meal')}` : ''}`; // their names have commas of their own
+  if (meals.length) return `For ${meals.length > 1 ? plural(meals.length, 'meal') : meals[0]}`;
   const own = keep.own ? ' (your choice)' : '';
+  if (inCupboard(r)) return '';
   if (isBig(row.list)) return (keep.place === 'freezer' ? 'Freeze in weekly packs' : keep.place === 'fridge' ? 'Keep in the fridge' : food.dry ? 'Keep somewhere dry' : 'Keeps in the cupboard') + own;
   if (food.raw) {
     const count = (n: number) => food.unit?.[0] === 'g' ? amountOf(r.id, n) : fraction(n), by = row.cook_by ? `ook by ${weekday(row.cook_by)}` : '';

@@ -2,7 +2,7 @@
   // The market list: a walk past the stalls. What is ticked goes to the basket at the end.
   import { tick, untrack } from 'svelte';
   import { foodOf, library } from '../core/food.svelte';
-  import { addThing, BIG, groupsOf, isBig, longDay, look, shopFor, shopping, shortDay, STALLS, stays, storeWords, untickAll, untickWeekly, type Shown } from '../core/market.svelte';
+  import { addThing, BIG, groupsOf, inCupboard, isBig, longDay, look, shopFor, shopping, shortDay, STALLS, stays, storeWords, untickAll, untickWeekly, type Shown } from '../core/market.svelte';
   import { data, save, sub, today } from '../core/store.svelte';
   import { ask } from '../core/ui.svelte';
   import { wide } from '../core/wide.svelte';
@@ -81,7 +81,7 @@
           {#if !shut(s.colour)}<div class="stall-in">
             {#if s.category === 'Basics'}<p class="keep-note">For your planned meals, and anything you buy regularly.</p>
             {:else if storeWords(s.all)}<p class="keep-note">{storeWords(s.all)}</p>{/if}
-            {#each groupsOf(which, s.all, s.left) as [title, some] (title)}{#if title}<h3 class="type-h">{title}</h3>{/if}{#each some as item (item.key)}<Item {item} list={which} />{/each}{/each}</div>{/if}</section>{/each}</div>
+            {#each groupsOf(which, s.all, s.left) as [title, some] (title)}{#if title}<h3 class="type-h">{title}{#if some.some(inCupboard)}<span class="sm muted">{some.every(inCupboard) ? 'Keep these in the cupboard' : 'Keep these in the cupboard, unless it says something else'}</span>{/if}</h3>{/if}{#each some as item (item.key)}<Item {item} list={which} />{/each}{/each}</div>{/if}</section>{/each}</div>
       {#if basket.length}<section class={['basket', { shut: shut('basket') }]} id="stall-basket">{@render head('basket', 'In your basket', String(basket.length))}
         {#if !shut('basket')}<div class="stall-in">{#each basket as item (item.key)}<Item {item} list={which} />{/each}</div>
           {#if big && weekly.some(r => r.bought)}<button type="button" onclick={untickWeekly} class="btn quiet">Untick the weekly things</button>{/if}<button type="button" onclick={empty} class="btn quiet">Untick everything</button>{/if}</section>{/if}

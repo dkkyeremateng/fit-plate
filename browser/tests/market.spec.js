@@ -208,6 +208,19 @@ test('with a freezer, fish and meat are bought once, and raw ones never keep lon
   await expect(page.locator('.stall .shop-row').filter({ hasText: food.name }).first()).toContainText('Freeze in weekly packs');
 });
 
+test('a row says how to buy it, and the cupboard is only said once', async ({ ama, open }) => {
+  await ama.api('PATCH', '/v1/market', { shop_for: 'month' });
+  const [{ month }, { foods }] = await Promise.all([lists(ama), ama.api('GET', '/v1/food')]);
+  const oil = month.rows.find(r => foods.find(f => f.id === r.id)?.bulk?.unit === 'ml'), dry = month.rows.find(r => foods.find(f => f.id === r.id)?.unit?.[0] === 'cup dry');
+  const page = await open(ama), row = id => page.locator('.stall .shop-row').filter({ has: page.getByText(foods.find(f => f.id === id).name, { exact: true }) }).locator('.qty');
+  await tab(page, 'Market');
+  await expect(row(oil.id)).toHaveText(/^\d+ bottles? of [\d.]+ (ml|litres?)\. You need about [\d.]+ (ml|litres?)$/);
+  await expect(row(dry.id)).toHaveText(/^About [\d.]+ k?g, or \S+ cups?$/);
+  await expect(page.locator('.stall .qty').filter({ hasText: /tbsp|tsp/ })).toHaveCount(0);
+  await expect(page.locator('.stall .shop-row').filter({ hasText: 'Keeps in the cupboard' })).toHaveCount(0);
+  await expect(stall(page, 'Starches').locator('.type-h').first()).toContainText('Keep these in the cupboard');
+});
+
 test('people say how long food lasts in their kitchen, and what basics they buy', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Market');

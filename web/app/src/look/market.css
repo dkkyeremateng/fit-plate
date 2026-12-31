@@ -21,12 +21,12 @@
 .stall-h .sm { flex: none; font-family: 'Figtree', system-ui, sans-serif; letter-spacing: 0; } .stall-h .end { transition: transform .2s; } .stall-h [aria-expanded="true"] .end { transform: rotate(180deg); }
 .stall-in { padding: 0 18px 10px; }
 .shop-item { display: flex; align-items: stretch; } .shop-item + .shop-item { border-top: 1px solid var(--line); }
-.shop-row { flex: 1; min-width: 0; min-height: 66px; padding: 8px 0; display: flex; align-items: center; gap: 14px; line-height: 1.3; text-align: left; } .shop-row .tick { width: 36px; height: 36px; } .shop-row .tick svg { width: 20px; height: 20px; }
+.shop-row { flex: 1; min-width: 0; min-height: 58px; padding: 6px 0; display: flex; align-items: center; gap: 14px; line-height: 1.3; text-align: left; } .shop-row .tick { width: 36px; height: 36px; } .shop-row .tick svg { width: 20px; height: 20px; }
 :is(.shop-row, .keep-row, .keep-top, .basic-row, .stock-row) .food { background: var(--mint); } .qty { color: var(--ink-2); font-size: 15px; }
 .shop-row .hint { overflow-wrap: anywhere; } .shop-row .name { overflow-wrap: anywhere; }
 .shop-row[aria-pressed="true"] .name { text-decoration: line-through; color: var(--ink-2); font-weight: 500; } .shop-row[aria-pressed="true"] .food { opacity: .45; }
 .keep-btn { flex: none; width: 36px; display: grid; place-items: center; color: var(--ink-2); } .keep-btn svg { width: 20px; height: 20px; } .stall-in .keep-btn { margin-right: -10px; }
-.type-h { font-size: 17px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); } .shop-item + .type-h { padding-top: 22px; }
+.type-h .sm { display: block; margin-top: 2px; font-family: 'Figtree', system-ui, sans-serif; font-weight: 400; letter-spacing: 0; } .type-h { font-size: 17px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); } .shop-item + .type-h { padding-top: 22px; }
 .keep-note { padding: 2px 0 8px; font-size: 15px; line-height: 1.4; color: var(--ink-2); }
 .basket { margin-top: 2px; border-radius: 28px; background: var(--mint-2); scroll-margin-top: 16px; } .basket .stall-h button { min-height: 64px; } .basket > .btn { margin: 4px 18px 18px; width: calc(100% - 36px); background: var(--card); } .basket .shop-row .food { background: var(--card); }
 .shop-end { display: grid; gap: 26px; margin-top: 2px; } .shop-add, .shop-more { display: grid; gap: 12px; } .shop-add .input { margin: 0; } .shop-more h3 + p { margin-top: 3px; }
