@@ -17,6 +17,7 @@ The sums are in `web/app/src/core/rested.ts`, and the examples every app must pa
 No study gives a "percent rested" sum, so this can only be an estimate. Most studies are small and of young men. How close a set was to failure
 matters at least as much as the number of sets, and the app can't know it.
 
+- **When a workout counts:** from when it ended, also when it ran past midnight. Without a time, or one that ended more than 24 hours from noon on its day, it counts as 18:00.
 - **A bit sore:** train, but start light. **Very sore:** rest that muscle until the morning after next [9].
 - **A short night or tired:** a shorter workout is offered, never required. Short sleep costs a few percent of strength [10].
 - **Stretching** can feel good, but does little for soreness [11]. The easy moves leave out squats and lunges for very sore legs.

@@ -345,8 +345,7 @@ func (in workoutInput) check(id string, u store.User, now time.Time) (store.Work
 		case in.PerformedOn != nil:
 			w.PerformedOn = *in.PerformedOn
 		case w.FinishedAt != nil:
-			// A fast clock can't push a workout into tomorrow.
-			w.PerformedOn = min(w.FinishedAt.In(u.Location()).Format(time.DateOnly), today.Format(time.DateOnly))
+			w.PerformedOn = store.DayOf(w.StartedAt, w.FinishedAt, now, u.Location())
 		}
 		_, err := time.Parse(time.DateOnly, w.PerformedOn)
 		c.must(err == nil, "performed_on", "Send the day, or finished_at.")

@@ -37,3 +37,17 @@ test('pausing, and finishing a set by hand', async ({ ama, open }) => {
   await dock(page).getByRole('button', { name: 'Do it by hand' }).click();
   await expect(dock(page).getByRole('button', { name: 'Set 1 done' })).toBeVisible();
 });
+
+test('swapping the exercise in hand while the phone leads', async ({ ama, open }) => {
+  await ama.api('PATCH', '/v1/me', { follow_along: true });
+  const page = await open(ama, { reducedMotion: 'reduce' }), swap = page.getByRole('dialog', { name: 'Swap exercise' });
+  await tap(page, 'Start workout');
+  await tap(page, 'Start now');
+  await tap(page, /^Options for/);
+  await page.getByRole('dialog').getByRole('button', { name: /^Swap exercise/ }).click();
+  await swap.getByRole('button', { name: /^Dumbbell Glute Bridge/ }).click();
+  await says(page, 'Swapped to Dumbbell Glute Bridge');
+  await expect(page.getByRole('heading', { name: 'Dumbbell Glute Bridge' })).toBeVisible();
+  await tap(page, 'Start now'); // its own break first
+  await until(page, page.getByText(/^Set 2 of 3\. /), 8);
+});

@@ -85,7 +85,7 @@ func (s *Store) Link(ctx context.Context, a, b string, logForMe bool) error {
 	})
 }
 
-// link starts a link. Any open invites of the two are gone after it. ErrTaken means one of them has a partner.
+// link starts a link. Any open invites of the two are gone after it, and so is what they asked an earlier partner. ErrTaken means one of them has a partner.
 func (s *Store) link(ctx context.Context, tx *sql.Tx, a, b string) (string, error) {
 	var linked int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM partnerships WHERE ended_at IS NULL AND (user_a_id IN (?1, ?2) OR user_b_id IN (?1, ?2))", a, b).Scan(&linked); err != nil {
@@ -95,6 +95,9 @@ func (s *Store) link(ctx context.Context, tx *sql.Tx, a, b string) (string, erro
 		return "", ErrTaken
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM partner_invites WHERE from_user_id IN (?, ?)", a, b); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM kitchen_asks WHERE from_user_id IN (?, ?)", a, b); err != nil {
 		return "", err
 	}
 	id := uuid.NewString()

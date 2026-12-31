@@ -130,14 +130,20 @@ func (s *Store) SetPassword(ctx context.Context, userID, hash string, keep []byt
 	})
 }
 
-// AddLogin saves a new sign-in and clears out old ones.
-func (s *Store) AddLogin(ctx context.Context, tokenHash []byte, userID, device string, expires time.Time) error {
+// AddLogin saves a new sign-in and clears out old ones. ErrNotFound means the password was changed since it was checked.
+func (s *Store) AddLogin(ctx context.Context, tokenHash []byte, u User, device string, expires time.Time) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM login_sessions WHERE expires_at <= ?", s.now()); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO login_sessions (token_hash, user_id, device_name, created_at, expires_at) VALUES (?, ?, ?, ?, ?)", tokenHash, userID, device, s.now(), expires.UnixMilli())
-		return err
+		done, err := tx.ExecContext(ctx, "INSERT INTO login_sessions (token_hash, user_id, device_name, created_at, expires_at) SELECT ?, id, ?, ?, ? FROM users WHERE id = ? AND password_hash = ?", tokenHash, device, s.now(), expires.UnixMilli(), u.ID, u.PasswordHash)
+		if err != nil {
+			return err
+		}
+		if n, err := done.RowsAffected(); err != nil || n == 1 {
+			return err
+		}
+		return ErrNotFound
 	})
 }
 

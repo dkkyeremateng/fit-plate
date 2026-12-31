@@ -219,7 +219,13 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 	var done []Lift         // every time this lift was done
 	held, asked := false, 0 // asked: how many times it had been done when they last answered an easier offer
 
-	apply := func(a Answer) {
+	eased := map[string]int{} // where the last lighter start after each workout is, because a longer break takes the place of a shorter one
+	for i, a := range answers {
+		if a.Kind == AnswerBreak && a.Accepted {
+			eased[a.After] = i
+		}
+	}
+	apply := func(i int, a Answer) {
 		switch {
 		case a.Kind == AnswerTarget && a.ExerciseID == e.ID:
 			to := Load{a.Weight, a.Reps}
@@ -244,7 +250,7 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 					t.Goal = a.Reps
 				}
 			}
-		case a.Kind == AnswerBreak && a.Accepted:
+		case a.Kind == AnswerBreak && a.Accepted && eased[a.After] == i:
 			cut := 1 - float64(LighterPercent(a.DaysAway))/100
 			reps := e.RepMin
 			if e.IsBodyweight {
@@ -274,9 +280,9 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 		known[w.ID] = true
 	}
 	// An answer whose workout has gone only still matters if they chose a target themselves.
-	for _, a := range answers {
+	for i, a := range answers {
 		if a.After == "" || (!known[a.After] && a.Kind == AnswerTarget) {
-			apply(a)
+			apply(i, a)
 		}
 	}
 	for i := range history {
@@ -316,9 +322,9 @@ func NextTarget(e Exercise, g Gear, level int, history []Workout, answers []Answ
 			}
 			done = append(done, lift)
 		}
-		for _, a := range answers {
+		for i, a := range answers {
 			if a.After == w.ID {
-				apply(a)
+				apply(i, a)
 			}
 		}
 	}
@@ -358,6 +364,11 @@ func easier(e Exercise, g Gear, t Target, since []Lift) (*Load, bool) {
 			least = min(least, s.Reps)
 		}
 		return &Load{0, least}, once
+	}
+	for _, s := range last.Sets { // they may have gone down already, and still fallen short
+		if s.Reps < s.Target && s.Reps < e.RepMin && s.Weight > 0 {
+			weight = min(weight, s.Weight)
+		}
 	}
 	if lighter := g.lighter(e, weight); lighter > 0 && lighter < weight {
 		return &Load{lighter, e.RepMin}, once

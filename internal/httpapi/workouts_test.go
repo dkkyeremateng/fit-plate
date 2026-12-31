@@ -608,9 +608,141 @@ func TestChoicesAboutTargets(t *testing.T) {
 	if got := ama.want(200, "GET", "/v1/training", nil); got.get("break_offer") != nil {
 		t.Error("asked twice about one break")
 	}
-	if got := ama.target("goblet_squat").num("sets", 0, "weight_kg"); got >= offer {
-		t.Errorf("still %v kg after a break", got)
+	lighter := ama.target("goblet_squat").num("sets", 0, "weight_kg")
+	if lighter >= offer {
+		t.Errorf("still %v kg after a break", lighter)
 	}
+	// Still away two weeks later: asked once more, and it takes the place of the first answer.
+	a.later(14 * 24 * time.Hour)
+	if got := ama.want(200, "GET", "/v1/training", nil); got.num("break_offer", "days_away") != 28 || got.num("break_offer", "percent_lighter") != 20 {
+		t.Errorf("a longer break: %v", got.get("break_offer"))
+	}
+	ama.want(204, "POST", "/v1/training/break", obj{"accept": true})
+	if got := ama.want(200, "GET", "/v1/training", nil); got.get("break_offer") != nil {
+		t.Error("asked again about the same break")
+	}
+	if got := ama.target("goblet_squat").num("sets", 0, "weight_kg"); got > lighter || got < offer*0.72 {
+		t.Errorf("%v kg after a long break, from %v", got, offer)
+	}
+}
+
+// An increase that was undone stays undone only for as long as the lift is in that workout.
+func TestAnUndoGoesWithItsLift(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	ama.save(uuid.NewString(), a.finished("A", done("goblet_squat", 10, 12, 12, 12)))
+	a.later(48 * time.Hour)
+	id, w := uuid.NewString(), a.finished("A", done("goblet_squat", 10.5, 12, 12, 12), done("floor_press", 5, 10))
+	ama.save(id, w)
+	ama.want(200, "POST", "/v1/training/targets/goblet_squat/undo", nil)
+	w["revision"], w["exercises"] = 2, []obj{done("floor_press", 5, 10)}
+	ama.save(id, w)
+	if got := ama.target("goblet_squat"); got.num("sets", 0, "weight_kg") != 10.5 {
+		t.Errorf("the undo moved on to an older increase: %s", got.Raw)
+	}
+}
+
+func TestAWorkoutPastMidnight(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-08T23:00:00Z") // a Sunday
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	a.later(75 * time.Minute)
+	w := a.finished("A", done("goblet_squat", 6, 10))
+	w["started_at"], w["mode"], w["partner"] = "2026-03-08T23:40:00Z", "separate", obj{"user_id": kofi.id, "exercises": []obj{done("goblet_squat", 8, 10)}}
+	got := ama.save(uuid.NewString(), w)
+	same(t, "the evening it was started", got.get("workout", "performed_on"), "2026-03-08")
+	same(t, "a partner's half", kofi.want(200, "GET", "/v1/workouts", nil).get("workouts", 0, "performed_on"), "2026-03-08")
+	if ama.want(200, "GET", "/v1/training", nil).get("done_today") == nil {
+		t.Error("it is no longer the workout they just did")
+	}
+	a.later(4 * time.Hour)
+	same(t, "a new day", ama.want(200, "GET", "/v1/training", nil).get("done_today"), nil)
+	w["started_at"], w["finished_at"] = "2026-03-08T04:00:00Z", "2026-03-09T00:10:00Z" // left open all day
+	same(t, "left open", kofi.save(uuid.NewString(), but(w, obj{"partner": nil})).get("workout", "performed_on"), "2026-03-09")
+}
+
+// After the end, only sets from before it may still come in. What was finished stays as it was.
+func TestAPartnerFromBefore(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	a.later(time.Hour)
+	id, w := uuid.NewString(), a.finished("A", done("goblet_squat", 6, 10))
+	w["mode"], w["partner"] = "separate", obj{"user_id": kofi.id, "exercises": []obj{done("goblet_squat", 8, 10)}}
+	same(t, "while linked", ama.save(id, w).str("partner_result"), "saved")
+	if err := a.store.Unlink(t.Context(), kofi.id); err != nil {
+		t.Fatal(err)
+	}
+	a.later(24 * time.Hour)
+	same(t, "the same once more", ama.save(id, w).str("partner_result"), "saved")
+	w["revision"], w["partner"] = 2, obj{"user_id": kofi.id, "exercises": []obj{}}
+	same(t, "emptied", ama.save(id, w).str("partner_result"), "not_allowed")
+	late := a.finished("A", done("goblet_squat", 6, 10))
+	late["started_at"], late["mode"], late["partner"] = w["started_at"], "separate", obj{"user_id": kofi.id, "exercises": []obj{done("goblet_squat", 300, 600)}}
+	same(t, "finished long after", ama.save(uuid.NewString(), late).str("partner_result"), "not_allowed")
+	list := kofi.want(200, "GET", "/v1/workouts", nil)
+	same(t, "Kofi's workouts", len(list.list("workouts")), 1)
+	same(t, "their sets", list.get("workouts", 0, "exercises", 0, "sets", 0, "weight_kg"), 8.0)
+}
+
+// An exercise can't get into a workout twice, whatever order the swaps come in.
+func TestSwapsNeverRepeatAnExercise(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	slots := func(ids ...string) (list []obj) {
+		for _, id := range ids {
+			list = append(list, obj{"exercise_id": id, "sets": 3})
+		}
+		return list
+	}
+	ama.want(200, "PUT", "/v1/training/plan", with(answers("stay_fit", 60, "some"), "workouts", []obj{
+		{"label": "A", "exercises": slots("goblet_squat", "floor_press", "single_arm_row", "ohp", "plank_deadbug")}, {"label": "B", "exercises": slots("rdl", "push_up", "back_raise")}}))
+	doing := func() (ids []any) {
+		for _, e := range ama.want(200, "GET", "/v1/training", nil).list("workouts", 0, "exercises") {
+			ids = append(ids, e.(obj)["exercise_id"])
+		}
+		return ids
+	}
+	at := "/v1/training/swaps/A/"
+	ama.want(204, "PUT", at+"floor_press", obj{"use": "raised_push_up"})
+	ama.want(204, "PUT", at+"ohp", obj{"use": "floor_press"})
+	ama.refused(422, "invalid", "PUT", at+"floor_press", obj{"use": "floor_press"}, "use")
+	ama.refused(409, "already_in_workout", "DELETE", at+"floor_press", nil)
+	same(t, "after swaps", doing(), []any{"goblet_squat", "raised_push_up", "single_arm_row", "floor_press", "plank_deadbug"})
+	// What someone got into before this was refused.
+	if err := a.store.SetSwap(t.Context(), ama.id, "A", "floor_press", ""); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "put right by itself", doing(), []any{"goblet_squat", "floor_press", "single_arm_row", "ohp", "plank_deadbug"})
+}
+
+// Someone who moved up in one exercise can still change their workouts by hand.
+func TestEditingAfterAHarderExercise(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	slots := func(ids ...string) (list []obj) {
+		for _, id := range ids {
+			list = append(list, obj{"exercise_id": id, "sets": 3})
+		}
+		return list
+	}
+	plan := func(a, b []obj) obj {
+		return with(answers("stay_fit", 60, "new"), "workouts", []obj{{"label": "A", "exercises": a}, {"label": "B", "exercises": b}})
+	}
+	b := slots("rdl", "ohp", "single_arm_row")
+	ama.want(200, "PUT", "/v1/training/plan", plan(slots("goblet_squat", "push_up", "back_raise"), b))
+	ama.refused(422, "invalid", "PUT", "/v1/training/plan", plan(slots("goblet_squat", "close_push_up", "back_raise"), b), "workouts[0].exercises[1]")
+	push := done("push_up", 0, 17, 17, 17)
+	for _, set := range push["sets"].([]obj) {
+		set["target_reps"] = 17
+	}
+	ama.save(uuid.NewString(), a.finished("A", push))
+	ama.want(204, "PUT", "/v1/training/swaps/A/push_up", obj{"use": "close_push_up"})
+	next := plan(slots("back_raise", "close_push_up", "goblet_squat"), b)
+	same(t, "problems", ama.want(200, "POST", "/v1/training/plan/check", next).list("problems"), []any{})
+	ama.want(200, "PUT", "/v1/training/plan", next)
+	ama.want(200, "PUT", "/v1/training/plan", plan(slots("goblet_squat", "close_push_up", "back_raise"), b)) // and again
 }
 
 func TestAChoiceOutlivesADeletedWorkout(t *testing.T) {

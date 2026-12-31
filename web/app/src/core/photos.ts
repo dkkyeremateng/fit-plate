@@ -15,11 +15,15 @@ async function run<T>(mode: IDBTransactionMode, work: (all: IDBObjectStore) => I
     });
   } finally { db.close(); }
 }
+// Each picture has its own place, so a new one never goes missing while the one before it is being sent. Older marks are only 'add'.
+export const placeOf = (id: string, mark: string) => mark.startsWith('add:') ? mark.slice(4) : id;
+export const isPicture = (mark?: string) => !!mark?.startsWith('add');
 // Kept as plain bytes: Safari has lost Blobs from its database before.
 export const keepPicture = async (id: string, picture: Blob) => { const bytes = await picture.arrayBuffer(); await run('readwrite', all => all.put(bytes, id)); };
 export const pictureOf = async (id: string) => { const bytes = await run<ArrayBuffer | undefined>('readonly', all => all.get(id)); return bytes ? new Blob([bytes], { type: 'image/jpeg' }) : null; };
 export const dropPicture = async (id: string) => { await run('readwrite', all => all.delete(id)); };
-export const dropPictures = async () => { await run('readwrite', all => all.clear()); };
+// Someone else on this phone may have pictures waiting too, so only these go.
+export const dropPictures = async (places: string[]) => { for (const place of places) await dropPicture(place); };
 
 const MOST = 200 * 1024, SIDE = 900;
 // Makes a picture small enough to send. Drawing it again also leaves out where and when it was taken.

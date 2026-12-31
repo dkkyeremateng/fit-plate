@@ -3,12 +3,12 @@
 import { tick } from 'svelte';
 import { Failed, why } from '../core/api';
 import { avoidOf, everyones, foodOf, library, lookOf, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type Per, type Size } from '../core/food.svelte';
-import { canChangePot } from '../core/cooking.svelte';
+import { canChangePot, lowerDay } from '../core/cooking.svelte';
 import { basicOf } from '../core/market.svelte';
 import { canSwap, change, changing, logged, plannedOn, send, shared, weeksLeft } from '../core/meals.svelte';
 import { shrink } from '../core/photos';
 import { newID } from '../core/session.svelte';
-import { data, niceDay, save } from '../core/store.svelte';
+import { data, niceDay, save, today } from '../core/store.svelte';
 import type { Alike, Asked, CheckFood, TypedFood, TypedMeal } from '../core/types';
 import { ask, closeSheet, nameSheet, openSheet, openTab, toast, ui } from '../core/ui.svelte';
 import { wide } from '../core/wide.svelte';
@@ -239,16 +239,27 @@ export async function saveMeal(p: MealPage) {
   }
   const { id, isNew, copied, slot } = p, then = after, took = p.d.instead && (isNew || !(JSON.parse(p.was) as MealDraft).instead);
   // Next to the old one: it still goes on the day it was opened from.
-  if (slot && !p.d.instead && fits(slot)) await change('PUT', `/v1/meals/plan/${slot.day}/${slot.time}`, { meal_id: id, ...(canChangePot(slot.day, slot.time) && { whole_pot: true }) });
+  const placed = !(slot && !p.d.instead && fits(slot)) || await change('PUT', `/v1/meals/plan/${slot.day}/${slot.time}`, { meal_id: id, ...(canChangePot(slot.day, slot.time) && { whole_pot: true }) });
   own.pages = own.pages.filter(x => x.kind !== 'start');
-  const words = took ? placeWords(id, p.d.from) : isNew ? 'Meal added' : 'Meal saved';
+  const words = !placed ? `Saved, but it isn't on ${lowerDay(slot!.day)} yet` : took ? placeWords(id, p.d.from) : isNew ? 'Meal added' : 'Meal saved';
   if (goBack()) return saved(words);
   closeSheet('own');
   if (isNew && then) return then(id);
   saved(took || !isNew || slot && fits(slot) ? words : 'Saved. It is under All meals');
+  if (isNew && placed) askPot(p);
   if (!copied || slot) return;
   if (wide.current && ui.tab !== 'meals') openTab('meals');
   openBlock({ kind: 'library', id }, 'From all meals');
+}
+// They changed the meal, and there is a pot of the old one now. Only they know if this is what they really cooked.
+function askPot(p: MealPage) {
+  const { from } = p.d, pot = from && (data.meals?.pots || []).find(x => x.meal_id === from && x.cook_on <= today() && x.uses.some(u => fits({ day: u.date, time: u.time_id })));
+  if (!pot) return;
+  const old = mealOf(from)!.short_name;
+  ask({
+    title: 'Did you cook it this way?', body: `Your days still have ${old} from the pot ${pot.cook_on === today() ? 'of today' : `you cooked ${onDay(pot.cook_on)}`}. If you made ${mealOf(p.id)?.short_name || 'your version'} instead, those days change to it.`, yes: 'Yes, I did', no: `No, it is ${old}`, closes: true,
+    onYes: () => change('PUT', `/v1/kitchen/meals/${p.id}`, { ...mealBody(p), in_pot: true }, 'Those days have your version now')
+  });
 }
 const fits = (slot: Slot) => canSwap(slot.day) && !logged(slot.day, slot.time);
 // What became of the days that had the old one.
@@ -292,7 +303,7 @@ export function setLike(d: FoodDraft, like: string) {
 export function foodBody(p: FoodPage) {
   const d = $state.snapshot(p.d) as FoodDraft, { kcal, protein, fat, carbs } = d.packet;
   if (d.values === 'like' && !d.like) return void wrong(p, 'like', "Choose the food it is most like, or say you don't know.");
-  const blank = Object.entries(d.packet).find(([, n]) => typeof n !== 'number')?.[0];
+  const blank = Object.entries(d.packet).find(([, n]) => !Number.isFinite(n))?.[0];
   if (d.values === 'packet' && blank) return void wrong(p, `packet.${blank}`, 'Type all four figures. If the packet leaves one out, choose "I don\'t know".');
   return {
     name: d.name, category: d.category, count: d.count, has: d.has, ...(d.raw && { raw: d.raw }), ...(d.values === 'like' && { like: d.like }), ...(d.values === 'packet' && { packet: { kcal, protein, fat, carbs } }),

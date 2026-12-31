@@ -5,7 +5,8 @@ import { reducedMotion } from './words';
 
 export type Tab = 'today' | 'workout' | 'recovery' | 'meals' | 'market' | 'progress';
 export interface Sheet { id: string; title: string; close: string; pop: boolean; tone?: string; onClose?: () => void; stay?: () => boolean }
-export interface Question { title: string; body: string; yes?: string; no: string; danger?: boolean; onYes?: () => void; onNo?: () => void }
+// closes: Back, Escape or a tap beside it only closes the question, instead of saying no.
+export interface Question { title: string; body: string; yes?: string; no: string; danger?: boolean; onYes?: () => void; onNo?: () => void; closes?: boolean }
 
 export const ui = $state<{ tab: Tab; toast: string; sheets: Sheet[]; question: Question | null }>({ tab: 'today', toast: '', sheets: [], question: null });
 
@@ -58,7 +59,7 @@ export function closeSheet(id: string) {
   sheet.onClose?.();
 }
 export function closeTopSheet() {
-  if (ui.question) answer(false);
+  if (ui.question) answer(false, ui.question.closes);
   else if (ui.sheets.length) leaveSheet(ui.sheets.at(-1)!);
 }
 // Its own button, a tap next to it, Back or Escape. `stay` says true when it goes back a page or asks something first.
@@ -69,9 +70,9 @@ export function ask(question: Question) {
   ui.question = question;
   backChanged();
 }
-export function answer(ok: boolean) {
+export function answer(ok: boolean, closed = false) {
   const asked = ui.question;
   ui.question = null;
   backChanged();
-  (ok ? asked?.onYes : asked?.onNo)?.();
+  if (!closed) (ok ? asked?.onYes : asked?.onNo)?.();
 }

@@ -1,7 +1,8 @@
 // Your meals: what is planned, what you had, and your eating hours. The API plans and sizes them, this only shows them.
 import { call, why } from './api';
 import { avoidOf, foodOf, library, mealOf, nameOf, type Meal, type MealTime, type Size } from './food.svelte';
-import { dropPicture, keepPicture, pictureOf } from './photos';
+import { dropPicture, isPicture, keepPicture, pictureOf, placeOf } from './photos';
+import { newID } from './session.svelte';
 import { addDays, data, dayWords, niceDay, now, save, today, weekOf } from './store.svelte';
 import { DAY_NAMES, trend, myDays } from './progress.svelte';
 import { putLog, syncSoon, useMeals } from './sync.svelte';
@@ -55,8 +56,8 @@ export function pictureUrl(log: MealLog) {
 }
 export async function readPictures() {
   for (const [id, what] of Object.entries(data.mealPics)) {
-    if (what !== 'add' || pictures[id]) continue;
-    try { const picture = await pictureOf(id); if (picture) pictures[id] = URL.createObjectURL(picture); } catch (error) { console.warn('A picture could not be read', error); }
+    if (!isPicture(what) || pictures[id]) continue;
+    try { const picture = await pictureOf(placeOf(id, what)); if (picture) pictures[id] = URL.createObjectURL(picture); } catch (error) { console.warn('A picture could not be read', error); }
   }
 }
 /* Older ones, a page at a time, while the list of everything you logged is open. */
@@ -76,23 +77,38 @@ export async function readOlder(first = false) {
 export const everyLog = () => { const here = new Set(logs.map(l => l.id)), from = addDays(today(), -13); return [...older.logs.filter(l => !here.has(l.id) && l.date < from && !(l.id in data.mealLogs)), ...logs]; };
 const inOlder = (id: string, log: MealLog | null) => { if (older.logs.some(l => l.id === id)) older.logs = putLog(older.logs, id, log); };
 
+const letGo = (id: string, mark?: string) => { if (isPicture(mark)) dropPicture(placeOf(id, mark!)).catch(error => console.warn('A picture is still on this phone', error)); };
 // `picture`: a new one, null to take it away, or nothing to leave it.
 export async function saveLog(log: MealLog, picture?: Blob | null) {
-  if (picture) await keepPicture(log.id, picture);
+  const place = newID(), was = data.mealPics[log.id];
+  if (picture) await keepPicture(place, picture);
   if (picture !== undefined) {
     if (pictures[log.id]) { URL.revokeObjectURL(pictures[log.id]); delete pictures[log.id]; }
-    if (picture) pictures[log.id] = URL.createObjectURL(picture); else await dropPicture(log.id);
-    data.mealPics[log.id] = picture ? 'add' : 'remove';
+    if (picture) pictures[log.id] = URL.createObjectURL(picture);
+    data.mealPics[log.id] = picture ? `add:${place}` : 'remove';
+    letGo(log.id, was);
   }
   data.mealLogs[log.id] = log;
+  delete data.held[`meals/${log.id}`];
   inOlder(log.id, picture === null ? { ...log, photo: null } : log);
   save();
   syncSoon(400);
 }
+function forgetPicture(id: string) {
+  letGo(id, data.mealPics[id]);
+  delete data.mealPics[id];
+  if (pictures[id]) { URL.revokeObjectURL(pictures[id]); delete pictures[id]; }
+}
+// Back to what the API has, or nothing when it never got it.
+export function restoreLog(id: string) {
+  forgetPicture(id);
+  delete data.mealLogs[id];
+}
 export function removeLog(id: string) {
   data.mealLogs[id] = null;
   inOlder(id, null);
-  if (data.mealPics[id]) { delete data.mealPics[id]; dropPicture(id).catch(error => console.warn(error)); }
+  delete data.held[`meals/${id}`];
+  forgetPicture(id);
   save();
   syncSoon(400);
 }

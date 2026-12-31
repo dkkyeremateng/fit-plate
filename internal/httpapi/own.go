@@ -122,13 +122,19 @@ func (s *server) removeOwnFood(w http.ResponseWriter, r *http.Request, u store.U
 }
 
 func (s *server) setOwnMeal(w http.ResponseWriter, r *http.Request, u store.User) error {
-	var in meals.OwnMeal
+	var in struct {
+		meals.OwnMeal
+		InPot bool `json:"in_pot"` // it is what they cooked where the meal it started from was planned
+	}
 	if err := read(r, &in); err != nil {
 		return err
 	}
 	return s.changeOwn(w, r, u, func(id, today string) (*store.Table, error) {
 		in.ID = id
-		return s.store.SetOwnMeal(r.Context(), u.ID, today, in, func(t *store.Table, m *meals.OwnMeal) error {
+		return s.store.SetOwnMeal(r.Context(), u.ID, today, in.OwnMeal, in.InPot, func(t *store.Table, m *meals.OwnMeal) error {
+			if in.InPot && in.From == "" {
+				return invalid(fieldError{"in_pot", "Say which meal it started from."})
+			}
 			_, old := t.OwnMeal(id)
 			if _, food := t.OwnFood(id); food {
 				return idTaken

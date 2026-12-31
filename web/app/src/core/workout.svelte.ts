@@ -24,6 +24,26 @@ export const stopTimers = () => { stopRest(); stopClock(); stopWarmUp(); stopGui
 
 /* ---------------------- Before and after ---------------------- */
 export function startWorkout() {
+  const back = backWords();
+  if (!back) return startNow();
+  const choose = (lighter: boolean) => async () => {
+    openAudio();
+    if (asking) return;
+    asking = true;
+    // The new weights come from the API. Without a connection they start with the ones they had, and the question stays.
+    if (await answerBreak(lighter, false)) { await sync(); if (data.stale) await sync(); } else if (lighter) toast("These are your usual weights, because lighter ones need a connection. Lower them as you go");
+    asking = false;
+    if (!underWay() && data.me) startNow();
+  };
+  ask({ title: 'Welcome back', body: back, closes: true, yes: 'Start lighter', no: 'Keep my weights', onYes: choose(true), onNo: choose(false) });
+}
+let asking = false;
+// After a break, before they lift what they did then. Empty when there is nothing to ask.
+export function backWords() {
+  const back = data.training.solo?.break_offer;
+  return back ? `It has been ${plural(back.days_away, 'day')}. Start ${back.percent_lighter}% lighter for now?` : '';
+}
+function startNow() {
   openAudio(); // needs this tap
   stopTimers(); // stretches that were left waiting
   if (recoveryOn()?.rest_day) keep({ rest_day: false }); // training after all
@@ -192,14 +212,14 @@ export function checkDraft(lost: () => boolean) {
 
 /* ---------------------- Answers that need the API ---------------------- */
 async function send(request: () => Promise<any>, use: (answer: any) => void) {
-  try { use(await request()); } catch (error) { toast(why(error)); }
+  try { use(await request()); return true; } catch (error) { toast(why(error)); return false; }
 }
 export const undoIncrease = (id: string) => send(() => call('POST', `/v1/training/targets/${id}/undo`), useTarget);
 export const answerEasier = (id: string, accept: boolean) => send(() => call('POST', `/v1/training/targets/${id}/easier`, { accept }), useTarget);
-export const answerBreak = (accept: boolean) => send(() => call('POST', '/v1/training/break', { accept }), () => {
+export const answerBreak = (accept: boolean, fetch = true) => send(() => call('POST', '/v1/training/break', { accept }), () => {
   for (const t of Object.values(data.training)) t.break_offer = null;
   data.stale = true;
-  sync();
+  if (fetch) sync();
   toast(accept ? 'Lighter start set' : 'Weights kept');
 });
 export const refused = () => Object.entries(data.outbox).find(([, x]) => x.refused);

@@ -574,6 +574,35 @@ func (m *Market) Remove(id string) {
 	m.closeEmpty(list)
 }
 
+// Bring adds what somebody who joins the kitchen chose for the foods they added, and what they still want to buy.
+func (m *Market) Bring(from State, foods []string) {
+	for _, id := range foods {
+		if b := from.Basics[id]; b != nil && m.Basics[id] == nil {
+			if m.Basics == nil {
+				m.Basics = map[string]*Basic{}
+			}
+			m.Basics[id] = b
+		}
+		if k := from.Keeps[id]; k != nil && k.Keep != nil && m.Keeps[id] == nil {
+			if m.Keeps == nil {
+				m.Keeps = map[string]*Own{}
+			}
+			m.Keeps[id] = &Own{Keep: k.Keep}
+		}
+	}
+	for _, x := range from.Extras {
+		if x.On != "" || m.HasExtra(x.ID) {
+			continue
+		}
+		if x.List != ThisWeek && x.List != m.ShopFor() { // a list they don't use here
+			if x.List = m.ShopFor(); x.List == ThisWeek {
+				x.Monday = from.Seen
+			}
+		}
+		m.Extras = append(m.Extras, x)
+	}
+}
+
 // Behind says if a new week began since the lists last moved on.
 func (m *Market) Behind() bool { return m.Seen < m.monday() }
 
@@ -602,7 +631,7 @@ func (m *Market) MoveOn() {
 		}
 	}
 	for monday := range m.Weeks {
-		if monday < now {
+		if monday < training.AddDays(now, -7) { // where the partner lives it can still be last week
 			m.fold(monday)
 			delete(m.Weeks, monday)
 		}

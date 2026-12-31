@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -258,5 +259,21 @@ func TestSettingsChangedAtTheSameMoment(t *testing.T) {
 		for _, name := range []string{"voice", "cool_down", "follow_along", "pair_exercises"} {
 			same(t, name, got.get(name), true)
 		}
+	}
+}
+
+// The old password was right when it was checked, and then it was changed on another phone.
+func TestSignInWhileThePasswordChanges(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	u, err := a.store.UserByEmail(t.Context(), ama.email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.SetPassword(t.Context(), ama.id, HashPassword("another long password"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.AddLogin(t.Context(), []byte("late"), u, "", a.store.Now().Add(time.Hour)); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("signed in with the old password: %v", err)
 	}
 }

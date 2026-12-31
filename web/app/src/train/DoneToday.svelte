@@ -21,7 +21,7 @@
   import WeekDots from './WeekDots.svelte';
   import { goal, liftsNow } from './week.svelte';
   let { done }: { done: Done } = $props();
-  const next = $derived(exercises()), n = $derived(Math.max(1, liftsNow())), of = $derived(goal()), cool = $derived(stretches(done)), them = $derived(data.partner?.name);
+  const next = $derived(exercises()), n = $derived(Math.max(1, liftsNow(done.performed_on))), of = $derived(goal()), cool = $derived(stretches(done)), them = $derived(data.partner?.name);
   const fresh = $derived(!!done.finished_at && Date.now() - Date.parse(done.finished_at) < 6e4);
   // What went up because of this workout. The API works it out, so it shows once the workout has synced.
   const slots = $derived(data.training.solo.workouts.find((w: any) => w.label === done.label).exercises.flatMap((s: any) => [s, ...s.alternatives]));
@@ -61,5 +61,5 @@
       <details class="plain"><summary>See every set you did</summary><div class="open-d"><Did workout={done} /></div></details>
     </div>
   </div>
-  <div class="train-side"><WeekDots /><PartnerLine /><PlanRow asks={false} /></div>
+  <div class="train-side"><WeekDots /><PartnerLine /><PlanRow /></div>
 </div>

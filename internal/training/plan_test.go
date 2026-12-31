@@ -556,3 +556,15 @@ func TestLastingSwapsCountTowardsTheNextLevel(t *testing.T) {
 		t.Errorf("review: %+v", r)
 	}
 }
+
+// Changing something else in a plan leaves the reps someone has built up as they are.
+func TestRepsStayWhenTheRangeDoes(t *testing.T) {
+	p := Plan{Source: Rules, PlanInputs: PlanInputs{Goal: "stay_fit", Level: 1, Minutes: 45}, Workouts: map[string][]Slot{"A": {{"goblet_squat", 3}, {"floor_press", 3}}, "B": {{"rdl", 3}}}}
+	g := Gear{Items: []string{"dumbbells"}, Dumbbells: []float64{5, 10, 15}}
+	history := []Workout{liftDay(1, "2026-03-02", "A", "goblet_squat", 10, 18, 18, 18)}
+	squat := p.Find(exercises["goblet_squat"], nil)
+	before := NextTarget(squat, g, 1, history, nil).Sets
+	if got := NextTarget(squat, g, 1, history, Carry(p, p, nil, g, 1, history, nil)).Sets; !slices.Equal(got, before) || got[0].Reps < 18 {
+		t.Errorf("from %v to %v", before, got)
+	}
+}

@@ -240,6 +240,24 @@ test('sharing a kitchen, and going back to your own', async ({ ama, kofi, server
   expect((await ama.api('GET', '/v1/meals')).kitchen.shared).toBe(false);
 });
 
+test('joining a kitchen offers to change what does not suit whoever joins', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  await kofi.api('PATCH', '/v1/meals/settings', { avoid: ['fish'] });
+  await ama.api('PUT', '/v1/kitchen/ask');
+  const his = await open(kofi), misfits = async () => (await kofi.api('GET', '/v1/meals')).weeks.reduce((n, w) => n + w.misfits, 0), last = (await plan(ama)).at(-1).date;
+  await ama.api('PUT', `/v1/meals/plan/${last}/dinner`, { meal_id: 'grilled_tilapia' });
+  await tab(his, 'Meals');
+  await tap(his, 'See what that means');
+  await tap(his, 'Share a kitchen');
+  await question(his).getByRole('button', { name: 'Share a kitchen' }).click();
+  await expect(question(his)).toContainText(/\d+ meals? do(es)?n't suit you/);
+  await expect(question(his)).toContainText('They were planned for Ama.');
+  expect(await misfits()).toBeGreaterThan(0);
+  await question(his).getByRole('button', { name: /^Change (it|them)$/ }).click();
+  await says(his, 'Meals changed');
+  await expect.poll(misfits).toBe(0);
+});
+
 test('the weekly check-in and the last 7 days of food', async ({ ama, open }) => {
   await target(ama);
   const page = await open(ama), date = await today(page), lunch = (await day(ama, page)).meals.find(m => m.time_id === 'lunch');

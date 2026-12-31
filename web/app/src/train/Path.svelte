@@ -1,6 +1,6 @@
 <script lang="ts">
   // The workout as a road: every step from the warm-up to the end.
-  import { data } from '../core/store.svelte';
+  import { data, today } from '../core/store.svelte';
   import { specLabel } from '../core/labels';
   import { coolMinutes, moves, stretches, warmMinutes } from '../core/pace.svelte';
   import { exercises, nameOf, pairOf, targetOf, versions } from '../core/session.svelte';
@@ -8,9 +8,9 @@
   import { plural } from '../core/words';
   import Thumb from '../figures/Thumb.svelte';
   import Icon from '../parts/Icon.svelte';
-  import { goal, liftsNow } from './week.svelte';
+  import { goal, liftsNow, trainedOn } from './week.svelte';
   interface Stop { id: string; pic?: string; name: string; sub: string; n?: number; up?: boolean; tied?: boolean; look?: string; also?: string }
-  const last = $derived.by(() => { const n = liftsNow() + 1; return n >= goal() ? `That makes your ${plural(goal(), 'workout')} this week` : `Workout ${n} of ${goal()} this week`; });
+  const last = $derived.by(() => { const n = liftsNow() + 1; if (trainedOn().includes(today())) return `Two in one day count as one, so still ${n - 1} of ${goal()} this week`; return n >= goal() ? `That makes your ${plural(goal(), 'workout')} this week` : `Workout ${n} of ${goal()} this week`; });
   const stops = $derived<Stop[]>([
     ...(data.me!.warm_up ? [{ id: 'warm', look: 'ease', pic: 'march', name: 'Warm-up', sub: `${plural(moves().length, 'easy move')}, ${warmMinutes()} min` }] : []),
     ...exercises().map((ex, i) => { const { target } = targetOf(ex, data.me!.id), kg = target.sets[0].weight_kg; return { id: ex.id, pic: ex.id, n: i + 1, name: ex.name, sub: `${specLabel(ex)}${ex.is_bodyweight ? '' : `, ${kg} kg`}`, also: versions(ex).map(v => `${nameOf(v.p)}: ${v.own.name}`).join('. '), up: !!target.increase, tied: pairOf(ex)?.[0].id === ex.id }; }),

@@ -15,6 +15,7 @@
   import Everyone from './Everyone.svelte';
   import { addMeal, goNewFood, goReason, newIn } from './review.svelte';
   import { addPicture, dropFood, dropPicture, forWhom, goFood, joinsBasics, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealDraft, type MealPage } from './own.svelte';
+  import NumInput from '../parts/NumInput.svelte';
   let { p }: { p: MealPage } = $props();
   const AHEAD: [number, string][] = [[0, 'No'], [2, 'For the next day'], [3, 'For 3 days']];
   const WHEN: [Size, string][] = [['breakfast', 'Breakfast'], ['main', 'Lunch or dinner'], ['snack', 'Snack']];
@@ -39,7 +40,7 @@
 {#snippet pot()}
     {#if d.foods.length}<ul class="rule">{#each d.foods as row, i (row.food)}{const food = $derived(foodOf(row.food))}{const what = $derived(food?.name || 'A food that is gone')}
       <li class="own-row"><FoodPic id={row.food} /><span class="own-what">{#if check && newIn(p, row.food)}<button type="button" onclick={() => goNewFood(p, row.food)} data-field="x{row.food}" aria-label="Check {lower(what)}" class="link">{what}</button><br /><span class="sm muted">New food. Tap to check it</span>{:else if food?.own && !check}<button type="button" onclick={() => goFood(row.food)} aria-label="Change {lower(what)}" class="link">{what}</button>{:else}<span class="b">{what}</span>{/if}{#if food?.unknown}<br /><span class="sm muted">Food values not known</span>{/if}</span>
-        <span class="own-much"><input type="number" inputmode="decimal" step="any" min="0" bind:value={row.amount} data-field="a{i}" aria-label="How much {lower(what)}{unitOf(row.food) ? `, in ${unitOf(row.food)}` : ''}" aria-invalid={p.wrong?.field === `a${i}`} autocomplete="off" class="input" /><span class="sm muted">{unitOf(row.food)}</span></span>
+        <span class="own-much"><NumInput bind:value={row.amount} data-field="a{i}" aria-label="How much {lower(what)}{unitOf(row.food) ? `, in ${unitOf(row.food)}` : ''}" aria-invalid={p.wrong?.field === `a${i}`} class="input" /><span class="sm muted">{unitOf(row.food)}</span></span>
         <button type="button" onclick={() => dropFood(p, i)} aria-label="Take out {lower(what)}" class="own-x"><Icon name="cross" /></button>{@render err(`a${i}`)}{@render err(`x${row.food}`)}</li>{/each}</ul>{/if}
     {#if basics && !check}<p class="sm muted">{basics} will also go on your kitchen basics, so it gets bought.</p>{/if}
     <label class="field-l">Add a food<input type="search" bind:value={typed} onkeydown={event => { if (event.key === 'Enter') { event.preventDefault(); if (hits[0]) add(hits[0].id); } }} data-field="foods" autocomplete="off" placeholder="Type its name" class="input" /></label>

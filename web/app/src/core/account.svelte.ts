@@ -7,7 +7,7 @@ import { loadReminders, stopHere } from './reminders.svelte';
 import { stopTimers } from './workout.svelte';
 import { forgetFood } from './food.svelte';
 import { checking } from './review.svelte';
-import { dropPictures } from './photos';
+import { dropPictures, isPicture, placeOf } from './photos';
 import { view } from './session.svelte';
 
 const device = () => (navigator.userAgent.match(/iPhone|iPad|Android|Mac|Windows|Linux/)?.[0] || 'Browser') + (matchMedia('(display-mode: standalone)').matches ? ' app' : ' browser');
@@ -83,10 +83,11 @@ function leavePhone() {
   stopHere().catch(error => console.warn('This phone kept its notification address', error));
   stopTimers();
   closeAll();
+  const waiting = Object.entries(data.mealPics).filter(([, mark]) => isPicture(mark)).map(([id, mark]) => placeOf(id, mark));
   forget();
   forgetFood();
   checking.now = null;
-  dropPictures().catch(error => console.warn('Pictures of meals may still be on this phone', error));
+  dropPictures(waiting).catch(error => console.warn('Pictures of meals may still be on this phone', error));
   sub.signedOut = false;
   ui.tab = 'today';
   Object.assign(view, { label: null, again: false, setup: false });

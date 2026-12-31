@@ -344,6 +344,12 @@ func TestInsteadForTwo(t *testing.T) {
 	ama.want(200, "PUT", "/v1/meals/plan/2026-03-05/dinner", obj{"meal_id": old})
 	ama.addMeal(1, mine)
 	same(t, "for both", kofi.meals().at("2026-03-05", "dinner"), testID(1))
+
+	// Something he avoids gets into it later, or into a food that is in it.
+	kofi.sets(obj{"avoid": []string{"groundnuts"}})
+	same(t, "still fine", kofi.meals().at("2026-03-05", "dinner"), testID(1))
+	got := ama.addMeal(1, but(mine, obj{"foods": []obj{in("kontomire", 1), in("groundnut_paste", 0.25)}}))
+	same(t, "ours comes back", got.at("2026-03-05", "dinner"), old)
 }
 
 func TestInsteadLeavesWhatIsCooked(t *testing.T) {

@@ -41,7 +41,7 @@ func weeks(c Cooking, seed, today string, who ...Eater) (plan, cooked Days) {
 		at := training.AddDays(monday, 7*i)
 		maps.Copy(plan, Plan(Order{Library: BuiltIn(), Monday: at, Today: today, Now: Days{}, Before: plan, Eaters: who, Leads: who[0].ID, Seed: seed, Turn: i, Cooking: c}))
 	}
-	return plan, c.Link(BuiltIn(), who, today, plan, nil, nil)
+	return plan, c.Link(BuiltIn(), who, today, nil, plan, nil, nil)
 }
 
 func TestCookingAhead(t *testing.T) {
@@ -164,7 +164,7 @@ func TestLinks(t *testing.T) {
 		}
 	}
 	link := func(c Cooking, today int, plan, was, cooked Days) Days {
-		return c.Link(BuiltIn(), who, day(today), plan, was, cooked)
+		return c.Link(BuiltIn(), who, day(today), nil, plan, was, cooked)
 	}
 	three := Cooking{3, monday}
 	plan := dinners(soup, soup, soup, soup, stew, "jollof_chicken", "jollof_chicken", "jollof_chicken")

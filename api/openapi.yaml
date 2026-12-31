@@ -646,12 +646,20 @@ paths:
   /v1/partner/notes/meals/{id}:
     parameters:
       - $ref: '#/components/parameters/LogID'
+    put:
+      tags: [Partner]
+      operationId: reopenPartnerMeal
+      summary: Take back a no to a meal you had together
+      description: It is in `meals` again. Doing it twice is harmless.
+      responses:
+        '200': { $ref: '#/components/responses/PartnerNotes' }
+        default: { $ref: '#/components/responses/Problem' }
     delete:
       tags: [Partner]
       operationId: declinePartnerMeal
       summary: Say no to adding a meal you had together to your day
       description: |
-        Your partner isn't told. To add the meal instead, save your own log with `PUT /v1/meals/logs/{id}`, and send this ID as its `offer`.
+        Your partner isn't told. For one of the `corrections` it means your log stays as it is. To add the meal instead, save your own log with `PUT /v1/meals/logs/{id}`, and send this ID as its `offer`.
       responses:
         '200': { $ref: '#/components/responses/PartnerNotes' }
         default: { $ref: '#/components/responses/Problem' }
@@ -916,7 +924,7 @@ paths:
       tags: [Training]
       operationId: undoSwap
       summary: Go back to the planned exercise
-      description: Returns 409 with the code `exercise_hidden` when you asked never to see that one.
+      description: Returns 409 with the code `exercise_hidden` when you asked never to see that one, or `already_in_workout` when it now takes another place in the same workout.
       responses:
         '204': { description: The planned exercise is back }
         default: { $ref: '#/components/responses/Problem' }
@@ -1725,7 +1733,11 @@ paths:
       operationId: setOwnMeal
       summary: Add a meal to your kitchen, or change it
       description: Make the ID on the phone. Only the people who share the kitchen see it. Up to 100.
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OwnMeal' } } } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OwnMeal' }
       responses:
         '200': { $ref: '#/components/responses/Meals' }
         default: { $ref: '#/components/responses/Problem' }
@@ -2007,7 +2019,7 @@ components:
         application/json:
           schema:
             type: object
-            required: [cheered, shared, cheers, workouts, meals]
+            required: [cheered, shared, cheers, workouts, meals, corrections]
             properties:
               cheered: { type: array, items: { type: string }, description: Workouts of your partner that you cheered. }
               shared: { type: array, items: { type: string }, description: Your workouts that you sent. }
@@ -2034,6 +2046,25 @@ components:
                     performed_on: { type: string, format: date }
                     sets: { type: integer }
                     new_bests: { type: array, items: { $ref: '#/components/schemas/BestSet' } }
+              corrections:
+                type: array
+                description: Meals you added that way in the last 7 days, where your partner changed the plate since. To take the new figures, save your log again with them and with `id` as its `offer`. To keep yours, use `DELETE /v1/partner/notes/meals/{id}`.
+                items:
+                  type: object
+                  required: [id, log_id, date, name, figures]
+                  properties:
+                    id: { type: string, description: Of your partner's log. }
+                    log_id: { type: string, description: Of yours. }
+                    date: { type: string, format: date }
+                    name: { type: string }
+                    figures:
+                      type: object
+                      required: [kcal, protein_g, carbs_g, fat_g]
+                      properties:
+                        kcal: { type: integer, nullable: true }
+                        protein_g: { type: integer, nullable: true }
+                        carbs_g: { type: integer, nullable: true }
+                        fat_g: { type: integer, nullable: true }
               meals:
                 type: array
                 description: Meals of the last 7 days your partner says you had together, and you haven't added or said no to. No figures, apart from your part of a plate you shared.
@@ -2208,7 +2239,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, no_freezer, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, too_many, in_a_meal, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, already_in_workout, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, no_freezer, cut_short, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, too_many, in_a_meal, server_error]
         title: { type: string }
         fields:
           type: array
@@ -2563,10 +2594,11 @@ components:
       properties:
         mode: { $ref: '#/components/schemas/Mode' }
         next: { $ref: '#/components/schemas/Label' }
-        done_today: { nullable: true, allOf: [{ $ref: '#/components/schemas/Workout' }] }
+        done_today: { nullable: true, allOf: [{ $ref: '#/components/schemas/Workout' }], description: 'Your workout of today, or one that ended less than 3 hours ago and counts for yesterday.' }
         break_offer:
           type: object
           nullable: true
+          description: 'A lighter start after 14 days away, until you answer. Asked once more after 28 days, because it is lighter still then.'
           required: [days_away, percent_lighter]
           properties:
             days_away: { type: integer }
@@ -2697,7 +2729,7 @@ components:
         status: { type: string, enum: [in_progress, finished], description: A finished workout can't go back to in progress. }
         started_at: { type: string, format: date-time, nullable: true, description: Needed when sending a partner's sets. }
         finished_at: { type: string, format: date-time, nullable: true }
-        performed_on: { type: string, format: date, nullable: true, description: 'The day it counts for, up to two years back. Worked out from `finished_at` in your time zone if left out.' }
+        performed_on: { type: string, format: date, nullable: true, description: 'The day it counts for, up to two years back. Worked out in your time zone if left out: the day it was started, or finished if there is no start in the 12 hours before.' }
         exercises: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/ExerciseLog' } }
         partner:
           type: object
@@ -3381,4 +3413,5 @@ components:
         look: { type: string, description: The meal in the library whose drawing it has. }
         ahead: { type: integer, enum: [0, 2, 3], description: '2: it keeps in the fridge until the next day. 3: for three days, or in the freezer. 0 or left out: eat it fresh.' }
         from: { type: string, description: 'The meal it started from, from the library or your own. Not kept for a meal that everyone gets.' }
+        in_pot: { type: boolean, description: 'Only when saving, and needs `from`. This is what they cooked where that meal was planned, so what is left of a pot that is cooked, or gets cooked today, is this meal now. It stays the same pot.' }
         instead: { type: boolean, description: "Needs `from`. The app plans it where it would plan that one. The days to come change once, when this turns on, except what somebody logged, what is cooked already, and the days of someone who avoids a food in it or is vegetarian when it is not. Deleting the meal turns that around." }

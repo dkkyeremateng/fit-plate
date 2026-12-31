@@ -37,8 +37,10 @@ type Order struct {
 	Seed    string // so two kitchens don't get the same week
 
 	Cooking Cooking
-	Cooked  Days // the day each meal of these weeks was cooked, where that was another day
-	Was     Days // the plan that Cooked belongs to
+	Cooked  Days               // the day each meal of these weeks was cooked, where that was another day
+	Was     Days               // the plan that Cooked belongs to
+	Had     map[[2]string]bool // the days and meal times somebody logged already
+	Eaten   map[string]bool    // meals somebody had today, so today's pot of them is there
 }
 
 // KitchenTime is a meal time in a kitchen, with everyone who eats then.
@@ -145,7 +147,7 @@ func Plan(o Order) Days {
 	out := Days{}
 	for i, day := range days {
 		if o.Cooking.Every > 1 {
-			p.cooked = o.Cooking.Link(o.Library, o.Eaters, o.Today, p.plan, o.Was, o.Cooked)
+			p.cooked = o.Cooking.Link(o.Library, o.Eaters, o.Today, o.Eaten, p.plan, o.Was, o.Cooked)
 		}
 		out[day] = map[string]string{}
 		if day < o.Today {
@@ -243,16 +245,17 @@ func has(list []Meal, id string) bool {
 // stays is the meal that keeps its place.
 func (p *planner) stays(day string, s slot) (Meal, bool) {
 	m, ok := p.Library.Find(p.Now[day][s.ID])
-	if !ok || p.Keep == KeepNone && day >= p.Today && !p.isCooked(day, s.ID, m.ID) {
+	past := day < p.Today || p.Had[[2]string{day, s.ID}]
+	if !ok || p.Keep == KeepNone && !past && !p.isCooked(day, s.ID, m.ID) {
 		return Meal{}, false
 	}
-	return m, p.Keep == KeepAll || day < p.Today || has(s.pool, m.ID) || p.suitsAll(m, s.Who)
+	return m, p.Keep == KeepAll || past || has(s.pool, m.ID) || p.suitsAll(m, s.Who)
 }
 
-// isCooked says if a planned meal comes out of a pot from before today.
+// isCooked says if a planned meal comes out of a pot that is there already.
 func (p *planner) isCooked(day, time, meal string) bool {
 	on := p.Cooked[day][time]
-	return on != "" && on < p.Today && p.Was[day][time] == meal
+	return on != "" && (on < p.Today || on == p.Today && p.Eaten[meal]) && p.Was[day][time] == meal
 }
 
 // openPot is the meal of the last pot at this time that still feeds this day, or empty.
@@ -263,7 +266,7 @@ func (p *planner) openPot(day string, s slot) string {
 	}
 	for d := training.AddDays(day, -c.pots()); d >= c.start(day); d = training.AddDays(d, -c.pots()) {
 		on := cmp.Or(p.cooked[d][s.ID], d)
-		if m, ok := p.Library.Find(p.plan[d][s.ID]); ok && on >= p.Today && c.Lasts(m, training.DaysBetween(on, day)) {
+		if m, ok := p.Library.Find(p.plan[d][s.ID]); ok && (on > p.Today || on == p.Today && !p.Eaten[m.ID]) && c.Lasts(m, training.DaysBetween(on, day)) {
 			return m.ID
 		}
 	}

@@ -201,3 +201,28 @@ func TestMarketTogether(t *testing.T) {
 		t.Error("nothing found")
 	}
 }
+
+// Whoever joins a kitchen brings the choices for their own foods, and what they still wanted to buy.
+func TestJoiningBringsTheirChoices(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-04T12:00:00Z")
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	extra := func(id, list, name string) {
+		t.Helper()
+		kofi.want(200, "PUT", "/v1/market/extras/"+id, obj{"list": list, "name": name, "category": "Basics"})
+	}
+	kofi.want(200, "PATCH", "/v1/market", obj{"shop_for": "month"})
+	extra(testID(5), "month", "Candles")
+	extra(testID(6), "month", "Soap")
+	kofi.tick("month", testID(6), 1, "2026-03-04")
+	kofi.addFood(1, obj{"name": "Our spice", "category": "Basics", "count": "tbsp", "has": []string{}, "every_weeks": 4})
+	ama.want(200, "PUT", "/v1/kitchen/ask", nil)
+	kofi.want(200, "POST", "/v1/kitchen/join", nil)
+	both := ama.market()
+	same(t, "to buy", both.row("week", testID(5))["name"], "Candles")
+	same(t, "bought already", both.row("week", testID(6)), obj(nil))
+	if row := both.row("week", testID(1)); row == nil {
+		t.Error("the spice he buys every 4 weeks is gone")
+	}
+}

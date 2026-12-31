@@ -166,3 +166,54 @@ func TestSharedPlate(t *testing.T) {
 		ama.refused(422, "invalid", "PUT", log(1), both(ate("2026-03-02", "lunch", "Jollof"), but(hers, wrong)), "plate")
 	}
 }
+
+// She corrects the plate after he added his part.
+func TestCorrectedPlate(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, false)
+	log := func(n int) string { return "/v1/meals/logs/" + testID(n) }
+	plate := func(whole, hers int) obj {
+		return both(ate("2026-03-02", "lunch", "Jollof"), obj{"kcal": hers, "plate": obj{"part": "half", "kcal": whole, "protein_g": 60, "carbs_g": nil, "fat_g": 24}})
+	}
+	his := func(kcal int) obj {
+		return both(ate("2026-03-02", "lunch", "Jollof"), obj{"kcal": kcal, "offer": testID(1)})
+	}
+	fixes := func() []any { return kofi.want(200, "GET", "/v1/partner/notes", nil).list("corrections") }
+	ama.want(204, "PUT", log(1), plate(1000, 500))
+	kofi.want(204, "PUT", log(2), his(500))
+	same(t, "nothing to correct", len(fixes()), 0)
+	ama.want(204, "PUT", log(1), plate(1200, 600))
+	got := kofi.want(200, "GET", "/v1/partner/notes", nil)
+	same(t, "his new part", []any{got.get("corrections", 0, "id"), got.get("corrections", 0, "log_id"), got.get("corrections", 0, "figures", "kcal")}, []any{testID(1), testID(2), 600.0})
+	same(t, "no new question", len(got.list("meals")), 0)
+	same(t, "she isn't told anything", len(ama.want(200, "GET", "/v1/partner/notes", nil).list("corrections")), 0)
+	kofi.want(204, "PUT", log(2), his(600))
+	same(t, "taken over", len(fixes()), 0)
+	ama.want(204, "PUT", log(1), plate(800, 400))
+	same(t, "once more", len(fixes()), 1)
+	kofi.sets(obj{"health_condition": false, "hide_kcal": true})
+	same(t, "no figures for him", len(fixes()), 0)
+	kofi.sets(obj{"hide_kcal": false})
+	kofi.want(200, "DELETE", "/v1/partner/notes/meals/"+testID(1), nil)
+	same(t, "he keeps his", []any{len(fixes()), kofi.meals().get("logs", 0, "kcal")}, []any{0, 600.0})
+}
+
+func TestTakingBackANo(t *testing.T) {
+	a := newApp(t)
+	ama, kofi, esi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra"), a.add("Esi", "Africa/Accra")
+	a.link(ama, kofi, false)
+	path, meal := "/v1/partner/notes/meals/"+testID(1), ate("2026-03-02", "lunch", "Jollof")
+	ama.want(204, "PUT", "/v1/meals/logs/"+testID(1), both(meal, nil))
+	no := func() { t.Helper(); same(t, "no", len(kofi.want(200, "DELETE", path, nil).list("meals")), 0) }
+	no()
+	same(t, "asked again", len(kofi.want(200, "PUT", path, nil).list("meals")), 1)
+	esi.refused(404, "not_found", "PUT", path, nil)
+	no()
+	// She turns it off and on again.
+	ama.want(204, "PUT", "/v1/meals/logs/"+testID(1), but(meal, obj{"with_partner": false}))
+	ama.want(204, "PUT", "/v1/meals/logs/"+testID(1), both(meal, nil))
+	same(t, "she asks again", len(kofi.offers()), 1)
+	kofi.want(204, "PUT", "/v1/meals/logs/"+testID(2), but(meal, obj{"with_partner": true, "offer": testID(1)}))
+	same(t, "a yes is a yes", len(kofi.want(200, "PUT", path, nil).list("meals")), 0)
+}

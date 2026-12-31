@@ -10,15 +10,42 @@ import (
 	"fitplate/internal/meals"
 )
 
-func readMarket(ctx context.Context, q querier, t *Table) (*market.Market, error) {
-	var state market.State
+func readMarketState(ctx context.Context, q querier, kitchen string) (state market.State, err error) {
 	var raw string
-	err := q.QueryRowContext(ctx, "SELECT state FROM kitchen_markets WHERE kitchen_id = ?", t.Kitchen).Scan(&raw)
+	err = q.QueryRowContext(ctx, "SELECT state FROM kitchen_markets WHERE kitchen_id = ?", kitchen).Scan(&raw)
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &state)
 	} else if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
+	return state, err
+}
+
+// bringMarket takes someone's choices along to the kitchen they join.
+func bringMarket(ctx context.Context, tx *sql.Tx, from, to string) error {
+	own, _, err := readOwn(ctx, tx, from)
+	if err != nil {
+		return err
+	}
+	theirs, err := readMarketState(ctx, tx, from)
+	if err != nil {
+		return err
+	}
+	state, err := readMarketState(ctx, tx, to)
+	if err != nil {
+		return err
+	}
+	ids := []string{}
+	for _, f := range own.Foods {
+		ids = append(ids, f.ID)
+	}
+	m := market.Market{State: state}
+	m.Bring(theirs, ids)
+	return saveMarket(ctx, tx, to, &m)
+}
+
+func readMarket(ctx context.Context, q querier, t *Table) (*market.Market, error) {
+	state, err := readMarketState(ctx, q, t.Kitchen)
 	return market.New(t.Library, state, t.Today, t.Eaters(), t.Plan, t.Cooked), err
 }
 
@@ -60,12 +87,14 @@ func (s *Store) changeMarket(ctx context.Context, userID, today string, change f
 		if err := change(m); err != nil {
 			return err
 		}
-		if err := saveMarket(ctx, tx, kitchen, m); err != nil || m.Freezer || t.Cooking.Every != meals.Weekly {
+		if err := saveMarket(ctx, tx, kitchen, m); err != nil || m.Freezer || !t.Freezer {
 			return err
 		}
-		// Without a freezer nobody can cook for a whole week.
-		t.Freezer = false
-		t.SetCooking(meals.Cooking{Every: 3, From: today})
+		// Without a freezer nobody can cook for a whole week, and what was in it is gone.
+		if t.Freezer = false; t.Cooking.Every == meals.Weekly {
+			t.SetCooking(meals.Cooking{Every: 3, From: today})
+		}
+		t.settle()
 		if err := t.save(ctx, tx); err != nil {
 			return err
 		}

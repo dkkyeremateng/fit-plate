@@ -135,18 +135,22 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !passwordMatches(in.Password, u.PasswordHash) || u.ID == "" {
-		return problem{Status: http.StatusUnauthorized, Code: "wrong_login", Title: "That email and password don't match."}
+		return wrongLogin
 	}
 	s.logins.clear(pair)
 	return s.startLogin(w, r, u, in.DeviceName, in.UseCookie)
 }
+
+var wrongLogin = problem{Status: http.StatusUnauthorized, Code: "wrong_login", Title: "That email and password don't match."}
 
 // startLogin signs someone in on this device, and answers with the token or a cookie.
 func (s *server) startLogin(w http.ResponseWriter, r *http.Request, u store.User, device string, useCookie bool) error {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw) // never fails
 	token, expires := "fp_"+base64.RawURLEncoding.EncodeToString(raw), s.store.Now().Add(loginLasts).UTC().Truncate(time.Second)
-	if err := s.store.AddLogin(r.Context(), tokenHash(token), u.ID, device, expires); err != nil {
+	if err := s.store.AddLogin(r.Context(), tokenHash(token), u, device, expires); errors.Is(err, store.ErrNotFound) {
+		return wrongLogin // the password was changed while it was being checked
+	} else if err != nil {
 		return err
 	}
 	out := struct {

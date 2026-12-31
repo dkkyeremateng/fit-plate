@@ -45,8 +45,8 @@ export async function sendGear() {
     body.dumbbell_weights_kg = fixed;
   }
   if (gear.items.includes('dumbbells') && gear.kind === 'plates') {
-    const plates = gear.plates.filter(p => p.kg !== '' || p.n !== '');
-    if (gear.bar === '' || !plates.length || plates.some(p => !(+p.kg > 0) || !(+p.n > 0) || +p.n % 1)) return wrong('Fill in the bar, and the size and number of each plate.');
+    const plates = gear.plates.filter(p => p.kg || p.n || Number.isNaN(p.kg) || Number.isNaN(p.n));
+    if (!(+(gear.bar || -1) >= 0) || !(+gear.ends > 0) || !plates.length || plates.some(p => !(+p.kg > 0) || !(+p.n > 0) || +p.n % 1)) return wrong('Fill in the bar, and the size and number of each plate.');
     body.plates = { bar_kg: +gear.bar, max_per_end: Math.round(+gear.ends), plates: plates.map(p => ({ plate_kg: +p.kg, quantity: +p.n })) };
   }
   if (gear.items.includes('kettlebell')) {

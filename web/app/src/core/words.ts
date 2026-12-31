@@ -12,3 +12,10 @@ export function shortName(name: string, most = 14) {
 }
 export const initial = (name: string) => [...name][0]?.toUpperCase() || '';
 export const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// What someone typed as a number, with a comma or a point for the decimals. Null when it is empty, NaN when it isn't one number.
+export function readNumber(typed: string, whole = false): number | null {
+  const text = typed.replace(/\s/g, '');
+  if (!text) return null;
+  if (whole && /^\d{1,3}([.,]\d{3})+$/.test(text)) return +text.replace(/[.,]/g, ''); // 1,200 calories
+  return /^(\d+([.,]\d*)?|[.,]\d+)$/.test(text) ? +text.replace(',', '.') : NaN;
+}

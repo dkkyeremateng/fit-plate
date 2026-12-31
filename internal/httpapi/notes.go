@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -37,12 +38,22 @@ type togetherReply struct {
 	Figures  *store.Figures `json:"figures"`
 }
 
+// correctionReply is new figures for a meal you added already, because your partner corrected the plate you shared.
+type correctionReply struct {
+	ID      string         `json:"id"`
+	LogID   string         `json:"log_id"`
+	Date    string         `json:"date"`
+	Name    string         `json:"name"`
+	Figures *store.Figures `json:"figures"`
+}
+
 type notesReply struct {
-	Cheered  []string        `json:"cheered"`
-	Shared   []string        `json:"shared"`
-	Cheers   []cheerReply    `json:"cheers"`
-	Workouts []sentReply     `json:"workouts"`
-	Meals    []togetherReply `json:"meals"`
+	Cheered     []string          `json:"cheered"`
+	Shared      []string          `json:"shared"`
+	Cheers      []cheerReply      `json:"cheers"`
+	Workouts    []sentReply       `json:"workouts"`
+	Meals       []togetherReply   `json:"meals"`
+	Corrections []correctionReply `json:"corrections"`
 }
 
 // offersFrom is the first day of the meals you are asked about: a week, like the days you can log for.
@@ -63,7 +74,16 @@ func (s *server) getNotes(w http.ResponseWriter, r *http.Request, u store.User) 
 	} else if err != nil {
 		return err
 	}
-	out := notesReply{[]string{}, []string{}, []cheerReply{}, []sentReply{}, []togetherReply{}}
+	fixes, err := s.store.Corrections(r.Context(), u.ID, s.offersFrom(u))
+	if errors.Is(err, store.ErrNotFound) {
+		return noPartner
+	} else if err != nil {
+		return err
+	}
+	out := notesReply{[]string{}, []string{}, []cheerReply{}, []sentReply{}, []togetherReply{}, []correctionReply{}}
+	for _, c := range fixes {
+		out.Corrections = append(out.Corrections, correctionReply(c))
+	}
 	for _, o := range offers {
 		out.Meals = append(out.Meals, togetherReply(o))
 	}
@@ -155,11 +175,20 @@ func (s *server) seeNotes(w http.ResponseWriter, r *http.Request, u store.User) 
 
 // declineMeal keeps a meal had together out of your day. Your partner isn't told.
 func (s *server) declineMeal(w http.ResponseWriter, r *http.Request, u store.User) error {
+	return s.answerMeal(w, r, u, s.store.AnswerMealOffer)
+}
+
+// reopenMeal is for someone who said no too fast.
+func (s *server) reopenMeal(w http.ResponseWriter, r *http.Request, u store.User) error {
+	return s.answerMeal(w, r, u, s.store.ReopenMealOffer)
+}
+
+func (s *server) answerMeal(w http.ResponseWriter, r *http.Request, u store.User, answer func(ctx context.Context, userID, id string) error) error {
 	id, err := logID(r)
 	if err != nil {
 		return err
 	}
-	if err := s.store.AnswerMealOffer(r.Context(), u.ID, id); errors.Is(err, store.ErrNotFound) {
+	if err := answer(r.Context(), u.ID, id); errors.Is(err, store.ErrNotFound) {
 		return noPartner
 	} else if err != nil {
 		return err

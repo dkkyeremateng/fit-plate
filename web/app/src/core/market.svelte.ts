@@ -181,12 +181,25 @@ export const LASTS: Record<number, string> = { 1: '1 day', 2: '2 days', 3: 'A fe
 export const usualKeep = (food: Food): Keeping => food.freezes && data.market?.has_freezer ? { place: 'freezer', days: 28 } : food.keep;
 export const placesFor = (food: Food) => (['cupboard', 'fridge', 'freezer'] as Place[]).filter(p => p === 'cupboard' ? !food.raw && !food.chilled : p === 'fridge' || !!data.market?.has_freezer);
 export const daysFor = (food: Food, place: Place) => place === 'freezer' ? [7, 14, 28] : food.raw ? [1, COLD] : [3, 7, 14, 28];
+// Chosen, and not saved yet. It shows at once, and only the last choice for a food goes to the API.
+const wanted = $state<Record<string, Keeping>>({});
 export function chosenKeep(food: Food): Keeping & { own: boolean; waits: boolean } {
   const mine = data.market?.keeps.find(k => k.food_id === food.id);
+  if (wanted[food.id]) return { ...wanted[food.id], own: true, waits: !!mine?.waits };
   return { ...(mine?.keep || usualKeep(food)), own: !!mine?.keep, waits: !!mine?.waits };
 }
 export const keepWords = ({ place, days }: Keeping) => `${PLACES[place]}, ${LASTS[days].toLowerCase()}`;
-export const setKeep = (food: Food, keep: Keeping) => change('PUT', `/keeps/${food.id}`, keep);
+export async function setKeep(food: Food, keep: Keeping) {
+  const { id } = food, first = !wanted[id];
+  wanted[id] = keep;
+  if (!first) return;
+  for (let sent: Keeping | null = null, ok = true; ok && sent !== wanted[id];) {
+    while (changing.busy) await new Promise(done => setTimeout(done, 50)); // another food is being saved
+    sent = wanted[id];
+    ok = await change('PUT', `/keeps/${id}`, sent);
+  }
+  delete wanted[id];
+}
 export function setPlace(food: Food, place: Place) {
   const now = chosenKeep(food), usual = usualKeep(food), all = daysFor(food, place);
   return setKeep(food, { place, days: place === usual.place ? usual.days : place === 'freezer' ? 28 : all.includes(now.days) ? now.days : all.includes(7) ? 7 : all.at(-1)! });

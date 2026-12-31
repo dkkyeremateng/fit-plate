@@ -4,6 +4,7 @@
   import Radio from '../parts/Radio.svelte';
   import SwitchRow from '../parts/SwitchRow.svelte';
   import { changedBody, dropCalories, food, saveByHand, useAnswer, workOut } from './food.svelte';
+  import NumInput from '../parts/NumInput.svelte';
   const s = $derived(settings()), f = $derived(food.now!), kg = $derived(f.answer ? Math.abs(f.answer.weekly_kg).toFixed(1) : '');
   let hand = $state<number | null>(null), wrong = $state(''), again = $state(false);
   const ACTIVE: [string, string, string][] = [['low', 'Mostly sitting', 'A desk or a shop, a car or trotro, and little exercise'], ['light', 'Some moving', 'On your feet part of the day, or exercise 1 to 3 days a week'], ['medium', 'Moving a lot', 'On your feet for hours, or exercise 3 to 5 days a week'], ['high', 'Heavy work', 'Farming, building or carrying loads, or hard training most days']];
@@ -22,7 +23,7 @@
   }
 </script>
 
-{#snippet number(label: string, key: 'birth_year' | 'height_cm' | 'weight_kg', hint: string)}<label class="field-l">{label}<input type="number" inputmode={key === 'weight_kg' ? 'decimal' : 'numeric'} step="any" autocomplete="off" placeholder={hint} bind:value={f.body[key]} oninput={changedBody} class="input" /></label>{/snippet}
+{#snippet number(label: string, key: 'birth_year' | 'height_cm' | 'weight_kg', hint: string)}<label class="field-l">{label}<NumInput whole={key !== 'weight_kg'} placeholder={hint} bind:value={f.body[key]} oninput={changedBody} class="input" /></label>{/snippet}
 
 <h3>Daily calories</h3>
 {#if s.kcal_target}<p>{numbers() || s.health_condition ? `Your target is ${s.kcal_target} kcal a day${s.kcal_by_hand ? ', set by hand' : ''}.` : 'You have a target, and it is hidden.'} Your portions follow it.</p>
@@ -46,6 +47,6 @@
   {:else}<button type="button" onclick={workOut} disabled={f.busy} class="btn">Work out my calories</button>{/if}
 {/if}
 <details class="plain"><summary>{s.health_condition ? 'Your clinician gave you a target?' : 'Set it by hand'}</summary>
-  <form onsubmit={byHand} novalidate class="stack" style="gap:8px;padding-top:8px"><div class="input-row"><input type="number" inputmode="numeric" autocomplete="off" aria-label="Calories a day" placeholder="Calories a day" bind:value={hand} class="input" /><button type="submit" disabled={changing.busy} class="btn">Save</button></div><p role="alert" class="err">{wrong}</p></form></details>
+  <form onsubmit={byHand} novalidate class="stack" style="gap:8px;padding-top:8px"><div class="input-row"><NumInput whole aria-label="Calories a day" placeholder="Calories a day" bind:value={hand} class="input" /><button type="submit" disabled={changing.busy} class="btn">Save</button></div><p role="alert" class="err">{wrong}</p></form></details>
 {#if s.kcal_target}<button type="button" onclick={dropCalories} disabled={changing.busy} class="link start">Remove my target</button>{/if}
 {#if !s.health_condition}<SwitchRow name="Hide calories and grams" about="You keep your portions, without the numbers" on={s.hide_kcal} disabled={changing.busy} toggle={() => setMeals({ hide_kcal: !s.hide_kcal })} />{/if}

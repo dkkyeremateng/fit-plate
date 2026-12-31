@@ -65,7 +65,9 @@ type Table struct {
 	Cooked  meals.Days // the day a planned meal is cooked, where that is another day. It goes with was
 	Freezer bool       // there is one to cook for a week with
 
-	was meals.Days // the plan as it was read
+	was       meals.Days             // the plan as it was read
+	asPlanned map[string]bool        // today's meal times where somebody had what was planned
+	had       map[[2]string][]string // what people in the kitchen logged from today on, by day and meal time
 }
 
 // Eaters lists everyone in the kitchen, whoever asks first.
@@ -95,7 +97,7 @@ func (t *Table) week(monday string) meals.Days {
 // Order is what planning a week takes.
 func (t *Table) Order(monday string, keep meals.Keep) meals.Order {
 	return meals.Order{Library: t.Library, Monday: monday, Today: t.Today, Now: t.week(monday), Before: t.week(training.AddDays(monday, -7)), Eaters: t.Eaters(), Leads: t.Me.UserID, Keep: keep, Turn: t.Turns[monday], Seed: t.Kitchen,
-		Cooking: t.Cooking, Cooked: t.Cooked, Was: t.was}
+		Cooking: t.Cooking, Cooked: t.Cooked, Was: t.was, Had: t.logged(), Eaten: t.eaten()}
 }
 
 // Replan plans a week again and puts it in place.
@@ -110,7 +112,7 @@ func (t *Table) Replan(monday string, keep meals.Keep) {
 	}
 	for _, day := range meals.Week(training.AddDays(monday, 7)) {
 		for time, meal := range t.Plan[day] {
-			if on := t.Cooked[day][time]; on >= t.Today && on < training.AddDays(monday, 7) && in(old, on, time, meal) && !in(t.Plan, on, time, meal) {
+			if on := t.Cooked[day][time]; on >= t.Today && !t.isCooked(day, time) && on < training.AddDays(monday, 7) && in(old, on, time, meal) && !in(t.Plan, on, time, meal) {
 				delete(t.Plan[day], time)
 				t.forget(day, time)
 			}
@@ -125,6 +127,36 @@ func (t *Table) forget(day, time string) {
 	}
 }
 
+// logged are the days and meal times somebody had already.
+func (t *Table) logged() map[[2]string]bool {
+	list := map[[2]string]bool{}
+	for at := range t.had {
+		list[at] = true
+	}
+	return list
+}
+
+// eaten are the meals somebody had today.
+func (t *Table) eaten() map[string]bool {
+	list := map[string]bool{}
+	for at, all := range t.had {
+		for _, meal := range all {
+			list[meal] = list[meal] || at[0] == t.Today
+		}
+	}
+	for time := range t.asPlanned { // the pot may have got another name since
+		list[t.Plan[t.Today][time]] = true
+	}
+	delete(list, "")
+	return list
+}
+
+// isCooked says if a planned meal comes out of a pot that is there already: from before today, or from today when somebody had some of it.
+func (t *Table) isCooked(day, time string) bool {
+	on := t.Cooked[day][time]
+	return on != "" && (on < t.Today || on == t.Today && t.eaten()[t.Plan[day][time]])
+}
+
 // Pot lists every planned meal from today on that comes out of the same pot as this one, and the day it is cooked.
 func (t *Table) Pot(day, time string) (on string, uses [][2]string) {
 	cooked := func(day, time string) string { return cmp.Or(t.Cooked[day][time], day) }
@@ -135,7 +167,8 @@ func (t *Table) Pot(day, time string) (on string, uses [][2]string) {
 	}
 	for _, d := range slices.Sorted(maps.Keys(t.Plan)) {
 		for _, x := range mains {
-			if d >= t.Today && t.Plan[d][x] == t.Plan[day][time] && cooked(d, x) == on {
+			had := len(t.had[[2]string{d, x}]) > 0 && (d != day || x != time) // that one is eaten
+			if d >= t.Today && !had && t.Plan[d][x] == t.Plan[day][time] && cooked(d, x) == on {
 				uses = append(uses, [2]string{d, x})
 			}
 		}
@@ -152,13 +185,13 @@ func (t *Table) SetCooking(c meals.Cooking) {
 	for day, all := range t.Plan {
 		for _, time := range meals.Mains(t.Eaters()) {
 			meal, ok := all[time]
-			if !ok || day < from {
+			if !ok || day < from || len(t.had[[2]string{day, time}]) > 0 {
 				continue
 			}
 			m, _ := t.Library.Find(meal)
 			leaves := day > from || c.Every > 1 && !c.Lasts(m, c.Every-1) // the food for the first day may be there already
-			if on := t.Cooked[day][time]; on != "" && on < t.Today {
-				leaves = !t.Freezer && !meals.Fresh(m, on, day)
+			if t.isCooked(day, time) {
+				leaves = false // settle looks if it still keeps
 			}
 			if leaves {
 				delete(all, time)
@@ -178,11 +211,25 @@ func (t *Table) settle() {
 			return day >= t.Today && !slices.ContainsFunc(times, func(x meals.KitchenTime) bool { return x.ID == id })
 		})
 	}
+	// What doesn't keep that long comes out of a new pot. The freezer may be gone, or someone's own meal is only good fresh now.
+	for day, all := range t.Cooked {
+		for time, on := range all {
+			m, ok := t.Library.Find(t.Plan[day][time])
+			if day >= t.Today && on != "" && ok && !meals.Fresh(m, on, day) && !(m.Freezes && t.Freezer) {
+				t.forget(day, time)
+			}
+		}
+	}
 	if t.gaps() {
 		t.fill()
 	}
 	// The last pot of next week may feed some days after it, so the market list has enough for all of it.
-	after := training.AddDays(t.Mondays()[1], 7)
+	// Where the partner lives a new week may have begun already, so next week can be planned for them.
+	last := t.Mondays()[1]
+	for monday := range t.Turns {
+		last = max(last, monday)
+	}
+	after := training.AddDays(last, 7)
 	maps.DeleteFunc(t.Plan, func(day string, _ map[string]string) bool { return day >= after })
 	if end := t.Cooking.End(training.AddDays(after, -1)); end >= after {
 		for day, all := range meals.Plan(t.Order(after, meals.KeepAll)) {
@@ -282,6 +329,20 @@ func (s *Store) readTable(ctx context.Context, q querier, userID, kitchen, today
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
+	t.had, t.asPlanned = map[[2]string][]string{}, map[string]bool{}
+	err = each(ctx, q, func(r *sql.Rows) error {
+		var at [2]string
+		var meal string
+		var planned bool
+		err := r.Scan(&at[0], &at[1], &meal, &planned)
+		if t.had[at] = append(t.had[at], meal); planned && at[0] == today {
+			t.asPlanned[at[1]] = true
+		}
+		return err
+	}, "SELECT logged_on, coalesce(time_id, ''), coalesce(meal_id, ''), planned FROM meal_logs l JOIN kitchen_members m ON m.user_id = l.user_id WHERE m.kitchen_id = ? AND logged_on >= ?", kitchen, today)
+	if err != nil {
+		return nil, err
+	}
 	from := training.AddDays(training.Monday(today), -7)
 	err = each(ctx, q, func(r *sql.Rows) error {
 		var day, time string
@@ -321,7 +382,7 @@ func (t *Table) save(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, "UPDATE kitchens SET cook_every = ?, cook_from = ? WHERE id = ?", t.Cooking.Every, orNull(t.Cooking.From), t.Kitchen); err != nil {
 		return err
 	}
-	cooked := t.Cooking.Link(t.Library, t.Eaters(), t.Today, t.Plan, t.was, t.Cooked)
+	cooked := t.Cooking.Link(t.Library, t.Eaters(), t.Today, t.eaten(), t.Plan, t.was, t.Cooked)
 	for day, all := range t.Plan {
 		for time, meal := range all {
 			on := cooked[day][time]
@@ -469,7 +530,8 @@ func (s *Store) AskKitchen(ctx context.Context, userID string, ask bool) error {
 	})
 }
 
-// JoinKitchen moves someone into the kitchen of the partner who asked. Their own plan and market list go. What they added comes along. ErrNotFound means nobody asked.
+// JoinKitchen moves someone into the kitchen of the partner who asked. Their own plan and the ticks on their market list go. What they
+// added comes along: foods and meals, how they keep and buy those, and what they still wanted to buy. ErrNotFound means nobody asked.
 func (s *Store) JoinKitchen(ctx context.Context, userID string) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		p, err := readPartner(ctx, tx, userID)
@@ -492,6 +554,9 @@ func (s *Store) JoinKitchen(ctx context.Context, userID string) error {
 			return err
 		}
 		if err := copyOwn(ctx, tx, old, kitchen); err != nil {
+			return err
+		}
+		if err := bringMarket(ctx, tx, old, kitchen); err != nil {
 			return err
 		}
 		for _, query := range []string{"DELETE FROM kitchen_asks WHERE from_user_id IN (?1, ?2)", "DELETE FROM kitchen_members WHERE user_id = ?1 AND ?2 <> ''", "INSERT INTO kitchen_members (user_id, kitchen_id) VALUES (?1, ?2)"} {

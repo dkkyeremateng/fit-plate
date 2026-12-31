@@ -332,6 +332,16 @@ export function guideTo(id: string) {
   toTop();
   return true;
 }
+// An exercise was swapped while the phone leads. The one in hand begins again as the new one, and any other waits for its turn.
+// False means nothing is being led.
+export function guideSwap(id: string, use: string) {
+  const g = led.guide;
+  if (!g) return false;
+  if (g.last?.exId === id) g.last = null; // only its easy set was done
+  if (g.from === id) g.from = null;
+  if (g.exId === id) guideTo(use);
+  return true;
+}
 
 export function guideByHand() {
   workout().open = led.guide!.stage === 'end' ? null : led.guide!.exId;

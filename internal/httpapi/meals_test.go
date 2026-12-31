@@ -6,7 +6,9 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -328,6 +330,9 @@ func TestMealLogs(t *testing.T) {
 	same(t, "a picture on someone else's log", kofi.photo(testID(4), pic).Status, 404)
 	same(t, "not a picture", ama.photo(testID(4), []byte("<svg/>")).Status, 422)
 	same(t, "too many dots", ama.photo(testID(4), picture(t, 1300)).Status, 422)
+	// Every scan draws the whole picture again, so thousands of them would keep the server busy for seconds.
+	scan := []byte{0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0}
+	same(t, "too many scans", ama.photo(testID(4), slices.Concat(pic[:len(pic)-2], bytes.Repeat(scan, 40), pic[len(pic)-2:])).Status, 422)
 	same(t, "too heavy", ama.photo(testID(4), make([]byte, maxBody+1)).Status, 413)
 	ama.want(204, "DELETE", "/v1/meals/logs/"+testID(4)+"/photo", nil)
 	ama.refused(404, "not_found", "GET", "/v1/meals/logs/"+testID(4)+"/photo", nil)
@@ -486,4 +491,30 @@ func TestNobodyElseGetsMeals(t *testing.T) {
 	alone := kofi.meals()
 	same(t, "he has the kitchen for himself", alone.get("kitchen", "shared"), false)
 	same(t, "with a plan", len(alone.names()), 42)
+}
+
+// broken is a connection that stops halfway.
+type broken struct{ io.Reader }
+
+func (b broken) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	if err == io.EOF {
+		err = os.ErrDeadlineExceeded
+	}
+	return n, err
+}
+
+// An app throws away what the server calls wrong, so a slow connection must not look like that.
+func TestCutShort(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	ama.want(204, "PUT", "/v1/meals/logs/"+testID(1), ate("2026-03-02", "lunch", "Kenkey"))
+	for path, kind := range map[string]string{"/v1/meals/logs/" + testID(1): "application/json", "/v1/meals/logs/" + testID(1) + "/photo": "image/jpeg"} {
+		r := httptest.NewRequest("PUT", path, broken{strings.NewReader(`{"date":"2026-`)})
+		r.Header.Set("Content-Type", kind)
+		r.Header.Set("Authorization", "Bearer "+ama.token)
+		w := httptest.NewRecorder()
+		a.http.ServeHTTP(w, r)
+		same(t, kind, w.Code, 503)
+	}
 }

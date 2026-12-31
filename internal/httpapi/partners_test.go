@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -376,4 +377,26 @@ func TestOnlyThePartnerTrained(t *testing.T) {
 	same(t, "Kofi's days", kofi.progress().list("activity", "workout_days"), []any{"2026-03-02"})
 	a.at("2026-03-02T19:30:00Z")
 	a.sends(1, "Ama hasn't trained")
+}
+
+// A question to an earlier partner isn't one to the next.
+func TestAnOldKitchenQuestion(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, false)
+	ama.want(200, "PUT", "/v1/kitchen/ask", nil)
+	if err := a.store.Unlink(t.Context(), ama.id); err != nil {
+		t.Fatal(err)
+	}
+	// Left behind by an account that was deleted, or an older version.
+	db, err := sql.Open("sqlite", a.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec("INSERT INTO kitchen_asks (from_user_id, asked_at) VALUES (?, 1)", ama.id); err != nil {
+		t.Fatal(err)
+	}
+	a.link(ama, kofi, false)
+	kofi.refused(404, "not_found", "POST", "/v1/kitchen/join", nil)
 }

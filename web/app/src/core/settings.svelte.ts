@@ -5,7 +5,7 @@ import { changeMe, sync } from './sync.svelte';
 import { closeSheet, openSheet, toast } from './ui.svelte';
 import { BREAKS, breaks } from './pace.svelte';
 import { hush } from './sound.svelte';
-import { led } from './follow.svelte';
+import { guideSwap, led } from './follow.svelte';
 import { changed, current, exercise, exercises, isShared, known, pairs, swapIn, topOf, underWay, workout } from './session.svelte';
 
 /* ---- Swap ---- */
@@ -15,7 +15,7 @@ export function openSwap(id: string) {
   openSheet('swap', { title: 'Swap exercise', close: 'Cancel', pop: true });
 }
 export async function swapTo(use: string) {
-  const { slot } = exercise(swapping.id), { always } = swapping;
+  const { slot, id } = exercise(swapping.id), { always } = swapping;
   if (always) {
     try {
       await call('PUT', `/v1/training/swaps/${workout().label}/${slot.planned_id}`, { use });
@@ -25,7 +25,7 @@ export async function swapTo(use: string) {
   closeSheet('swap');
   closeSheet('watch'); // the demo it was opened from
   swapIn(slot, use, always);
-  if (underWay()) workout().open = use;
+  if (underWay() && !guideSwap(id, use)) workout().open = use;
   changed();
   toast(`Swapped to ${known(use).name}`);
   if (data.stale) sync();
@@ -38,7 +38,7 @@ export function tryHarder(id: string) {
 // Asked again only once they have a heavier weight and reach that too.
 export const keepExercise = (id: string) => { data.choices.kept[id] = topOf(exercise(id)); save(); };
 // At the heaviest weight, or the most reps, the next step is a harder exercise. One at a time, and only if they want it.
-export const harderOffer = () => { const list = exercises(); return list.find(e => e.slot.harder && e.id === e.slot.was && !list.some(x => x.id === e.slot.harder) && data.choices.kept[e.id] !== topOf(e)); };
+export const harderOffer = () => { const list = exercises(); return list.find(e => e.slot.harder && e.id === e.slot.was && !workout().slots.some(s => s.use === e.slot.harder) && data.choices.kept[e.id] !== topOf(e)); };
 
 /* ---- Countdown times ---- */
 export const breakKeys = () => !data.me!.follow_along ? ['rest', ...(isShared() ? ['swap'] : []), ...(pairs().length ? ['pair'] : [])]

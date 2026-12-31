@@ -41,7 +41,9 @@ export interface Choices {
 export interface SentWorkout { workout_id: string; name: string; performed_on: string; sets: number; new_bests: { exercise_id: string; weight_kg: number | null; reps: number }[] }
 // cheered: workouts of theirs you cheered. shared: yours that you sent. cheers: the ones they cheered. workouts: theirs, sent to you and not looked at yet.
 // meals: ones they say you had together, not answered yet. Missing in what a phone kept from before there were any.
-export interface Notes { cheered: string[]; shared: string[]; cheers: { workout_id: string; name: string; performed_on: string; seen: boolean }[]; workouts: SentWorkout[]; meals?: MealOffer[] }
+export interface Notes { cheered: string[]; shared: string[]; cheers: { workout_id: string; name: string; performed_on: string; seen: boolean }[]; workouts: SentWorkout[]; meals?: MealOffer[]; corrections?: Correction[] }
+// corrections: your partner changed a plate you shared after you took your part of it. id: their log. log_id: yours.
+export interface Correction { id: string; log_id: string; date: string; name: string; figures: Holds }
 // What a plate holds. Null is not known.
 export interface Holds { kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null }
 // One plate two people ate from: all of it, and the part of whoever logged it.
@@ -108,7 +110,7 @@ export interface MarketTick { bought: number; on: string }
 export interface Extra { list: string; name: string; category: string }
 export interface Data {
   market: Market | null; marketTicks: Record<string, MarketTick>; marketExtras: Record<string, Extra | null>;
-  meals: Meals | null; theirMeals: TheirMeals | null; mealLogs: Record<string, MealLog | null>; mealPics: Record<string, 'add' | 'remove'>; mealsAsked: boolean;
+  meals: Meals | null; theirMeals: TheirMeals | null; mealLogs: Record<string, MealLog | null>; mealPics: Record<string, string>; held: Record<string, string>; mealsAsked: boolean;
   me: Me | null; partner: any; gear: any; catalogue: any; plan: any; said: any[]; training: Record<string, any>; bests: any[];
   history: { list: any[]; next: string | null }; progress: any; recovery: { joined_on?: string; days: RecoveryDay[] } | null; sharing: any; invite: any; theirs: any; notes: Notes | null; inviteCode: string | null; linkCodes: Record<string, string>;
   draft: Draft | null; outbox: Record<string, any>; done: Done | null; earlier: Done[]; mePatch: any; days: Record<string, any>; stale: boolean; choices: Choices;

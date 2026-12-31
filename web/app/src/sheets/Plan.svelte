@@ -12,7 +12,7 @@
 </script>
 
 {#if made && form}
-  <p class="muted">{made.new_exercises ? `${plural(made.new_exercises, 'exercise')} ${made.new_exercises === 1 ? 'is' : 'are'} new to you.` : 'The same exercises, with new sets and reps.'} Lifts you keep carry on from your last weights. Times don't include the warm-up.</p>
+  <p class="muted">{made.new_exercises ? `${plural(made.new_exercises, 'exercise')} ${made.new_exercises === 1 ? 'is' : 'are'} new to you.` : 'The same exercises, with new sets and reps.'} Lifts you keep carry on from your last weights.{form.goal !== data.plan.goal ? ' A new goal has its own number of reps, so they start again from the fewest.' : ''} Times don't include the warm-up.</p>
   {#if form.bodyweight_only && !data.plan.bodyweight_only}<p class="note">These need no equipment. You can go back to your usual workouts, swaps and weights at any time.</p>{/if}
   <NewWorkouts />
   <button type="button" onclick={usePlan} disabled={plan.busy} class="btn big">Use these workouts</button>

@@ -81,6 +81,7 @@ type Plan struct {
 	MadeAt   time.Time // zero for the standard workouts someone started with
 	KeptAt   time.Time // when they last chose to keep these after a review
 	Workouts map[string][]Slot
+	Earned   []string // what they do one step above their level, after having nothing left to go up to. Not saved
 }
 
 // StandardPlan is what everyone starts with.
@@ -134,6 +135,36 @@ func (s Swaps) doing(label, id string) string {
 		}
 	}
 	return id
+}
+
+// Sound leaves out swaps that would put one exercise in a workout twice. Its sets couldn't be told apart.
+func (p Plan) Sound(swaps Swaps) Swaps {
+	out := Swaps{}
+	for _, label := range Labels {
+		out[label] = map[string]string{}
+		for planned, use := range swaps[label] {
+			out[label][planned] = use
+		}
+		for again := true; again; { // taking one swap back can bring another exercise in twice
+			again = false
+			seen := map[string]string{} // what is done, and the place it is done in
+			for _, s := range p.Workouts[label] {
+				id := out.doing(label, s.ExerciseID)
+				first, twice := seen[id]
+				if seen[id] = s.ExerciseID; !twice {
+					continue
+				}
+				if id == s.ExerciseID {
+					delete(out[label], first)
+				} else {
+					delete(out[label], s.ExerciseID)
+				}
+				again = true
+				break
+			}
+		}
+	}
+	return out
 }
 
 // Shape is an exercise with the sets, reps and rest it has in this plan.
@@ -462,7 +493,7 @@ func (p Plan) Check() []Fault {
 				{!known, "There is no exercise with that ID."},
 				{seen[s.ExerciseID], "This exercise is in the workout twice."},
 				{known && len(Gear{Items: p.Equipment}.Missing(e)) > 0, "This needs equipment you haven't got."},
-				{known && e.Level > p.Level, "This is above the chosen experience."},
+				{known && e.Level > p.Level && !(e.Level == p.Level+1 && slices.Contains(p.Earned, e.ID)), "This is above the chosen experience."},
 				{known && leftOut(e, p.LeaveOut), "This is something you asked to leave out."},
 				{slices.Contains(p.Hidden, s.ExerciseID), "You asked never to see this exercise."},
 				{s.Sets < fewestSets || s.Sets > MostSets(p.Level), fmt.Sprintf("Use 2 to %d sets.", MostSets(p.Level))},
@@ -647,6 +678,9 @@ func Carry(from, to Plan, swaps Swaps, g Gear, level int, history []Workout, ans
 				last = t.Last.Lifts[e.ID]
 			}
 			a.Weight = g.forReps(e, last, t.Sets[0].Weight, will.RepMin) // with no reps, it starts at the bottom of the range
+			if was.RepMin == will.RepMin && was.RepMax == will.RepMax && a.Weight == t.Sets[0].Weight {
+				a.Reps = fewest(t.Sets)
+			}
 		case t.Goal < was.RepMin: // it was made easier, so it stays easier
 			a.Reps = t.Goal
 		default:

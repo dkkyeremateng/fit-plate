@@ -5,8 +5,8 @@ import { listWords, plural } from './words';
 import { toast } from './ui.svelte';
 import { fetchReview } from './review.svelte';
 import { everyones, fetchFood } from './food.svelte';
-import { dropPicture, pictureOf } from './photos';
-import type { Market, MealLog, Meals } from './types';
+import { dropPicture, isPicture, pictureOf, placeOf } from './photos';
+import type { Market, MarketTick, MealLog, Meals } from './types';
 import type { RecoveryDay } from './recovery.svelte';
 
 let after = () => {};
@@ -45,10 +45,10 @@ async function run() {
     const days = Object.keys(data.days);
     for (const key of days) if (still()) await sendDay(key, still);
     for (const id of Object.keys(data.mealLogs)) if (still()) await sendLog(id, still);
-    for (const id of Object.keys(data.mealPics)) if (still()) await sendPicture(id, still);
     await sendMarket(still);
     if (still() && !data.stale && data.partner && days.some(k => k.includes('walks'))) await fetchTheirs(); // the streak may have changed
     if (still() && data.stale) await fetchTraining();
+    for (const id of Object.keys(data.mealPics)) if (still()) await sendPicture(id, still); // last: they are big, and nothing waits for them
     Object.assign(sub, { online: true, trouble: false });
     wait = 0;
   } catch (error) {
@@ -67,6 +67,13 @@ function failed(error: any) {
     syncSoon(wait * 1000);
   } else if (error.code === 'partner_not_available') setTimeout(refresh, 0, true); // your partner just changed what you can do
   else console.error(error);
+}
+
+/* ---- What the API says no to ---- It stays on the phone, with the reason, until they try again or take it away. */
+function hold(key: string, error: Failed) {
+  console.error('The API refused something', key, error.fields);
+  data.held[key] = why(error);
+  save();
 }
 
 async function sendMe(still: () => boolean) {
@@ -124,6 +131,7 @@ async function send(key: string, still: () => boolean): Promise<void> {
 /* ---- Weights, walks and recovery ---- One value a day, so only the newest needs sending. */
 export function changeDay(kind: string, day: string, value: number | true | null) {
   data.days[`${kind}/${day}`] = value;
+  delete data.held[`days/${kind}/${day}`];
   save();
   syncSoon(400);
 }
@@ -133,6 +141,7 @@ const join = (old: any, change: any) => ({ ...old, ...change, ...(change.sore &&
 export function changeRecovery(day: string, change: Recovery) {
   const key = `recovery/${day}`;
   data.days[key] = join($state.snapshot(data.days[key]), change);
+  delete data.held[`days/${key}`];
   save();
   syncSoon(400);
 }
@@ -160,12 +169,14 @@ export function withDays() {
 }
 async function sendDay(key: string, still: () => boolean) {
   const value = data.days[key], recovery = key.startsWith('recovery');
+  if (data.held[`days/${key}`]) return;
   try {
     await call(recovery ? 'PATCH' : value === null ? 'DELETE' : 'PUT', `/v1/${key}`, recovery ? value : value !== null && key.startsWith('weights') ? { weight_kg: value } : undefined);
     if (still() && recovery) data.recovery = { ...data.recovery, days: applyRecovery(data.recovery?.days || [], key.split('/')[1], $state.snapshot(value)) };
     else if (still() && data.progress) applyDay(data.progress, key, value);
   } catch (error: any) {
     if (error.later || error.status === 401 || !still()) throw error;
+    if (value !== null && data.days[key] === value) return hold(`days/${key}`, error);
     toast(why(error));
   }
   if (!still()) return;
@@ -183,17 +194,19 @@ export const putLog = (list: MealLog[], id: string, log: MealLog | null) => {
 };
 async function sendLog(id: string, still: () => boolean) {
   const log = data.mealLogs[id];
+  if (data.held[`meals/${id}`]) return;
   try {
     if (log) {
       const { id: _, photo, partner_first, with: who, ...body } = $state.snapshot(log);
       await call('PUT', `/v1/meals/logs/${id}`, { ...body, ...(who !== undefined && { with_partner: !!who }) });
       if (log.offer && data.notes?.meals) data.notes.meals = data.notes.meals.filter(o => o.id !== log.offer);
+      if (log.offer && data.notes?.corrections) data.notes.corrections = data.notes.corrections.filter(c => c.id !== log.offer);
     } else await call('DELETE', `/v1/meals/logs/${id}`);
     if (still() && data.meals) data.meals.logs = putLog(data.meals.logs, id, log && { ...log, offer: undefined, photo: data.meals.logs.find(l => l.id === id)?.photo ?? null });
   } catch (error: any) {
     if (error.later || error.status === 401 || !still()) throw error;
+    if (log && data.mealLogs[id] === log) return hold(`meals/${id}`, error);
     toast(why(error));
-    delete data.mealPics[id];
   }
   if (!still()) return;
   if (data.mealLogs[id] === log) delete data.mealLogs[id]; // changed again meanwhile: that goes next
@@ -201,8 +214,11 @@ async function sendLog(id: string, still: () => boolean) {
   saveCopies();
 }
 async function sendPicture(id: string, still: () => boolean) {
-  const what = data.mealPics[id], path = `/v1/meals/logs/${id}/photo`, picture = what === 'add' ? await pictureOf(id) : null;
-  let photo: string | null = null;
+  const what = data.mealPics[id], path = `/v1/meals/logs/${id}/photo`, place = placeOf(id, what);
+  if (data.mealLogs[id]) return; // its meal goes first
+  let photo: string | null = null, picture: Blob | null = null;
+  // One this phone can't read now is tried again next time, and holds nothing else up.
+  try { if (isPicture(what)) picture = await pictureOf(place); } catch (error) { return console.warn('A picture could not be read', error); }
   try {
     if (picture) ({ photo } = await call('PUT', path, picture)); else if (what === 'remove') await call('DELETE', path);
     if (!still()) return;
@@ -212,7 +228,7 @@ async function sendPicture(id: string, still: () => boolean) {
     if (error.later || error.status === 401 || !still()) throw error;
     toast(why(error));
   }
-  if (what === 'add') await dropPicture(id).catch(error => console.warn('A sent picture is still on this phone', error));
+  if (isPicture(what)) await dropPicture(place).catch(error => console.warn('A sent picture is still on this phone', error));
   if (!still()) return;
   if (data.mealPics[id] === what) delete data.mealPics[id];
   save();
@@ -223,7 +239,9 @@ function catchUp({ sizes, own }: Meals) {
   const known = new Set([...(everyones()?.meals || []), ...(own?.meals.map(x => x.meal) || [])].map(m => m.id)), sized = Object.keys(sizes);
   if (sized.length !== known.size || sized.some(id => !known.has(id))) fetchFood().catch(error => console.warn('The newest recipes come later', error));
 }
+let mealTurn = 0; // counts them, so an answer that was asked for earlier never takes the place of a newer one
 export function useMeals(answer: Meals) {
+  mealTurn++;
   data.meals = answer;
   catchUp(answer);
   saveCopies();
@@ -253,32 +271,50 @@ async function sendMarket(still: () => boolean) {
   const refused = (error: any) => { if (error.later || error.status === 401 || !still()) throw error; toast(why(error)); };
   for (const [id, thing] of Object.entries(data.marketExtras)) {
     if (!still()) return;
+    if (thing && data.held[`extras/${id}`]) continue;
+    delete data.held[`extras/${id}`];
     const sent = () => { if (data.marketExtras[id] === thing) delete data.marketExtras[id]; };
-    try { await market(thing ? 'PUT' : 'DELETE', `/extras/${id}`, thing || undefined, sent); } catch (error) { refused(error); sent(); save(); }
+    try { await market(thing ? 'PUT' : 'DELETE', `/extras/${id}`, thing || undefined, sent); } catch (error: any) {
+      if (thing && !error.later && error.status !== 401 && still() && data.marketExtras[id] === thing) hold(`extras/${id}`, error); else { refused(error); sent(); save(); }
+    }
   }
-  const ticks = Object.entries(data.marketTicks).slice(0, 500);
-  if (!ticks.length || !still()) return;
-  const sent = () => { for (const [key, tick] of ticks) if (data.marketTicks[key] === tick) delete data.marketTicks[key]; }; // ticked again meanwhile: that goes next
-  try { await market('POST', '/ticks', { ticks: ticks.map(([key, tick]) => { const cut = key.indexOf('/'); return { list: key.slice(0, cut), id: key.slice(cut + 1), ...tick }; }) }, sent); } catch (error) { refused(error); sent(); save(); }
+  const split = (key: string) => { const cut = key.indexOf('/'); return { list: key.slice(0, cut), id: key.slice(cut + 1) }; };
+  const tick = async (ticks: [string, MarketTick][]): Promise<void> => {
+    if (!ticks.length || !still()) return;
+    const sent = () => { for (const [key, tick] of ticks) if (data.marketTicks[key] === tick) delete data.marketTicks[key]; }; // ticked again meanwhile: that goes next
+    try { await market('POST', '/ticks', { ticks: ticks.map(([key, tick]) => ({ ...split(key), ...tick })) }, sent); } catch (error: any) {
+      if (ticks.length > 1 && !error.later && error.status !== 401) { for (const one of ticks) await tick([one]); return; } // one bad one never takes the others with it
+      refused(error);
+      sent();
+      save();
+    }
+  };
+  await tick(Object.entries(data.marketTicks).filter(([key]) => !data.held[`extras/${split(key).id}`]).slice(0, 500));
 }
 
 /* ---- Fetching ---- */
+let turn = 0;
 export async function fetchTraining() {
+  const mine = ++turn, mealsWere = mealTurn;
+  data.stale = false; // anything that changes from here on sets it again
+  try { await fetchAll(() => mine === turn, () => mealsWere === mealTurn); } catch (error) { data.stale = true; throw error; }
+}
+async function fetchAll(newest: () => boolean, sameMeals: () => boolean) {
   const id = data.me!.id, modes = ['solo', ...(data.partner?.can_log_for_them ? ['shared', 'separate'] : [])];
   const unsent = () => waiting().some(x => x.remove || x.body.status === 'finished');
   const [meals, bests, progress, recovery, past, plan, ...answers] = await Promise.all([call('GET', '/v1/meals'), call('GET', '/v1/bests'), call('GET', '/v1/progress'), call('GET', '/v1/recovery'), call('GET', '/v1/workouts?limit=20'), call('GET', '/v1/training/plan'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`)), market('GET')]);
   if (data.me?.id !== id) return;
   await fetchTheirs();
-  if (data.me?.id !== id) return;
+  if (data.me?.id !== id || !newest()) return;
+  if (data.stale) return syncSoon(0); // changed meanwhile, so these are from before that
   data.training = Object.fromEntries(modes.map((mode, i) => [mode, answers[i]]));
   data.plan = plan;
-  data.meals = meals;
-  catchUp(meals);
+  if (sameMeals()) { data.meals = meals; catchUp(meals); }
   data.bests = bests.bests;
   data.progress = progress;
   data.recovery = recovery;
   data.history = { list: past.workouts, next: past.next_cursor };
-  if (!unsent()) Object.assign(data, { stale: false, done: null, earlier: [] }); // otherwise these are from before that workout
+  if (unsent()) data.stale = true; else Object.assign(data, { done: null, earlier: [] }); // these these are from before that workout
   save();
   saveCopies();
 }

@@ -64,6 +64,22 @@ type PartnerHalf struct {
 	Exercises []ExerciseLog
 }
 
+// longestWorkout: with more than this between start and finish, it was left open, so the start says nothing about the day.
+const longestWorkout = 12 * time.Hour
+
+// DayOf is the day a workout counts for: the one it was started on, so one that runs past midnight stays on its evening.
+// A phone with a fast clock can't push it into tomorrow, wherever someone lives.
+func DayOf(started, finished *time.Time, now time.Time, zone *time.Location) string {
+	at := now
+	if finished != nil {
+		at = *finished
+	}
+	if started != nil && !started.After(at) && at.Sub(*started) < longestWorkout {
+		at = *started
+	}
+	return min(at.In(zone).Format(time.DateOnly), now.In(zone).Format(time.DateOnly))
+}
+
 // content is what makes two saves the same.
 func (w Workout) content() []byte {
 	raw, err := json.Marshal([]any{millis(w.FinishedAt), w.PerformedOn, w.Exercises})
@@ -129,18 +145,24 @@ func (s *Store) savePartner(ctx context.Context, tx *sql.Tx, starter, userID str
 	if err := tx.QueryRowContext(ctx, "SELECT started_at FROM workouts WHERE id = ?", w.ID).Scan(&started); err != nil {
 		return "", err
 	}
-	var allowed int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM log_grants g JOIN partnerships p ON p.id = g.partnership_id
-		WHERE g.user_id = ?1 AND ?2 IN (p.user_a_id, p.user_b_id) AND ?1 <> ?2 AND g.from_at <= ?3 AND (g.until_at IS NULL OR (g.until_at > ?3 AND g.until_at > ?4))`,
-		half.UserID, userID, started, s.now()-lateSync.Milliseconds()).Scan(&allowed); err != nil {
+	var until sql.NullInt64 // when the permission ended, empty while it lasts
+	err := tx.QueryRowContext(ctx, `SELECT g.until_at FROM log_grants g JOIN partnerships p ON p.id = g.partnership_id
+		WHERE g.user_id = ?1 AND ?2 IN (p.user_a_id, p.user_b_id) AND ?1 <> ?2 AND g.from_at <= ?3 AND (g.until_at IS NULL OR (g.until_at > ?3 AND g.until_at > ?4))
+		ORDER BY g.until_at IS NULL DESC, g.until_at DESC LIMIT 1`, half.UserID, userID, started, s.now()-lateSync.Milliseconds()).Scan(&until)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !started.Valid {
+		return PartnerNotAllowed, nil
+	} else if err != nil {
 		return "", err
 	}
-	if !started.Valid || allowed == 0 {
+	// Only sets from before the end may still arrive. A workout that was going on then may be finished.
+	if until.Valid && w.FinishedAt != nil && w.FinishedAt.UnixMilli() > until.Int64+longestWorkout.Milliseconds() {
 		return PartnerNotAllowed, nil
 	}
 	var by string
 	var deleted sql.NullInt64
-	err := tx.QueryRowContext(ctx, "SELECT logged_by, deleted_at FROM workout_people WHERE workout_id = ? AND user_id = ?", w.ID, half.UserID).Scan(&by, &deleted)
+	var day sql.NullString
+	var saved []byte
+	err = tx.QueryRowContext(ctx, "SELECT logged_by, deleted_at, performed_on, content_hash FROM workout_people WHERE workout_id = ? AND user_id = ?", w.ID, half.UserID).Scan(&by, &deleted, &day, &saved)
 	switch {
 	case errors.Is(err, sql.ErrNoRows) && len(half.Exercises) == 0:
 		return PartnerSaved, nil
@@ -157,12 +179,10 @@ func (s *Store) savePartner(ctx context.Context, tx *sql.Tx, starter, userID str
 		if err != nil {
 			return "", err
 		}
-		at := s.Now()
-		if w.FinishedAt != nil {
-			at = *w.FinishedAt
-		}
-		// A fast clock can't push it into tomorrow, wherever they live.
-		theirs.PerformedOn = min(at.In(u.Location()).Format(time.DateOnly), s.Now().In(u.Location()).Format(time.DateOnly))
+		theirs.PerformedOn = DayOf(w.StartedAt, w.FinishedAt, s.Now(), u.Location())
+	}
+	if until.Valid && day.Valid && !bytes.Equal(saved, theirs.content()) { // it was finished, so it is theirs now
+		return PartnerNotAllowed, nil
 	}
 	return PartnerSaved, s.saveHalf(ctx, tx, half.UserID, userID, theirs)
 }
@@ -190,6 +210,19 @@ func (s *Store) saveHalf(ctx context.Context, tx *sql.Tx, userID, by string, w W
 	if _, err := tx.ExecContext(ctx, `INSERT INTO workout_people (workout_id, user_id, logged_by, revision, content_hash, finished_at, performed_on, sort_at, change_no) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
 		ON CONFLICT (workout_id, user_id) DO UPDATE SET logged_by = ?3, revision = ?4, content_hash = ?5, finished_at = ?6, performed_on = ?7, sort_at = CASE WHEN ?6 IS NULL THEN sort_at ELSE ?8 END, change_no = ?9`,
 		w.ID, userID, by, w.Revision, hash, millis(w.FinishedAt), day, sortAt, change); err != nil {
+		return err
+	}
+	// Undoing or easing a lift that is no longer in the workout goes with it, as it does when the whole workout is deleted.
+	left := []string{}
+	for _, e := range w.Exercises {
+		left = append(left, e.ExerciseID)
+	}
+	still, err := json.Marshal(left)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM target_answers WHERE user_id = ?1 AND after_workout_id = ?2 AND kind IN ('undo', 'easier')
+		AND exercise_id IN (SELECT exercise_id FROM exercise_logs WHERE workout_id = ?2 AND user_id = ?1) AND exercise_id NOT IN (SELECT value FROM json_each(?3))`, userID, w.ID, string(still)); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM exercise_logs WHERE workout_id = ? AND user_id = ?", w.ID, userID); err != nil {
@@ -422,6 +455,7 @@ func (s *Store) Record(ctx context.Context, userID string) (Record, error) {
 	if err != nil {
 		return rec, err
 	}
+	rec.Swaps = rec.Plan.Sound(rec.Swaps)
 	err = each(ctx, s.db, func(r *sql.Rows) error {
 		var id string
 		err := r.Scan(&id)

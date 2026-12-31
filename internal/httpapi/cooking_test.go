@@ -252,3 +252,94 @@ func TestCookingKeepsToThePlan(t *testing.T) {
 	got = ama.want(200, "PUT", "/v1/meals/plan/2026-03-05/dinner", obj{"meal_id": testID(1), "whole_pot": true})
 	same(t, "so one pot does", got.cookedOn("2026-03-07", "dinner"), "2026-03-05")
 }
+
+// Once somebody has had some of today's pot it is cooked, so it stays what it is.
+func TestCookedToday(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-03T08:00:00Z")
+	ama := a.add("Ama", "Africa/Accra")
+	const old = "kontomire_agushi"
+	ama.meals()
+	ama.cooks(3, "2026-03-03")
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-03/lunch", obj{"meal_id": old, "whole_pot": true})
+	ama.want(204, "PUT", "/v1/meals/logs/"+testID(9), but(ate("2026-03-03", "lunch", "Kontomire"), obj{"meal_id": old, "planned": true}))
+	from := func(when string, got answer) {
+		t.Helper()
+		same(t, when, []any{got.at("2026-03-04", "lunch"), got.cookedOn("2026-03-04", "lunch"), got.at("2026-03-05", "lunch")}, []any{old, "2026-03-03", old})
+	}
+	from("a new plan", ama.want(200, "POST", "/v1/meals/plan", obj{"monday": "2026-03-02", "how": "again"}))
+	mine := but(ourStew(in("kontomire", 1), in("agushi", 0.25)), obj{"name": "Kontomire, my way", "from": old, "instead": true, "ahead": 3})
+	from("her own version", ama.addMeal(1, mine))
+	from("other cooking days", ama.cooks(2, "2026-03-04"))
+
+	// It was her own version that she cooked.
+	got := ama.addMeal(1, but(mine, obj{"in_pot": true}))
+	same(t, "the rest of it", []any{got.at("2026-03-04", "lunch"), got.cookedOn("2026-03-04", "lunch"), got.at("2026-03-05", "lunch")}, []any{testID(1), "2026-03-03", testID(1)})
+	same(t, "what she logged stays", got.get("logs", 0, "meal_id"), old)
+	ama.refused(422, "invalid", "PUT", "/v1/kitchen/meals/"+testID(2), but(ourStew(in("kontomire", 1)), obj{"in_pot": true}), "in_pot")
+
+	// It turns out it is only good fresh, so tomorrow's gets cooked tomorrow.
+	got = ama.addMeal(1, but(mine, obj{"ahead": nil}))
+	same(t, "not from an old pot", []any{got.at("2026-03-04", "lunch"), got.cookedOn("2026-03-04", "lunch")}, []any{testID(1), "2026-03-04"})
+}
+
+func TestNoFreezerNoFrozenFood(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-02T09:00:00Z")
+	ama := a.add("Ama", "Africa/Accra")
+	ama.want(200, "PATCH", "/v1/market", obj{"has_freezer": true})
+	ama.cooks(7, nil)
+	a.at("2026-03-03T09:00:00Z")
+	ama.cooks(3, "2026-03-03") // what is in the freezer still gets eaten
+	frozen := func() (n int) {
+		for _, pot := range ama.meals().list("pots") {
+			for _, u := range pot.(obj)["uses"].([]any) {
+				if u.(obj)["from"] == "freezer" {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	if frozen() == 0 {
+		t.Fatal("nothing comes out of the freezer")
+	}
+	ama.want(200, "PATCH", "/v1/market", obj{"has_freezer": false})
+	same(t, "from a freezer they don't have", frozen(), 0)
+}
+
+// The rest of a pot is a new one from its first day to come, so it has to last from there.
+func TestAnotherMealForTheRestOfAPot(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-02T09:00:00Z")
+	ama := a.add("Ama", "Africa/Accra")
+	ama.cooks(3, "2026-03-02")
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-02/dinner", obj{"meal_id": "goat_light_soup", "whole_pot": true})
+	a.at("2026-03-03T09:00:00Z")
+	for range 25 {
+		got := ama.want(200, "PUT", "/v1/meals/plan/2026-03-03/dinner", obj{"meal_id": nil, "whole_pot": true})
+		same(t, "one pot for both days", got.cookedOn("2026-03-04", "dinner"), "2026-03-03")
+	}
+}
+
+// Where one of them lives the new week has begun, and where the other lives it is still Sunday.
+func TestTwoTimeZonesAtTheWeekend(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-06T20:00:00Z")
+	ama, kofi := a.add("Ama", "America/New_York"), a.add("Kofi", "Asia/Tokyo")
+	a.link(ama, kofi, true)
+	ama.want(200, "PUT", "/v1/kitchen/ask", nil)
+	kofi.want(200, "POST", "/v1/kitchen/join", nil)
+	ama.plansOnly(3, "waakye_bowl")
+	ama.tick("2026-03-02", "rice_peas", 3, "2026-03-06")
+	a.at("2026-03-08T20:00:00Z")
+	kofi.meals()
+	his := kofi.want(200, "PUT", "/v1/meals/plan/2026-03-18/dinner", obj{"meal_id": "red_red"})
+	same(t, "his next week", his.get("weeks", 1, "monday"), "2026-03-16")
+	kofi.market()
+	same(t, "her ticks are still there", ama.tick("2026-03-02", "salt", 1, "2026-03-08").row("week", "rice_peas")["bought"], 3.0)
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-08/dinner", obj{"meal_id": "red_red"})
+	same(t, "his choice stays", kofi.meals().at("2026-03-18", "dinner"), "red_red")
+	a.at("2026-03-16T20:00:00Z") // nothing is planned for the week after yet
+	ama.want(200, "POST", "/v1/meals/plan", obj{"monday": "2026-03-23", "how": "copy"})
+}

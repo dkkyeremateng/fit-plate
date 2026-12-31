@@ -193,12 +193,17 @@ func (s *server) lifter(ctx context.Context, u store.User) (lifter, error) {
 	return lifter{user: u, gear: gear, record: record}, err
 }
 
+// holds reports whether an exercise is done somewhere in a workout already. It can't be there twice.
+func holds(all []training.Exercise, id string) bool {
+	return slices.ContainsFunc(all, func(e training.Exercise) bool { return e.ID == id })
+}
+
 // alternatives lists what can fill a slot, for people of this experience or more. After a swap, the planned exercise comes first.
 func (l lifter) alternatives(plan, doing training.Exercise, all []training.Exercise, level int) []training.Alternative {
 	gear := l.gear
 	gear.Items = l.planItems(l.record.Plan.BodyweightOnly)
 	list := gear.Alternatives(plan, level, l.record.Plan.PlanInputs, all)
-	if plan.ID != doing.ID && !l.hides(plan.ID) {
+	if plan.ID != doing.ID && !l.hides(plan.ID) && !holds(all, plan.ID) {
 		list = append([]training.Alternative{{ExerciseID: plan.ID, Reason: "Your planned exercise"}}, list...)
 	}
 	return list
@@ -327,6 +332,9 @@ type trainingReply struct {
 	Workouts  []plannedWorkout `json:"workouts"`
 }
 
+// justFinished: a workout that ran past midnight counts for the evening before, but it is still the one they just did.
+const justFinished = 3 * time.Hour
+
 func (s *server) getTraining(w http.ResponseWriter, r *http.Request, u store.User) error {
 	mode := r.URL.Query().Get("mode")
 	if mode == "" {
@@ -366,11 +374,12 @@ func (s *server) getTraining(w http.ResponseWriter, r *http.Request, u store.Use
 	for _, p := range people {
 		out.People = append(out.People, personReply{p.user.ID, p.user.Name, p.isYou, lighter && !p.isYou, p.bodyOnly(mode), replyWeights(p.gear)})
 	}
-	if n := len(me.record.History); n > 0 && me.record.History[n-1].Date == s.store.Now().In(u.Location()).Format(time.DateOnly) {
+	now := s.store.Now()
+	if n := len(me.record.History); n > 0 && me.record.History[n-1].Date >= now.Add(-justFinished).In(u.Location()).Format(time.DateOnly) {
 		last, err := s.store.Workout(r.Context(), u.ID, me.record.History[n-1].ID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) { // deleted a moment ago
 			return err
-		} else if err == nil {
+		} else if err == nil && (last.PerformedOn == now.In(u.Location()).Format(time.DateOnly) || last.FinishedAt != nil && now.Sub(*last.FinishedAt) < justFinished) {
 			_, fresh := training.Bests(me.record.History)
 			done := replyWorkout(last, fresh)
 			out.DoneToday = &done
@@ -623,7 +632,7 @@ func (l lifter) lastWorkout() string {
 	return ""
 }
 
-// breakOffer is offered once per break, from 14 days after the last workout.
+// breakOffer is offered from 14 days after the last workout, and once more when the break gets long enough to start lighter still.
 func (l lifter) breakOffer(now time.Time) *breakReply {
 	n := len(l.record.History)
 	if n == 0 {
@@ -636,7 +645,9 @@ func (l lifter) breakOffer(now time.Time) *breakReply {
 	}
 	today, _ := time.Parse(time.DateOnly, now.In(l.user.Location()).Format(time.DateOnly))
 	away := int(today.Sub(day).Hours() / 24)
-	answered := slices.ContainsFunc(l.record.Answers, func(a training.Answer) bool { return a.Kind == training.AnswerBreak && a.After == last.ID })
+	answered := slices.ContainsFunc(l.record.Answers, func(a training.Answer) bool {
+		return a.Kind == training.AnswerBreak && a.After == last.ID && training.LighterPercent(a.DaysAway) == training.LighterPercent(away)
+	})
 	if away < training.BreakDays || answered {
 		return nil
 	}
@@ -696,12 +707,15 @@ func (s *server) undoSwap(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
-	label, plan, _, _, err := me.slot(r)
+	label, plan, doing, all, err := me.slot(r)
 	if err != nil {
 		return err
 	}
 	if me.hides(plan.ID) {
 		return problem{Status: http.StatusConflict, Code: "exercise_hidden", Title: "You asked never to see the planned exercise. Show it again first."}
+	}
+	if doing.ID != plan.ID && holds(all, plan.ID) {
+		return problem{Status: http.StatusConflict, Code: "already_in_workout", Title: "The planned exercise is in another place of this workout now. Change that one first."}
 	}
 	if err := s.store.SetSwap(r.Context(), u.ID, label, plan.ID, ""); err != nil {
 		return err

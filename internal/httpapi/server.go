@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -81,6 +82,7 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("GET /v1/partner/notes", s.getNotes)
 	mine("POST /v1/partner/notes/seen", s.seeNotes)
 	mine("DELETE /v1/partner/notes/meals/{id}", s.declineMeal)
+	mine("PUT /v1/partner/notes/meals/{id}", s.reopenMeal)
 	mine("GET /v1/partner/notes/meals/{id}/photo", s.offerPhoto)
 	mine("PUT /v1/partner/workouts/{id}/cheer", s.cheer)
 	mine("PUT /v1/workouts/{id}/share", s.shareWorkout)
@@ -218,6 +220,9 @@ func (p problem) write(w http.ResponseWriter) {
 	_ = json.NewEncoder(w).Encode(p) // the connection may already be gone
 }
 
+// cutShort is a request that stopped halfway, on a slow or broken connection. Nothing is wrong with it, so an app keeps it and tries again.
+var cutShort = problem{Status: http.StatusServiceUnavailable, Code: "cut_short", Title: "The connection stopped before everything arrived. Try again."}
+
 func badRequest(title string) problem {
 	return problem{Status: http.StatusBadRequest, Code: "bad_request", Title: title}
 }
@@ -304,21 +309,25 @@ func read(r *http.Request, into any) error {
 	if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != "application/json" {
 		return badRequest("Send JSON, with Content-Type: application/json.")
 	}
-	dec := json.NewDecoder(r.Body)
+	raw, err := io.ReadAll(r.Body)
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		return problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Title: "That is too much data for one request."}
+	} else if err != nil {
+		return cutShort
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	err := dec.Decode(into)
+	err = dec.Decode(into)
 	if err == nil {
 		if _, extra := dec.Token(); !errors.Is(extra, io.EOF) {
 			err = errors.New("there is more after the JSON")
 		}
 	}
-	var tooBig *http.MaxBytesError
 	var kind *json.UnmarshalTypeError
 	switch {
 	case err == nil:
 		return nil
-	case errors.As(err, &tooBig):
-		return problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Title: "That is too much data for one request."}
 	case errors.As(err, &kind) && kind.Field != "":
 		return invalid(fieldError{kind.Field, "This is the wrong kind of value."})
 	case errors.Is(err, io.EOF):

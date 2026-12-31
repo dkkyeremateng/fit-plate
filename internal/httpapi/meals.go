@@ -823,6 +823,9 @@ func (s *server) planWeek(w http.ResponseWriter, r *http.Request, u store.User) 
 				return nil, invalid(fieldError{"monday", "Only next week can be a copy of this week."})
 			}
 			for i, day := range meals.Week(in.Monday) {
+				if t.Plan[day] == nil {
+					t.Plan[day] = map[string]string{}
+				}
 				for time, id := range t.Plan[meals.Week(weeks[0])[i]] {
 					t.Plan[day][time] = id
 				}
@@ -859,10 +862,9 @@ func (s *server) pickMeal(w http.ResponseWriter, r *http.Request, u store.User) 
 			}
 		}
 		uses, lasts := [][2]string{{day, time}}, 0
-		if on, all := t.Pot(day, time); in.WholePot {
-			if uses = all; on >= t.Today {
-				lasts = training.DaysBetween(on, uses[len(uses)-1][0])
-			}
+		if _, all := t.Pot(day, time); in.WholePot { // what is still to come of it is a new pot, from its first day
+			uses = all
+			lasts = training.DaysBetween(uses[0][0], uses[len(uses)-1][0])
 		}
 		put := func(id string) {
 			for _, x := range uses {

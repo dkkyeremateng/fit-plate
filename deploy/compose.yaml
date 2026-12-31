@@ -5,6 +5,7 @@ services:
     image: fitplate # sent by push.sh
     pull_policy: never
     restart: unless-stopped
+    stop_grace_period: 20s # it lets requests under way finish, for up to 15 seconds
     environment:
       FITPLATE_HTTPS: "1"
       FITPLATE_BEHIND_PROXY: "1"

@@ -167,3 +167,98 @@ test('a day with little time', async ({ ama, open }) => {
   await choice.getByRole('button', { name: 'All of it' }).click();
   await expect(page.getByText('4 exercises, about 24 min')).toBeVisible();
 });
+
+// Dumbbell floor press, raised push-up and overhead press can each take the place of another.
+async function chain(who) {
+  const wishes = { goal: 'stay_fit', minutes: 60, workouts_a_week: 3, experience: 'some', leave_out: [] }, all = ids => ids.map(exercise_id => ({ exercise_id, sets: 3 }));
+  await who.api('PUT', '/v1/training/plan', { ...wishes, workouts: [{ label: 'A', exercises: all(['goblet_squat', 'floor_press', 'single_arm_row', 'ohp', 'plank_deadbug']) }, { label: 'B', exercises: all(['rdl', 'push_up', 'back_raise']) }] });
+}
+test('a swap never puts an exercise in the workout twice, and an old one with two still opens', async ({ ama, open }) => {
+  await chain(ama);
+  await ama.api('PUT', '/v1/training/swaps/A/floor_press', { use: 'raised_push_up' });
+  await ama.api('PUT', '/v1/training/swaps/A/ohp', { use: 'floor_press' });
+  const page = await openTrain(open, ama), swap = page.getByRole('dialog', { name: 'Swap exercise' });
+  await page.getByRole('button', { name: /^Raised Push-Up/ }).click();
+  await tap(page, 'Swap exercise');
+  await expect(swap.locator('.meal-card').first()).toBeVisible();
+  await expect(swap.getByRole('button', { name: /^Dumbbell Floor Press/ })).toHaveCount(0);
+  await tap(page, 'Cancel');
+  await page.keyboard.press('Escape');
+  await tap(page, 'Start workout');
+  await next(page, 'Set 1 done');
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(k => k.endsWith(':own')), kept = JSON.parse(localStorage.getItem(key));
+    kept.draft.slots[1].options.push({ ...kept.draft.slots[0].options.find(o => o.exercise_id === kept.draft.slots[0].use) });
+    kept.draft.slots[1].use = kept.draft.slots[0].use;
+    localStorage.setItem(key, JSON.stringify(kept));
+  });
+  await page.reload();
+  await setsDone(page, 1, 12); // the same exercise counts once
+});
+
+test('back after two weeks, the app asks about lighter weights wherever the workout starts', async ({ ama, open }) => {
+  await ama.did(22, 'A', { goblet_squat: [9, 12, 12], floor_press: [9, 12, 12] });
+  await ama.did(20, 'B', { rdl: [9, 12, 12] });
+  const weight = async () => (await ama.api('GET', '/v1/training')).workouts[0].exercises[0].targets[0].target.sets[0].weight_kg, before = await weight();
+  const page = await open(ama);
+  await tap(page, 'Start workout');
+  await expect(question(page)).toContainText('It has been 20 days. Start 10% lighter for now?');
+  await page.keyboard.press('Escape'); // no answer, so nothing starts
+  await expect(question(page)).toBeHidden();
+  await tab(page, 'Train');
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await tap(page, 'Start workout');
+  await question(page).getByRole('button', { name: 'Start lighter' }).click();
+  await expect(dock(page)).toBeVisible();
+  const lighter = await weight();
+  expect(lighter).toBeLessThan(before);
+  await next(page, 'Set 1 done');
+  await expect.poll(() => page.evaluate(() => { const kept = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith(':own')))); return Object.values(kept.draft.rows)[0][kept.draft.turn][0].weight; })).toBe(lighter);
+});
+
+test('back after two weeks without a connection, the workout still starts', async ({ ama, open }) => {
+  await ama.did(20, 'A', { goblet_squat: [9, 12, 12] });
+  const page = await open(ama);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await page.context().setOffline(true);
+  await tap(page, 'Start workout');
+  await question(page).getByRole('button', { name: 'Start lighter' }).click();
+  await expect(page.getByText(/^These are your usual weights/)).toBeVisible();
+  await next(page, 'Set 1 done');
+  await setsDone(page, 1);
+});
+
+test('a workout that runs past midnight counts for the evening it was started', async ({ ama, open }) => {
+  // A place where it is just after midnight now.
+  const hour = new Date().getUTCHours(), zone = hour === 0 ? 'UTC' : hour <= 12 ? `Etc/GMT+${hour}` : `Etc/GMT-${24 - hour}`;
+  await ama.api('PATCH', '/v1/me', { timezone: zone });
+  const page = await open(ama, { timezoneId: zone }), today = await page.evaluate(() => new Date().toLocaleDateString('en-CA')), evening = new Date(Date.parse(today) - 864e5).toISOString().slice(0, 10);
+  await tap(page, 'Start workout');
+  await next(page, 'Set 1 done');
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(k => k.endsWith(':own')), kept = JSON.parse(localStorage.getItem(key));
+    kept.draft.started_at = new Date(Date.now() - 65 * 6e4).toISOString();
+    localStorage.setItem(key, JSON.stringify(kept));
+  });
+  await page.reload();
+  await session(page, 'Finish workout');
+  await question(page).getByRole('button', { name: 'Finish workout' }).click();
+  await says(page, 'Workout saved');
+  await expect.poll(async () => (await ama.history()).map(w => w.performed_on)).toEqual([evening]);
+  await expect(page.getByRole('heading', { name: 'Done for today' })).toBeVisible(); // it is still the one they just did
+  await page.reload();
+  await tab(page, 'Train');
+  await expect(page.getByText(/That is 1 of 3 this week/)).toBeVisible();
+});
+
+test('two workouts in one day are one day for the week', async ({ ama, open }) => {
+  await ama.did(0, 'A', { goblet_squat: [9, 10] });
+  const page = await openTrain(open, ama);
+  await tap(page, 'Train again today');
+  await expect(page.getByText('Two in one day count as one, so still 1 of 3 this week')).toBeVisible();
+  await expect(page.getByText('1 of 3 workouts')).toBeVisible();
+  await ama.did(0, 'B', { rdl: [9, 10] });
+  await page.reload();
+  await tab(page, 'Train');
+  await expect(page.getByText('2 workouts on 1 day')).toBeVisible();
+});

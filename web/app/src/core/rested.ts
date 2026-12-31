@@ -24,18 +24,20 @@ export function timeIn(zone: string, day: string, hour: number) {
   const plain = Date.parse(day) + hour * HOUR, ahead = (at: number) => Date.parse(`${new Date(at).toLocaleString('sv-SE', { timeZone: zone }).replace(' ', 'T')}Z`) - at;
   return plain - ahead(plain - ahead(plain));
 }
-// Workouts added later have no time, or one from another day. They count as 6 in the evening.
+// Workouts added later have no time, or one from another day. They count as 6 in the evening. One that ended up to 12 hours before or
+// after its day keeps its time: it ran past midnight, or they have travelled since.
 function doneAt(w: Did, zone: string, now: number) {
   const at = w.finished_at ? Date.parse(w.finished_at) : NaN;
-  return Math.min(now, dayIn(zone, at || 0) === w.performed_on ? at : timeIn(zone, w.performed_on, EVENING));
+  return Math.min(now, Math.abs(at - timeIn(zone, w.performed_on, 12)) <= 24 * HOUR ? at : timeIn(zone, w.performed_on, EVENING));
 }
+const toCome = (w: Did, today: string, now: number) => w.performed_on > today && !(w.finished_at && Date.parse(w.finished_at) <= now);
 
 interface Facts { now: number; zone: string; muscles: string[]; worked: (exercise: string) => Worked[]; workouts: Did[]; days: Said[] }
 export function restedNow({ now, zone, muscles, worked, workouts, days }: Facts): Record<string, Rested> {
   const today = dayIn(zone, now), out: Record<string, Rested> = {};
   for (const id of muscles) out[id] = { id, from: 0, easy: 0, ready: 0, sets: 0, sore: 0, share: 1, state: 'ready' };
   for (const w of workouts) {
-    if (w.performed_on > today || w.performed_on < plusDays(today, -LOOK_BACK)) continue;
+    if (toCome(w, today, now) || w.performed_on < plusDays(today, -LOOK_BACK)) continue;
     const work: Record<string, { counts: number; sets: number }> = {};
     for (const e of w.exercises) for (const m of worked(e.exercise_id)) {
       const mine = work[m.id] ||= { counts: 0, sets: 0 };

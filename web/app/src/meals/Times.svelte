@@ -8,12 +8,20 @@
   import TickRow from '../parts/TickRow.svelte';
   import { fastOf } from './food.svelte';
   const WHEN: [number, string][] = [[5, 'Before breakfast'], [25, 'Before lunch'], [45, 'Before dinner'], [65, 'After dinner']], MOST = 8;
-  const usual = $derived(library()!.usual_times), mine = $derived(myTimes()), own = $derived(mine.filter(t => t.id.startsWith('own_'))), fits = $derived(fastOf(settings().fast_hours || 0)?.meals_that_fit);
+  // What they ticked shows at once. A tap while the one before is being saved goes next, with everything ticked so far.
+  let want = $state<MealTime[] | null>(null), saving: Promise<boolean> | null = null;
+  const usual = $derived(library()!.usual_times), mine = $derived(want || myTimes()), own = $derived(mine.filter(t => t.id.startsWith('own_'))), fits = $derived(fastOf(settings().fast_hours || 0)?.meals_that_fit);
   let name = $state(''), size = $state<Size>('snack'), order = $state(45), open = $state(false);
   async function save(next: MealTime[]) {
     if (!next.some(t => t.size !== 'snack')) { toast('Keep at least one full meal'); return false; }
     if (next.length > MOST) { toast(`${MOST} a day is the most`); return false; }
-    return change('PATCH', '/v1/meals/settings', { meal_times: next });
+    want = next;
+    return saving ||= (async () => {
+      let ok = true;
+      while (want && ok) { const now: MealTime[] = want; ok = await change('PATCH', '/v1/meals/settings', { meal_times: now }); if (want === now) want = null; }
+      want = saving = null;
+      return ok;
+    })();
   }
   const flip = (t: MealTime) => save(mine.some(x => x.id === t.id) ? mine.filter(x => x.id !== t.id) : [...mine, t]);
   async function add(event: SubmitEvent) {
@@ -26,7 +34,7 @@
 <h3>Meals in a day</h3>
 <p class="muted">Tick the ones you have. The app plans a meal for each and sizes it to your day.</p>
 <div class="foods">{#each usual as t (t.id)}<TickRow name={t.name} on={mine.some(x => x.id === t.id)} toggle={() => flip(t)} />{/each}</div>
-{#if own.length}<ul class="rule">{#each own as t (t.id)}<li class="split own-time"><span><b>{t.name}</b><br /><span class="sm muted">{t.size === 'snack' ? 'Snack' : 'Full meal'}, {lower(WHEN.find(([o]) => o === t.order)?.[1] || 'your own time')}</span></span><button type="button" onclick={() => save(mine.filter(x => x.id !== t.id))} disabled={changing.busy} aria-label="Remove {t.name}" class="link">Remove</button></li>{/each}</ul>{/if}
+{#if own.length}<ul class="rule">{#each own as t (t.id)}<li class="split own-time"><span><b>{t.name}</b><br /><span class="sm muted">{t.size === 'snack' ? 'Snack' : 'Full meal'}, {lower(WHEN.find(([o]) => o === t.order)?.[1] || 'your own time')}</span></span><button type="button" onclick={() => save(mine.filter(x => x.id !== t.id))} aria-label="Remove {t.name}" class="link">Remove</button></li>{/each}</ul>{/if}
 <details class="plain" bind:open><summary>Add another one</summary>
   <form onsubmit={add} novalidate class="stack" style="padding-top:8px">
     <label class="field-l">Name<input bind:value={name} maxlength="24" autocomplete="off" placeholder="After the gym, for example" class="input" /></label>

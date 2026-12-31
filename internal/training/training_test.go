@@ -3,6 +3,7 @@ package training
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"reflect"
 	"slices"
@@ -74,7 +75,7 @@ func readCases(t *testing.T) cases {
 // The prototype's own code worked out these answers.
 func TestTargetsMatchThePrototype(t *testing.T) {
 	c := readCases(t)
-	checked := 0
+	checked, lowered := 0, 0
 	for n, h := range c.Histories {
 		e, ok := ExerciseByID(h.ExerciseID)
 		if !ok {
@@ -108,7 +109,19 @@ func TestTargetsMatchThePrototype(t *testing.T) {
 			if (got.From != nil) != w.Increased || (got.Outcome == Held) != w.Held {
 				t.Fatalf("%s: outcome %s, want increased=%v held=%v", at, got.Outcome, w.Increased, w.Held)
 			}
-			if (got.Easier != nil) != (w.Easier != nil) || (w.Easier != nil && *got.Easier != Load{w.Easier.kg(), w.Easier.Reps}) {
+			// The prototype could offer a weight they had just fallen short with. Here it is always a lighter one.
+			failed := math.Inf(1)
+			for _, set := range lift.Sets {
+				if set.Reps < set.Target && set.Reps < e.RepMin && set.Weight > 0 {
+					failed = min(failed, set.Weight)
+				}
+			}
+			if w.Easier != nil && !e.IsBodyweight && w.Easier.kg() >= failed {
+				if got.Easier != nil && got.Easier.Weight >= failed {
+					t.Fatalf("%s: easier %v, after falling short with %v kg", at, got.Easier, failed)
+				}
+				lowered++
+			} else if (got.Easier != nil) != (w.Easier != nil) || (w.Easier != nil && *got.Easier != Load{w.Easier.kg(), w.Easier.Reps}) {
 				t.Fatalf("%s: easier %v, want %v", at, got.Easier, w.Easier)
 			}
 			if w.Answer != "" {
@@ -117,8 +130,8 @@ func TestTargetsMatchThePrototype(t *testing.T) {
 			checked++
 		}
 	}
-	if checked < 4000 {
-		t.Fatalf("only %d workouts checked", checked)
+	if checked < 4000 || lowered == 0 {
+		t.Fatalf("only %d workouts checked, %d with a lighter offer than the prototype's", checked, lowered)
 	}
 }
 

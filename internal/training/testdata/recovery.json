@@ -2,7 +2,7 @@
   "note": "How rested each muscle is, and what suits today. Worked out by hand from the rule. Any app that shows recovery must give the same answers.",
   "rule": [
     "A muscle rests 24 hours, and 4 more for each set that worked it, up to 72. Each set takes 8 while someone is getting used to training: fewer than 10 workouts in the 56 days before that one. A helping muscle counts as half a set, as the catalogue says. When two workouts overlap, the rest that ends last counts.",
-    "A workout without a time, or with one from another day than it was done on, counts as 18:00 where the person lives.",
+    "A workout without a time counts as 18:00 where the person lives. So does one that ended more than 24 hours from noon on the day it counts for. Nearer than that it ran past midnight, or they have travelled since, and its time counts. One that has ended counts, also when its day has not begun where they are now.",
     "Below 45% of its rest a muscle is resting. From there it is nearly ready. After its rest it is ready.",
     "Very sore: resting until 08:00 the day after next. A bit sore: nearly ready until 08:00 the next day, unless its sets say resting. The newest answer of the last three days counts, and 0 ends an earlier one.",
     "A workout leans on a muscle from two sets. One of those resting: rest suits better, until the last of them has had 45%, or is over being very sore. Otherwise five hours of sleep or less, or feeling tired: light. Otherwise one nearly ready: easy. Otherwise: ready.",
@@ -186,6 +186,30 @@
       "name": "very sore on the night the clocks change", "now": "2026-03-08T16:00:00Z", "timezone": "America/New_York",
       "days": [{ "logged_on": "2026-03-07", "sore": { "back_legs": 2 } }],
       "want": { "muscles": { "back_legs": { "state": "resting", "ready_at": "2026-03-09T12:00:00Z", "share": 0.636, "sets": 0, "sore": 2 } }, "suits": { "kind": "rest", "from": "2026-03-09T12:00:00Z", "muscles": ["back_legs"] } }
+    },
+    {
+      "name": "a workout that ran past midnight", "now": "2026-03-03T12:00:00Z",
+      "workouts": [{ "performed_on": "2026-03-02", "finished_at": "2026-03-03T00:30:00Z", "sets": { "goblet_squat": 3 } }],
+      "want": {
+        "muscles": {
+          "glutes": { "state": "resting", "ready_at": "2026-03-05T00:30:00Z", "share": 0.24, "sets": 3 },
+          "front_legs": { "state": "resting", "ready_at": "2026-03-05T00:30:00Z", "share": 0.24, "sets": 3 },
+          "back_legs": { "state": "resting", "ready_at": "2026-03-04T12:30:00Z", "share": 0.319, "sets": 3 }
+        },
+        "suits": { "kind": "rest", "from": "2026-03-03T22:06:00Z", "muscles": ["glutes", "back_legs"] }
+      }
+    },
+    {
+      "name": "two hours after a workout, and back where that day has not begun", "now": "2026-03-03T03:00:00Z", "timezone": "America/New_York",
+      "workouts": [{ "performed_on": "2026-03-03", "finished_at": "2026-03-03T01:00:00Z", "sets": { "goblet_squat": 3 } }],
+      "want": {
+        "muscles": {
+          "glutes": { "state": "resting", "ready_at": "2026-03-05T01:00:00Z", "share": 0.042, "sets": 3 },
+          "front_legs": { "state": "resting", "ready_at": "2026-03-05T01:00:00Z", "share": 0.042, "sets": 3 },
+          "back_legs": { "state": "resting", "ready_at": "2026-03-04T13:00:00Z", "share": 0.056, "sets": 3 }
+        },
+        "suits": { "kind": "rest", "from": "2026-03-03T22:36:00Z", "muscles": ["glutes", "back_legs"] }
+      }
     },
     { "name": "a short night", "now": "2026-03-03T12:00:00Z", "days": [{ "logged_on": "2026-03-03", "sleep_hours": 5 }], "want": { "muscles": {}, "suits": { "kind": "light" } } },
     { "name": "enough sleep, but tired", "now": "2026-03-03T12:00:00Z", "days": [{ "logged_on": "2026-03-03", "sleep_hours": 8, "feels": "tired" }], "want": { "muscles": {}, "suits": { "kind": "light" } } },

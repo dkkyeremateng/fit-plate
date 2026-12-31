@@ -207,19 +207,26 @@ func replyPicture(w http.ResponseWriter, r *http.Request, raw []byte, tag string
 	return nil
 }
 
+const mostScans = 20 // a usual JPEG has 1 to 12
+
+// drawing keeps a few pictures at a time from taking all the time and memory of a small server.
+var drawing = make(chan struct{}, 2)
+
 // readPicture draws a picture again before it is kept. That leaves out everything a phone hides in one, such as the place and time.
 func readPicture(r *http.Request) ([]byte, error) {
 	raw, err := io.ReadAll(r.Body)
 	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
 		return nil, problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Title: "Make the picture smaller first."}
 	} else if err != nil {
-		return nil, badRequest("The picture didn't arrive in one piece.")
+		return nil, cutShort
 	}
 	bad := invalid(fieldError{"picture", "Send a JPEG of at most 1200 by 1200."})
 	size, kind, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || kind != "jpeg" || size.Width < 1 || size.Height < 1 || size.Width > photoSide || size.Height > photoSide {
+	if err != nil || kind != "jpeg" || size.Width < 1 || size.Height < 1 || size.Width > photoSide || size.Height > photoSide || bytes.Count(raw, []byte{0xff, 0xda}) > mostScans { // each scan draws the whole picture again
 		return nil, bad
 	}
+	drawing <- struct{}{}
+	defer func() { <-drawing }()
 	picture, err := jpeg.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, bad

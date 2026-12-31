@@ -3,7 +3,7 @@ import type { Data, Done, Me } from './types';
 // Everything the app knows, kept on the phone so a workout never needs a connection.
 // `copies` came from the API and can be fetched again. `own` was made here, and is only safe once it has been sent.
 const copies: (keyof Data)[] = ['me', 'partner', 'gear', 'catalogue', 'plan', 'said', 'training', 'bests', 'history', 'progress', 'recovery', 'meals', 'market', 'theirMeals', 'sharing', 'invite', 'theirs', 'notes'];
-const own: (keyof Data)[] = ['draft', 'outbox', 'done', 'earlier', 'choices', 'mePatch', 'days', 'mealLogs', 'mealPics', 'mealsAsked', 'marketTicks', 'marketExtras', 'inviteCode', 'linkCodes', 'stale'];
+const own: (keyof Data)[] = ['draft', 'outbox', 'done', 'earlier', 'choices', 'mePatch', 'days', 'mealLogs', 'mealPics', 'mealsAsked', 'marketTicks', 'marketExtras', 'held', 'inviteCode', 'linkCodes', 'stale'];
 const empty = (): Data => ({
   me: null, partner: null, gear: null, catalogue: null,
   plan: null,                          // what the workouts were made for, and any offer of new ones
@@ -28,9 +28,10 @@ const empty = (): Data => ({
   mePatch: null,                       // changes to your account the API hasn't got yet
   days: {},                            // what the API hasn't got yet: 'weights/2026-03-02' -> kg, or null to remove it. 'recovery/2026-03-02' -> only what changed
   mealLogs: {},                        // meals you logged that the API hasn't got yet, by ID. null: remove it
-  mealPics: {},                        // pictures it hasn't got yet, by the ID of their log. The pictures themselves are in core/photos.ts
+  mealPics: {},                        // pictures it hasn't got yet, by the ID of their log: 'remove', or 'add:' and where core/photos.ts keeps it
   marketTicks: {},                     // ticks the API hasn't got yet: 'list/id' -> how much was bought, and when
   marketExtras: {},                    // things you put on the market list that it hasn't got yet, by ID. null: take it off
+  held: {},                            // what the API said no to, and why: 'meals/ID', 'days/weights/2026-03-02' or 'extras/ID'. It waits for you
   mealsAsked: false,                   // you said "not now" to the questions about food
   stale: false,                        // targets need fetching again
   // hiddenDemos: exercises shown without their figure. cooled: the last workout whose cool-down was done to the end
@@ -51,7 +52,7 @@ function write(kind: string, keys: (keyof Data)[]) {
   if (!data.me) return;
   try {
     localStorage.setItem(`fitplate:${data.me.id}:${kind}`, JSON.stringify(Object.fromEntries(keys.map(k => [k, data[k]]))));
-    sub.full = false;
+    if (kind === 'own') sub.full = false; // the copies can fit when what was made here doesn't
   } catch (error) {
     if (kind === 'own') sub.full = true; // the screen says so
     console.error('Could not save on this phone', error);

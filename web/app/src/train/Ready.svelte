@@ -6,11 +6,12 @@
   import { changeWorkouts } from '../core/edit.svelte';
   import { extraWords, lengthsToday, minutes } from '../core/pace.svelte';
   import { exercises, shortToday, together, workout } from '../core/session.svelte';
-  import { setShort, startWorkout, switchWorkout } from '../core/workout.svelte';
+  import { answerBreak, backWords, setShort, startWorkout, switchWorkout } from '../core/workout.svelte';
   import { openTab } from '../core/ui.svelte';
   import { plural } from '../core/words';
   import Figure from '../figures/Figure.svelte';
   import Choice from '../parts/Choice.svelte';
+  import Ask from '../parts/Ask.svelte';
   import AdviceRow from '../recovery/AdviceRow.svelte';
   import Icon from '../parts/Icon.svelte';
   import Harder from './Harder.svelte';
@@ -19,7 +20,7 @@
   import Path from './Path.svelte';
   import PlanRow from './PlanRow.svelte';
   import WeekDots from './WeekDots.svelte';
-  const list = $derived(exercises()), all = $derived(workout().slots.length), lengths = $derived(lengthsToday()), short = $derived(shortToday()), advice = $derived(adviceToday());
+  const list = $derived(exercises()), all = $derived(workout().slots.length), lengths = $derived(lengthsToday()), short = $derived(shortToday()), advice = $derived(adviceToday()), back = $derived(!!backWords());
   const other = $derived(data.training[workout().mode].workouts.find((w: any) => w.label !== workout().label));
 </script>
 
@@ -31,6 +32,7 @@
     <div class="hero-do">
       {#if lengths.length}<div class="time-pick"><Choice label="Time today" options={[[0, 'All of it'], ...lengths.map((n): [number, string] => [n, `${n} min`])]} value={short} pick={setShort} />
         {#if short}<p class="sm">The main exercises stay. What you skip today keeps its weights for next time.</p>{/if}</div>{/if}
+      {#if back}<Ask title="Welcome back" no={['Keep my weights', () => answerBreak(false)]} yes={['Start lighter', () => answerBreak(true)]}>{backWords()}</Ask>{/if}
       {#if advice}<AdviceRow {advice} />{/if}
       <button type="button" onclick={startWorkout} class="btn big">{trainWords(advice?.wait)}</button>
       {#if !advice}<button type="button" onclick={() => openTab('recovery')} class="link rec-link">{restedLine()}</button>{/if}

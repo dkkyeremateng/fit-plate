@@ -4,7 +4,7 @@ import { mealOf } from '../core/food.svelte';
 import { extrasOn, logged, mealHours, minuteNow, myTimes, planned, ready, settings } from '../core/meals.svelte';
 import { myReminders } from '../core/reminders.svelte';
 import { doneToday, underWay, workout } from '../core/session.svelte';
-import { data, justDone, today, weekOf } from '../core/store.svelte';
+import { data, dayOf, justDone, today, weekOf } from '../core/store.svelte';
 import type { Done, MealLog } from '../core/types';
 import type { Meal } from '../core/food.svelte';
 import { goal, trainedOn } from '../train/week.svelte';
@@ -49,7 +49,7 @@ export function dayItems(day: string): Item[] {
     extrasOn(day).forEach((log, i) => items.push({ kind: 'extra', id: log.id, at: last + 20 + i * 10, log, done: true }));
   }
   const did = day === now ? !underWay() && doneToday() : [...justDone(), ...data.history.list].find(w => w.performed_on === day), lift = { kind: 'workout' as const, id: 'workout' };
-  if (did) items.push({ ...lift, at: did.finished_at ? Math.max(300, minuteOf(did.finished_at) - 30) : usual, done: true, state: 'done', name: did.name, label: did.label, did });
+  if (did) items.push({ ...lift, at: !did.finished_at ? usual : dayOf(did.finished_at) > day ? 1439 : Math.max(300, minuteOf(did.finished_at) - 30), done: true, state: 'done', name: did.name, label: did.label, did });
   else if (day < now) { if (trainedOn().includes(day)) items.push({ ...lift, at: usual, done: true, state: 'done', name: 'Workout', label: '' }); }
   else if (day === now) items.push({ ...lift, at: usual, done: false, state: underWay() ? 'under' : adviceToday()?.wait === 'chosen' ? 'rest' : 'todo', name: workout().name, label: workout().label });
   else if (ahead[day]) items.push({ ...lift, at: usual, done: false, state: 'plan', name: data.training.solo.workouts.find((x: any) => x.label === ahead[day])?.name || 'Workout', label: ahead[day] });

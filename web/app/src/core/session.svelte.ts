@@ -20,8 +20,11 @@ export const wantedMode = () => data.choices.together && data.training.shared ? 
 export const nextLabel = () => data.done ? (data.done.label === 'A' ? 'B' : 'A') : data.training.solo?.next || 'A';
 export const doneToday = () => {
   const done = data.done || data.training.solo?.done_today;
-  return done?.performed_on === today() ? done : null;
+  return done && (done.performed_on === today() || Date.now() - Date.parse(done.finished_at) < JUST) ? done : null;
 };
+// A workout counts for the day it was started, so one that runs past midnight stays on its evening. The API does the same.
+const LONGEST = 12 * 3600e3, JUST = 3 * 3600e3; // longer than that and it was left open. JUST: still the one they just did
+const dayFor = (started: string, finished: string) => dayOf(Date.parse(finished) - Date.parse(started) < LONGEST ? started : finished);
 
 export function makeDraft(label: string, mode = wantedMode()): Draft {
   const plan = data.training[mode], w = plan.workouts.find((x: any) => x.label === label);
@@ -67,7 +70,7 @@ export const known = (id: string): Exercise => byId.get(id) || { id, name: id.re
 const build = (way: Way | null) => workout().slots.map((slot, i): Exercise => {
   const ex = { ...known(slot.use), ...slot.options.find(o => o.exercise_id === slot.use), id: slot.use, slot };
   return { ...ex, sets: way?.sets[i] ?? ex.sets };
-}).filter(ex => ex.sets);
+}).filter((ex, i, list) => ex.sets && list.findIndex(x => x.id === ex.id) === i); // one from before the app refused it can have an exercise twice
 // Doing less of the workout. pace.svelte.ts picks the way that fits the time someone has.
 let fitting: () => Way | null = () => null;
 export const fitWith = (fn: () => Way | null) => { fitting = fn; };
@@ -118,10 +121,10 @@ export const hasLeft = (ex: Exercise, p: string) => nextRow(ex, p) >= 0;
 export const isDone = (ex: Exercise) => lifters().every(p => !hasLeft(ex, p));
 export const allRows = () => exercises().flatMap(ex => lifters().flatMap(p => setsOf(ex, p)));
 export const feltOf = (ex: Exercise, p: string) => workout().felt[ex.id]?.[p];
-// What could take its place: the planned one, and others that aren't in the workout yet.
+// What could take its place: the ones that aren't in the workout yet.
 export const swapsFor = (ex: Exercise) => {
   const taken = workout().slots.map(s => s.use);
-  return ex.slot.options.filter(o => o.exercise_id !== ex.id && (o.exercise_id === ex.slot.planned_id || !taken.includes(o.exercise_id)));
+  return ex.slot.options.filter(o => !taken.includes(o.exercise_id));
 };
 export const canSwap = (ex: Exercise) => swapsFor(ex).length > 0 && !lifters().some(p => setsOf(ex, p).some(r => r.done));
 export const underWay = () => !!data.draft;
@@ -263,9 +266,10 @@ export function finish() {
   if (body.exercises.length) {
     const bests = exercises().filter(ex => newBest(ex, data.me!.id)).map(ex => ex.id);
     const before = data.bests.filter(b => bests.includes(b.exercise_id)).map(b => ({ exercise_id: b.exercise_id, ...b.set, performed_on: b.performed_on }));
+    const day = dayFor(d.started_at!, at);
     data.earlier = justDone();
-    data.done = { id: d.id!, label: d.label, mode: d.mode, name: d.name, performed_on: dayOf(at), finished_at: at, exercises: body.exercises, new_bests: bests, bests_before: before };
-    carryOver();
+    data.done = { id: d.id!, label: d.label, mode: d.mode, name: d.name, performed_on: day, finished_at: at, exercises: body.exercises, new_bests: bests, bests_before: before };
+    carryOver(day);
   }
   delete data.choices.swaps[d.label];
   data.stale = true;
@@ -276,7 +280,7 @@ export function finish() {
   syncSoon(0);
 }
 // Until the API has worked out the new targets, show what was just done.
-function carryOver() {
+function carryOver(day: string) {
   const done: Record<string, Record<string, Row[]>> = {};
   for (const ex of exercises()) for (const p of lifters()) (done[doing(ex, p).id] ||= {})[p] = setsOf(ex, p).filter(r => r.done);
   const every = Object.values(data.training).flatMap(t => t.workouts).flatMap(w => w.exercises).flatMap(s => [s, ...s.alternatives]);
@@ -284,7 +288,7 @@ function carryOver() {
     const rows = done[id]?.[t.user_id];
     if (!rows?.length) continue;
     const loads = target.sets.map((_: any, i: number) => rows[i] || rows.at(-1)).map((r: Row) => ({ weight_kg: target.sets[0].weight_kg === null ? null : target.weight_is_a_guess ? rows.at(-1)!.weight : r.weight, reps: r.reps, plates_per_end: null }));
-    Object.assign(target, { sets: loads, last_time: { workout_id: data.draft!.id, performed_on: today(), sets: rows.map(r => ({ weight_kg: r.weight || null, reps: r.reps })) }, increase: null, easier_offer: null, weight_is_a_guess: false });
+    Object.assign(target, { sets: loads, last_time: { workout_id: data.draft!.id, performed_on: day, sets: rows.map(r => ({ weight_kg: r.weight || null, reps: r.reps })) }, increase: null, easier_offer: null, weight_is_a_guess: false });
   }
 }
 // Takes back what the API has of the workout under way, so none of it is kept.

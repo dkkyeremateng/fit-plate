@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -67,8 +68,9 @@ func (s *Store) SetOwnFood(ctx context.Context, userID, today string, food meals
 }
 
 // SetOwnMeal adds a meal to someone's kitchen, or changes it. What it takes from a packet, like honey, goes on the kitchen basics so it gets bought.
-// When it starts to take the place of the meal it started from, it does that in the days to come too.
-func (s *Store) SetOwnMeal(ctx context.Context, userID, today string, meal meals.OwnMeal, check func(*Table, *meals.OwnMeal) error) (*Table, error) {
+// When it starts to take the place of the meal it started from, it does that in the days to come too. With inPot it is what
+// they really cooked, so what is left of that pot is this meal now.
+func (s *Store) SetOwnMeal(ctx context.Context, userID, today string, meal meals.OwnMeal, inPot bool, check func(*Table, *meals.OwnMeal) error) (*Table, error) {
 	place := ""
 	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
 		if err := check(t, &meal); err != nil {
@@ -79,10 +81,15 @@ func (s *Store) SetOwnMeal(ctx context.Context, userID, today string, meal meals
 		}
 		return s.saveOwn(ctx, tx, t.Kitchen, meal.ID, "meal", meal)
 	}, func(tx *sql.Tx, t *Table) error {
-		if place == "" {
-			return nil
+		if inPot {
+			if err := t.wasReally(ctx, tx, meal.From, meal.ID); err != nil {
+				return err
+			}
 		}
-		return replace(ctx, tx, t, place, meal.ID)
+		if place != "" {
+			t.replace(place, meal.ID)
+		}
+		return nil
 	}, func(m *market.Market) {
 		for _, i := range meal.Foods {
 			if f, ok := m.Library.FindFood(i.Food); ok && f.Spoon != nil && m.Every(f) == 0 {
@@ -104,23 +111,59 @@ func (s *Store) RemoveOwnFood(ctx context.Context, userID, today, id string, che
 
 // replace puts a meal in the place of another one from today on. It leaves what somebody had already, what is cooked, and
 // the days of someone who avoids a food in it, or who is vegetarian when it is not.
-func replace(ctx context.Context, tx *sql.Tx, t *Table, old, meal string) error {
-	had := map[[2]string]bool{}
-	err := each(ctx, tx, func(r *sql.Rows) error {
-		var x [2]string
-		err := r.Scan(&x[0], &x[1])
-		had[x] = true
-		return err
-	}, "SELECT logged_on, time_id FROM meal_logs l JOIN kitchen_members m ON m.user_id = l.user_id WHERE m.kitchen_id = ? AND logged_on >= ? AND time_id IS NOT NULL", t.Kitchen, t.Today)
+func (t *Table) replace(old, meal string) {
 	for day, all := range t.Plan {
 		for time, now := range all {
-			on := t.Cooked[day][time]
-			if day >= t.Today && now == old && !had[[2]string{day, time}] && (on == "" || on >= t.Today) && !t.Library.Refused(t.Eaters(), time, meal) {
+			if now == old && t.isToCome(day, time) && !t.Library.Refused(t.Eaters(), time, meal) {
 				all[time] = meal
 			}
 		}
 	}
-	return err
+}
+
+// wasReally gives what is left of a pot that is cooked, or gets cooked today, another name. It stays the same pot. Who can't
+// have it gets something else.
+func (t *Table) wasReally(ctx context.Context, tx *sql.Tx, planned, cooked string) error {
+	for day, all := range t.Plan {
+		for time, now := range all {
+			if day < t.Today || now != planned || cmp.Or(t.Cooked[day][time], day) > t.Today {
+				continue
+			}
+			if t.Library.Refused(t.Eaters(), time, cooked) {
+				delete(all, time)
+				t.forget(day, time)
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE planned_meals SET meal_id = ? WHERE kitchen_id = ? AND on_date = ? AND time_id = ?", cooked, t.Kitchen, day, time); err != nil {
+				return err
+			}
+			all[time], t.was[day][time] = cooked, cooked
+		}
+	}
+	return nil
+}
+
+// isToCome says if a planned meal can still change: nobody had it, and it isn't cooked.
+func (t *Table) isToCome(day, time string) bool {
+	return day >= t.Today && len(t.had[[2]string{day, time}]) == 0 && !t.isCooked(day, time)
+}
+
+// putBack takes someone's own version of a meal off the days of a person who can't have it since it, or a food in it, was
+// changed. What it took the place of comes back, or something else when that doesn't fit either.
+func (t *Table) putBack(before *meals.Library) {
+	for day, all := range t.Plan {
+		for time, now := range all {
+			m, ok := t.OwnMeal(now)
+			if !ok || !m.Instead || !t.isToCome(day, time) || !t.Library.Refused(t.Eaters(), time, now) || before.Refused(t.Eaters(), time, now) {
+				continue
+			}
+			if _, ok := t.Library.Find(m.From); ok && !t.Library.Refused(t.Eaters(), time, m.From) {
+				all[time] = m.From
+			} else {
+				delete(all, time)
+			}
+		}
+	}
 }
 
 // RemoveOwnMeal takes a meal out of someone's kitchen and its weeks, which get something else, or the meal whose place it took. What they logged stays.
@@ -128,9 +171,7 @@ func (s *Store) RemoveOwnMeal(ctx context.Context, userID, today, id string) (*T
 	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
 		if m, _ := t.OwnMeal(id); m.Instead {
 			if _, ok := t.Library.Find(m.From); ok {
-				if err := replace(ctx, tx, t, id, m.From); err != nil {
-					return err
-				}
+				t.replace(id, m.From)
 			}
 		}
 		for _, all := range t.Plan {
@@ -147,6 +188,7 @@ func (s *Store) RemoveOwnMeal(ctx context.Context, userID, today, id string) (*T
 // changeOwn changes what a kitchen added, then its plan and its market list, all in one go. After sees the kitchen with the change in it.
 func (s *Store) changeOwn(ctx context.Context, userID, today string, change, after func(*sql.Tx, *Table) error, shop func(*market.Market)) (*Table, error) {
 	return s.changeTable(ctx, userID, today, func(tx *sql.Tx, t *Table) (*Checked, error) {
+		before := t.Library
 		if err := change(tx, t); err != nil {
 			return nil, err
 		}
@@ -156,6 +198,7 @@ func (s *Store) changeOwn(ctx context.Context, userID, today string, change, aft
 		if err := s.followOwn(ctx, tx, t); err != nil {
 			return nil, err
 		}
+		t.putBack(before)
 		if after != nil {
 			if err := after(tx, t); err != nil {
 				return nil, err

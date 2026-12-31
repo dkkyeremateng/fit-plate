@@ -117,14 +117,101 @@ func (s *Store) OfferPhoto(ctx context.Context, userID, id, from string) (jpeg [
 	return jpeg, tag, missing(err)
 }
 
-// AnswerMealOffer closes an offer without logging it. An offer that is gone already is fine.
+// Correction is new figures for a meal you added from an offer, because your partner changed what was on the plate.
+type Correction struct {
+	ID      string // of the partner's log
+	LogID   string // of yours
+	Date    string
+	Name    string
+	Figures *Figures
+}
+
+// Corrections lists them since a day, newest first.
+func (s *Store) Corrections(ctx context.Context, userID, from string) ([]Correction, error) {
+	p, err := s.Partner(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	var list []Correction
+	return list, each(ctx, s.db, func(r *sql.Rows) error {
+		var c Correction
+		var text, before *string
+		var had, mine Figures
+		if err := r.Scan(&c.ID, &c.LogID, &c.Date, &c.Name, &before, &text, &had.Kcal, &had.Protein, &had.Carbs, &had.Fat, &mine.Kcal, &mine.Protein, &mine.Carbs, &mine.Fat); err != nil {
+			return err
+		}
+		plate, err := readPlate(text)
+		if err != nil {
+			return err
+		}
+		c.Figures = plate.left(had)
+		now, err := c.Figures.keep()
+		if err != nil {
+			return err
+		}
+		if own, err := mine.keep(); err != nil {
+			return err
+		} else if (before == nil || *before != *now) && *own != *now {
+			list = append(list, c)
+		}
+		return nil
+	}, `SELECT l.id, m.id, l.logged_on, l.name, m.offer_figures, l.plate, l.kcal, l.protein_g, l.carbs_g, l.fat_g, m.kcal, m.protein_g, m.carbs_g, m.fat_g
+		FROM meal_logs m JOIN meal_logs l ON l.id = m.offer_id
+		WHERE m.user_id = ?1 AND l.user_id = ?2 AND l.with_link = ?3 AND l.logged_on >= ?4 AND l.plate IS NOT NULL
+			AND NOT EXISTS (SELECT 1 FROM food_profiles WHERE user_id = ?1 AND (health_condition = 1 OR hide_kcal = 1))
+		ORDER BY l.logged_on DESC, l.updated_at DESC, l.id`, userID, p.User.ID, p.link, from)
+}
+
+func (f Figures) keep() (*string, error) {
+	raw, err := json.Marshal(f)
+	text := string(raw)
+	return &text, err
+}
+
+// noteOffer remembers which log someone's own one came from, with the figures it has now. They have seen those.
+func noteOffer(ctx context.Context, tx *sql.Tx, userID, logID, offer string) error {
+	var text, figures *string
+	var had Figures
+	err := tx.QueryRowContext(ctx, "SELECT plate, kcal, protein_g, carbs_g, fat_g FROM meal_logs WHERE id = ?", offer).Scan(&text, &had.Kcal, &had.Protein, &had.Carbs, &had.Fat)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if plate, err := readPlate(text); err != nil {
+		return err
+	} else if plate != nil {
+		if figures, err = plate.left(had).keep(); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE meal_logs SET offer_id = ?1, offer_figures = ?2 WHERE user_id = ?3 AND (id = ?4 OR ?4 = '' AND offer_id = ?1)", offer, figures, userID, logID)
+	return err
+}
+
+// AnswerMealOffer closes an offer without logging it, or keeps the figures you have when it was corrected. An offer that is
+// gone already is fine.
 func (s *Store) AnswerMealOffer(ctx context.Context, userID, id string) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
 		p, err := readPartner(ctx, tx, userID)
 		if err != nil {
 			return err
 		}
-		_, err = answerOffer(ctx, tx, p, id)
+		if _, err = answerOffer(ctx, tx, p, id); err != nil {
+			return err
+		}
+		return noteOffer(ctx, tx, userID, "", id)
+	})
+}
+
+// ReopenMealOffer takes a no back.
+func (s *Store) ReopenMealOffer(ctx context.Context, userID, id string) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		p, err := readPartner(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE meal_logs SET with_answered = 0 WHERE id = ? AND user_id = ? AND with_link = ? AND with_answered = 1", id, p.User.ID, p.link)
 		return err
 	})
 }
@@ -151,10 +238,14 @@ func saveTogether(ctx context.Context, tx *sql.Tx, userID, id string, t Together
 			return err
 		} else if ok {
 			state = 2 // it answers an offer, so it asks nothing back
+			if err := noteOffer(ctx, tx, userID, id, t.Offer); err != nil {
+				return err
+			}
 		}
 	}
 	if t.With != nil && !*t.With {
-		_, err := tx.ExecContext(ctx, "UPDATE meal_logs SET with_link = NULL, share_photo = 0, with_answered = max(with_answered, ?) WHERE id = ?", state, id)
+		// Saying it again later asks the partner again, also when they said no.
+		_, err := tx.ExecContext(ctx, "UPDATE meal_logs SET with_link = NULL, share_photo = 0, with_answered = CASE WHEN with_answered = 2 THEN 2 ELSE ? END WHERE id = ?", state, id)
 		return err
 	}
 	if t.With != nil && linked {

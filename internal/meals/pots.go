@@ -96,8 +96,9 @@ func (c Cooking) cookOn(plan, cooked Days, times []string, today, day string, m 
 }
 
 // Link says which planned meals are cooked on an earlier day, and when. What was cooked before today stays as it is while
-// the meal does. Was is the plan before the change, and cooked its links.
-func (c Cooking) Link(l *Library, eaters []Eater, today string, plan, was, cooked Days) Days {
+// the meal does, and so does what somebody ate from a pot of today already: eaten has those meals. Was is the plan before
+// the change, and cooked its links.
+func (c Cooking) Link(l *Library, eaters []Eater, today string, eaten map[string]bool, plan, was, cooked Days) Days {
 	out, times := Days{}, Mains(eaters)
 	for _, day := range slices.Sorted(maps.Keys(plan)) {
 		out[day] = map[string]string{}
@@ -113,7 +114,7 @@ func (c Cooking) Link(l *Library, eaters []Eater, today string, plan, was, cooke
 			old := cooked[day][time]
 			switch {
 			case old == "" || was[day][time] != m.ID: // new
-			case old < today:
+			case old < today || old == today && eaten[m.ID]:
 				out[day][time] = old
 				continue
 			case c.Every > 1 && day < c.From && slices.ContainsFunc(times, func(x string) bool { return plan[old][x] == m.ID && out[old][x] == "" }):

@@ -246,6 +246,11 @@ func (s *server) ownPlan(r *http.Request, u store.User) (training.Plan, map[stri
 	if len(c.wrong) > 0 {
 		return plan, at, me, invalid(c.wrong...)
 	}
+	for _, id := range me.record.Plan.Doing(me.record.Swaps) {
+		if e, ok := training.ExerciseByID(id); ok && e.Level > plan.Level {
+			plan.Earned = append(plan.Earned, id)
+		}
+	}
 	return plan, at, me, nil
 }
 

@@ -28,7 +28,7 @@ test('a meal had together: typed in with its figures, added by the partner with 
   await expect(show).toHaveAttribute('aria-checked', 'false');
   await show.click();
   await tap(hers, 'Save');
-  await expect(sheet(hers).getByRole('alert')).toHaveText('Enter fat between 0 and 500 g, or leave it empty.');
+  await expect(sheet(hers).getByRole('alert')).toHaveText('Enter fat as one number from 0 to 500 g, or leave it empty.');
   await hers.getByLabel('Fat').fill('45');
   await tap(hers, 'Save');
   await says(hers, 'Lunch logged with Kofi');
@@ -67,6 +67,11 @@ test('saying no to a meal, and one for a time you logged already', async ({ ama,
   const his = await open(kofi), date = await today(his), card = offer(his, 'Ama');
   await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, had(date, {}));
   await his.reload();
+  await tap(his, 'Not now');
+  await expect(card).toBeHidden();
+  await expect(his.getByText('Banku and okro stays out of your day.')).toBeVisible();
+  await tap(his, 'Undo'); // a wrong tap
+  await expect(card).toBeVisible();
   await tap(his, 'Not now');
   await expect(card).toBeHidden();
   await his.reload();
@@ -172,4 +177,55 @@ test('one plate for two: no figures for someone who hides them', async ({ ama, k
   await expect(sheet(his)).not.toContainText('filled in');
   await tap(his, 'Save');
   await expect.poll(async () => (await logs(kofi)).map(l => [l.kcal, l.with])).toEqual([[null, 'Ama']]);
+});
+
+test('one plate for two: the partner is told when its figures change later', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  const his = await open(kofi), date = await today(his), hers = randomUUID(), plate = kcal => ({ kcal: kcal / 2, protein_g: 25, carbs_g: null, fat_g: null, plate: { part: 'half', kcal, protein_g: 50, carbs_g: null, fat_g: null } });
+  await ama.api('PUT', `/v1/meals/logs/${hers}`, had(date, plate(1150)));
+  await his.reload();
+  await tap(his, 'Add to my day');
+  await tap(his, 'Save');
+  await expect.poll(async () => (await logs(kofi)).map(l => l.kcal)).toEqual([575]);
+  const news = his.getByRole('region', { name: 'New figures from Ama' });
+  await ama.api('PUT', `/v1/meals/logs/${hers}`, had(date, plate(900)));
+  await his.reload();
+  await expect(news).toContainText('Banku and okro, today. Your part is now 450 kcal and 25 g protein. You have 575 kcal and 25 g protein.');
+  await tap(his, 'Use the new figures');
+  await says(his, 'Your day has the new figures');
+  await expect(news).toBeHidden();
+  await expect.poll(async () => (await logs(kofi)).map(l => [l.kcal, l.with])).toEqual([[450, 'Ama']]);
+  await ama.api('PUT', `/v1/meals/logs/${hers}`, had(date, plate(1000)));
+  await his.reload();
+  await tap(his, 'Keep mine');
+  await expect(news).toBeHidden();
+  await his.reload();
+  await expect(his.locator('.tl.meal.done')).toBeVisible();
+  await expect(news).toHaveCount(0);
+  expect((await logs(kofi)).map(l => l.kcal)).toEqual([450]);
+});
+
+test('a meal had together that is changed before it was sent is not asked about again', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  const his = await open(kofi), date = await today(his), card = offer(his, 'Ama');
+  await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, had(date, {}));
+  await his.reload();
+  await expect(card).toBeVisible();
+  await his.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await his.context().setOffline(true);
+  await tap(his, 'Add to my day');
+  await tap(his, 'Save');
+  await tab(his, 'Meals');
+  await tap(his, 'Edit your lunch log');
+  await his.getByLabel('What was it?').fill('Banku, okro and fish');
+  await tap(his, 'Save changes');
+  await tab(his, 'Today');
+  await expect(card).toBeHidden();
+  await his.context().setOffline(false);
+  await expect.poll(async () => (await logs(kofi)).map(l => l.name)).toEqual(['Banku, okro and fish']);
+  expect((await kofi.api('GET', '/v1/partner/notes')).meals).toEqual([]);
+  await his.reload();
+  await expect(his.locator('.tl.meal.done')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  expect((await ama.api('GET', '/v1/partner/notes')).meals).toEqual([]);
 });

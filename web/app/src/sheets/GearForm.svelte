@@ -6,6 +6,7 @@
   import Choice from '../parts/Choice.svelte';
   import Gear from '../parts/Gear.svelte';
   import Icon from '../parts/Icon.svelte';
+  import NumInput from '../parts/NumInput.svelte';
   const KINDS: [Kind, string][] = [['plates', 'Bars with plates'], ['fixed', 'Set weights'], ['any', 'Not sure']];
   const typed = () => { gear.error = ''; };
   let boxes = $state<HTMLInputElement[]>([]);
@@ -21,10 +22,10 @@
       {#if gear.kind === 'any'}<p class="sm muted">Weights go up in steps of 0.5 kg.</p>
       {:else if gear.kind === 'fixed'}<label class="field-l">Weights of one dumbbell, in kg<input bind:value={gear.fixed} inputmode="decimal" placeholder="5, 7.5, 10" autocomplete="off" class="input" /></label>
       {:else}
-        <div class="pair"><label class="field-l">One bar with collars, kg<input bind:value={gear.bar} type="number" inputmode="decimal" step="any" min="0" class="input" /></label><label class="field-l">Most plates on one end<input bind:value={gear.ends} type="number" inputmode="numeric" min="1" max="8" class="input" /></label></div>
+        <div class="pair"><label class="field-l">One bar with collars, kg<NumInput bind:value={gear.bar} class="input" /></label><label class="field-l">Most plates on one end<NumInput whole bind:value={gear.ends} class="input" /></label></div>
         <p class="sm muted">Count the plates for both dumbbells together.</p>
         <div class="stack" style="gap:8px"><div class="past-set plate sm muted" aria-hidden="true"><span>Plate, kg</span><span>How many</span></div>
-          {#each gear.plates as p, i (p)}<div class="past-set plate"><input bind:this={boxes[i]} bind:value={p.kg} type="number" inputmode="decimal" step="any" min="0" aria-label="Plate size {i + 1}, kg" class="input" /><input bind:value={p.n} type="number" inputmode="numeric" min="1" aria-label="How many plates of size {i + 1}" class="input" /><button type="button" onclick={() => drop(i)} aria-label="Remove plate size {i + 1}">×</button></div>{/each}</div>
+          {#each gear.plates as p, i (p)}<div class="past-set plate"><NumInput bind:el={boxes[i]} bind:value={p.kg} aria-label="Plate size {i + 1}, kg" class="input" /><NumInput whole bind:value={p.n} aria-label="How many plates of size {i + 1}" class="input" /><button type="button" onclick={() => drop(i)} aria-label="Remove plate size {i + 1}">×</button></div>{/each}</div>
         <button type="button" onclick={add} class="btn quiet">Add a plate size</button>
       {/if}</div>
   {/if}
