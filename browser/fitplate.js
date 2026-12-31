@@ -13,9 +13,9 @@ export const MADE = fileURLToPath(new URL('.made', import.meta.url));
 export const PROGRAM = join(MADE, 'fitplate'), START = join(MADE, 'start.db');
 export const password = 'long enough 1';
 
-// A time zone where it is about midday now, so no test runs across midnight.
+// A time zone where it is about midday now, so no test runs across midnight. Chosen once for all workers, because the hour can change during a run.
 const ahead = 12 - new Date().getUTCHours();
-export const zone = ahead ? `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}` : 'UTC';
+export const zone = process.env.TEST_ZONE ||= ahead ? `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}` : 'UTC';
 
 export const run = (db, args, input) => execFileSync(PROGRAM, args, { env: { ...process.env, FITPLATE_DB: db }, input, encoding: 'utf8' });
 
