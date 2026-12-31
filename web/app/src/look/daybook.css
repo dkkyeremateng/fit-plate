@@ -532,7 +532,8 @@ body:has(#app.focus):not(:has(.sheet:not(.hidden))) #toast { top: auto; bottom: 
   .p-rest .clock { font-size: 5.25rem !important; } .p-rest { gap: .5rem !important; padding-top: 3.75rem !important; }
   .p-rest button { padding-inline: .75rem; font-size: .8125rem; white-space: nowrap; }
 }
-/* Two versions on a short phone: the names get smaller, and the figures go when there is no room left for them */
+/* Two versions on a short phone, or in a browser with its bars: the next exercise makes room for the figures, the names get smaller, and the figures go when there is no room left for them */
+@media (max-width: 899px) and (max-height: 780px) { #page:has(.p-two) .p-next { display: none; } .p-stage:has(.p-two) .p-foot { min-height: 3rem; padding-block: .125rem .375rem; } .p-stage:has(.p-two) { --fl: 3.75rem; } }
 @media (max-width: 899px) and (max-height: 700px) { .p-stage:has(.p-two) .p-foot { position: relative !important; } .p-title.p-two h2 { font-size: 1.0625rem; } .p-two > div { gap: .125rem; } .p-two .avatar { display: none; } }
 @media (max-width: 899px) and (max-height: 600px) and (orientation: portrait) { .p-next, .p-figs { display: none; } .p-stage:has(.p-two) { grid-template-rows: 1fr auto; } }
 @media (max-width: 339px) { .p-panel { padding-inline: 1rem; } .p-ctl span { min-width: 2.25rem; } }

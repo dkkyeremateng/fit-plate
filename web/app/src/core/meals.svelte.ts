@@ -121,7 +121,7 @@ export const unknownIn = (meal?: Meal) => listWords((meal?.unknown || []).map(id
 export function kcalWords(plate?: Plate | null, meal?: Meal, protein = false) {
   if (!plate || !numbers()) return '';
   if (meal?.unknown) return protein ? 'food values not known' : 'calories not known';
-  return `${plate.kcal} kcal${protein ? `, ${plate.protein_g} g protein` : ''}`;
+  return `${plate.kcal} kcal${protein ? `, ${plate.protein_g}\u00a0g protein` : ''}`;
 }
 export const fullName = (meal: Meal, side?: string | null) => nameOf(meal, side);
 

@@ -133,3 +133,14 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await fits('a set');
   });
 }
+
+test('both figures stay big enough to follow in a browser with its bars', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+  await bodyOnly(kofi);
+  const page = await open(ama, { viewport: { width: 402, height: 714 } });
+  await trainTogether(page);
+  await tap(page, 'Done');
+  await tap(page, 'Start workout');
+  await expect(page.locator('.p-figs .stage-fig')).toHaveCount(2);
+  for (const fig of await page.locator('.p-figs .stage-fig').all()) expect((await fig.boundingBox()).height).toBeGreaterThan(80);
+});
