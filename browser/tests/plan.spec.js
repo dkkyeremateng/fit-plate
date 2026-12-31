@@ -1,5 +1,5 @@
 // Workouts made for someone, and changing them by hand.
-import { card, expect, openTrain, question, says, tap, test } from '../fitplate.js';
+import { account, card, expect, openRow, openTrain, question, says, tap, test } from '../fitplate.js';
 
 test('making workouts, and going back to the standard ones', async ({ ama, open }) => {
   const page = await openTrain(open, ama), sheet = page.getByRole('dialog');
@@ -19,6 +19,28 @@ test('making workouts, and going back to the standard ones', async ({ ama, open 
   await tap(page, 'Go back to the standard workouts');
   await question(page).getByRole('button', { name: 'Go back' }).click();
   await says(page, 'The standard workouts are back');
+});
+
+test('lifting experience is in your plan, and saved as you tap', async ({ ama, open }) => {
+  const page = await open(ama), sheet = page.getByRole('dialog');
+  const exercises = async () => (await ama.api('GET', '/v1/training')).workouts.map(w => w.exercises.map(e => [e.exercise_id, e.sets]));
+  const saved = async () => (await ama.api('GET', '/v1/me')).experience;
+  const was = await exercises(), next = await saved() === 'some' ? 'Regular' : 'Some';
+  await account(page);
+  await expect(sheet.getByRole('heading', { name: 'Your training and food' })).toBeVisible();
+  await expect(sheet.getByRole('group', { name: 'Lifting experience' })).toBeHidden();
+  await openRow(page, 'Your plan');
+  const level = page.getByRole('group', { name: 'Lifting experience' }).getByRole('button', { name: next });
+  await expect(level).toHaveAttribute('aria-pressed', 'false');
+  await level.click();
+  await expect(level).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(saved).toBe(next.toLowerCase());
+  expect(await exercises()).toEqual(was); // only the person changed
+  expect((await ama.api('GET', '/v1/training/plan')).source).toBe('standard');
+  await page.reload();
+  await account(page);
+  await openRow(page, 'Your plan');
+  await expect(level).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('changing the exercises by hand', async ({ ama, open }) => {

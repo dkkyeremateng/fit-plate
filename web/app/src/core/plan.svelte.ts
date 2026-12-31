@@ -2,7 +2,7 @@
 // The API makes the workouts and says when to offer them.
 import { call, why } from './api';
 import { data, saveCopies, signedInAs } from './store.svelte';
-import { sync } from './sync.svelte';
+import { changeMe, sync } from './sync.svelte';
 import { ask, closeSheet, nameSheet, openSheet, openTab, toast, ui } from './ui.svelte';
 import { listWords, plural } from './words';
 import { watch } from './watch.svelte';
@@ -59,6 +59,11 @@ export function freshPlan() {
   makePlan('fresh');
 }
 export const leaveOut = (id: string) => { const f = plan.form!; f.leave_out = f.leave_out.includes(id) ? f.leave_out.filter(x => x !== id) : [...f.leave_out, id]; };
+// About the person and not only the next workouts, so it is saved at once. A new account saves it with its first workouts.
+export function pickLevel(experience: string) {
+  plan.form!.experience = experience;
+  if (!plan.setupFor) changeMe({ experience });
+}
 export const editPlan = () => { plan.draft = null; named(); };
 
 // One request at a time. The sheet may have been closed before the answer comes.

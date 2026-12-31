@@ -5,10 +5,10 @@
   import { openInvites } from '../core/invites.svelte';
   import { toCheck } from '../core/review.svelte';
   import { openPartner } from '../core/partner.svelte';
-  import { LEVELS, openPlan } from '../core/plan.svelte';
+  import { openPlan } from '../core/plan.svelte';
   import { installed, myReminders, openReminders, trouble } from '../core/reminders.svelte';
   import { data, sub } from '../core/store.svelte';
-  import { changeMe, unsentWords } from '../core/sync.svelte';
+  import { unsentWords } from '../core/sync.svelte';
   import { setLook, theme } from '../core/theme.svelte';
   import { openSheet } from '../core/ui.svelte';
   import { clockWords, ready } from '../core/meals.svelte';
@@ -32,8 +32,7 @@
 <form onsubmit={event => { event.preventDefault(); saveName(name); }} class="slab"><label class="field-l">Your name<input maxlength="40" required autocomplete="given-name" bind:value={name} class="input" /></label>
   <button type="submit" class="btn">Save name</button></form>
 <section class="slab"><h3>Your training and food</h3>
-  <div class="stack" style="gap:8px"><p class="b">Lifting experience</p><Choice label="Lifting experience" options={LEVELS} value={me.experience} pick={experience => changeMe({ experience })} /></div>
-  <div class="go-rows">{#if ready()}<GoRow name="Your food" about="Calories, meal times, cooking and shopping, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/if}<GoRow name="Your plan" about="Goal, time and exercises" icon="flag" go={() => openPlan()} />
+  <div class="go-rows">{#if ready()}<GoRow name="Your food" about="Calories, meal times, cooking and shopping, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/if}<GoRow name="Your plan" about="Goal, time, lifting experience and exercises" icon="flag" go={() => openPlan()} />
     <GoRow name="Your equipment" about="What your workouts can use" icon="train" colour="var(--lime)" go={openGear} />
     <GoRow name="Partner and sharing" about={data.partner ? `Linked with ${data.partner.name}` : 'Train and keep a streak together'} icon="heart" colour="var(--berry-soft)" go={openPartner} />
     <GoRow name="Reminders" about={reminded} icon="bell" colour="var(--tang-soft)" go={openReminders} /></div></section>
