@@ -36,6 +36,25 @@ test('linking with a code, sharing and unlinking', async ({ ama, kofi, open }) =
   await says(his, 'Unlinked from Ama');
 });
 
+test('the settings icon on the Us page opens partner and sharing', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  for (const viewport of [undefined, { width: 1440, height: 900 }]) {
+    const page = await open(ama), top = page.getByRole('banner'), icon = top.getByRole('button', { name: /^Partner and sharing/ });
+    if (viewport) await page.setViewportSize(viewport);
+    await tab(page, 'Us');
+    for (const who of ['Together', 'Kofi', 'Just me']) {
+      await tap(page, who);
+      await expect(page.getByRole('main').getByText('Partner and sharing')).toHaveCount(0);
+      await icon.click();
+      await expect(page.getByRole('dialog').getByRole('heading', { name: 'Partner and sharing' })).toBeVisible();
+      await tap(page, 'Done');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    // Your own page keeps a way to your account.
+    await expect(page.getByRole('main').getByRole('button', { name: /^Settings and reminders/ })).toBeVisible();
+  }
+});
+
 test('training together on one phone', async ({ ama, kofi, server, open }) => {
   server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
   const page = await open(ama), dock = page.getByRole('region', { name: 'Next step' });

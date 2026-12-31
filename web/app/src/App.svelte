@@ -7,7 +7,7 @@
   import { moves, stretches } from './core/pace.svelte';
   import { isBig, shopsFor } from './core/market.svelte';
   import { ready } from './core/meals.svelte';
-  import { news, unchosen } from './core/partner.svelte';
+  import { news, openPartner, unchosen } from './core/partner.svelte';
   import { exercises, versions } from './core/session.svelte';
   import { inSetup } from './core/setup.svelte';
   import { data, sub } from './core/store.svelte';
@@ -83,8 +83,9 @@
     <header id="top">
       <div class="grow"><p id="page-sub">{top[0]}</p><h1 id="page-title" tabindex="-1">{top[1]}</h1></div>
       <div id="top-do" class="top-do">{#if tab === 'progress' && them && !late}<div role="group" aria-label="Whose progress" class="food-tabs">{#each WHOSE as [id, words] (id)}<button type="button" onclick={() => show(id)} aria-pressed={whose() === id}>{words}</button>{/each}</div>{:else if tab === 'market' && wide.current && !late && !isBig(shopsFor())}<Which />{/if}</div>
-      {#if !setup}<button type="button" id="btn-open-settings" onclick={openAccount} aria-label={account} class="ring-btn only-phone"><Icon name="sliders" />{#if toCheck()}<span class="dot"></span>{/if}</button>{/if}
-      {#if (tab === 'meals' || tab === 'market') && !late && ready()}<button type="button" onclick={() => openFood(tab === 'market' ? 'home' : undefined)} aria-label="Your food settings" class="ring-btn"><Icon name="sliders" /></button>{/if}
+      {#if tab === 'progress' && them && !late}<button type="button" onclick={openPartner} aria-label="Partner and sharing{unchosen() ? `, choose what ${them} can see` : ''}" class="ring-btn"><Icon name="sliders" />{#if unchosen()}<span class="dot"></span>{/if}</button>
+      {:else if (tab === 'meals' || tab === 'market') && !late && ready()}<button type="button" onclick={() => openFood(tab === 'market' ? 'home' : undefined)} aria-label="Your food settings" class="ring-btn"><Icon name="sliders" /></button>
+      {:else if !setup}<button type="button" id="btn-open-settings" onclick={openAccount} aria-label={account} class="ring-btn only-phone"><Icon name="sliders" />{#if toCheck()}<span class="dot"></span>{/if}</button>{/if}
     </header>
     <main id="main-content">
       {#if outside()}<div class="door">{#if joining.code}<Join />{:else}<SignIn />{/if}</div>
