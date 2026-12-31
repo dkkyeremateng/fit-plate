@@ -2,14 +2,15 @@
   import { changing } from '../core/meals.svelte';
   import Icon from '../parts/Icon.svelte';
   import Calories from './Calories.svelte';
+  import Cooks from './Cooks.svelte';
   import Eating from './Eating.svelte';
   import Fasting from './Fasting.svelte';
   import { food, goStep, nextStep, steps, type Section } from './food.svelte';
   import Health from './Health.svelte';
   import Times from './Times.svelte';
   const at = $derived(food.now?.step ?? -1), all = $derived(steps());
-  const show = $derived<Section[]>(at < 0 ? ['health', 'calories', 'times', 'eating', 'fasting'] : all[Math.min(at, all.length - 1)][0]);
-  const PARTS = { health: Health, calories: Calories, times: Times, eating: Eating, fasting: Fasting };
+  const show = $derived<Section[]>(at < 0 ? ['health', 'calories', 'times', 'cooks', 'eating', 'fasting'] : all[Math.min(at, all.length - 1)][0]);
+  const PARTS = { health: Health, calories: Calories, times: Times, cooks: Cooks, eating: Eating, fasting: Fasting };
 </script>
 
 {#if food.now}

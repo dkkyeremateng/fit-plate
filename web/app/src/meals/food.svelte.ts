@@ -1,4 +1,4 @@
-// Your food settings: your health answer, calories, meal times, what you eat and don't eat, and fasting. All on one sheet, or step by step the first time.
+// Your food settings: your health answer, calories, meal times, how often you cook, what you eat and don't eat, and fasting. All on one sheet, or step by step the first time.
 import { call, why } from '../core/api';
 import { library } from '../core/food.svelte';
 import { change, doneAsking, lowWeight, setMeals, settings } from '../core/meals.svelte';
@@ -6,7 +6,7 @@ import { trend, myDays } from '../core/progress.svelte';
 import { today } from '../core/store.svelte';
 import { ask, bring, closeSheet, nameSheet, openSheet, toast } from '../core/ui.svelte';
 
-export type Section = 'health' | 'calories' | 'times' | 'eating' | 'fasting';
+export type Section = 'health' | 'calories' | 'times' | 'cooks' | 'eating' | 'fasting';
 interface Body { sex: string | null; birth_year: number | null; height_cm: number | null; weight_kg: number | null; activity: string | null; weight_goal: string }
 export interface Answer { need_kcal: number; kcal: number; floor_kcal: number; weekly_kg: number; day: { protein_g: number; fat_g: number; carbs_g: number } }
 interface Food {

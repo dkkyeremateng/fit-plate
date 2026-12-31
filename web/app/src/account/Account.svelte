@@ -29,7 +29,7 @@
   <button type="submit" class="btn">Save name</button></form>
 <section class="slab"><h3>Your training and food</h3>
   <div class="stack" style="gap:8px"><p class="b">Lifting experience</p><Choice label="Lifting experience" options={LEVELS} value={me.experience} pick={experience => changeMe({ experience })} /></div>
-  <div class="go-rows">{#if ready()}<GoRow name="Your food" about="Calories, meal times, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/if}<GoRow name="Your plan" about="Goal, time and exercises" icon="flag" go={() => openPlan()} />
+  <div class="go-rows">{#if ready()}<GoRow name="Your food" about="Calories, meal times, cooking days, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/if}<GoRow name="Your plan" about="Goal, time and exercises" icon="flag" go={() => openPlan()} />
     <GoRow name="Your equipment" about="What your workouts can use" icon="train" colour="var(--lime)" go={openGear} />
     <GoRow name="Partner and sharing" about={data.partner ? `Linked with ${data.partner.name}` : 'Train and keep a streak together'} icon="heart" colour="var(--berry-soft)" go={openPartner} /></div></section>
 <Reminders />

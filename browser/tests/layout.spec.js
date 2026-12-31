@@ -69,11 +69,13 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
       await close();
     }
     // Cooking once a week.
+    await tap(page, /^Your food settings/);
     await tap(page, /^How often you cook/);
     await page.getByRole('radio', { name: /^Once a week/ }).click();
     await fits('how often you cook');
     await page.getByRole('switch', { name: /^We have a freezer/ }).click();
     await tap(page, 'Save');
+    await tap(page, 'Done');
     await expect(page.getByRole('dialog')).toBeHidden();
     await fits('Meals with pots');
     await page.locator('.cook-row').first().click();

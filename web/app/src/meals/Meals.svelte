@@ -1,6 +1,5 @@
 <script lang="ts">
   import { allLogs, canSeeTheirs, changing, dayName, doneAsking, eatingHours, extrasOn, kitchenTimes, logged, mealDay, myTimes, nextWeek, planNames, planOf, planWeek, ready, seeWeek, shared, target, unasked, whose } from '../core/meals.svelte';
-  import { cooking, lowerDay, rhythmName } from '../core/cooking.svelte';
   import { openPartner } from '../core/partner.svelte';
   import { data, sub, today, weekOf } from '../core/store.svelte';
   import { ask } from '../core/ui.svelte';
@@ -9,7 +8,6 @@
   import Ask from '../parts/Ask.svelte';
   import Choice from '../parts/Choice.svelte';
   import GoRow from '../parts/GoRow.svelte';
-  import { openCooking } from '../sheets/Cooking.svelte';
   import { openDiary } from '../sheets/Diary.svelte';
   import { openLog } from '../sheets/Log.svelte';
   import Board from './Board.svelte';
@@ -50,7 +48,7 @@
   <button type="button" onclick={planAgain} disabled={changing.busy} class="chip">{nextWeek() ? 'Pick other meals' : 'Plan a new week'}</button>
   {#if nextWeek()}<button type="button" onclick={copyWeek} disabled={changing.busy} class="chip">Copy this week</button>{/if}
   <button type="button" onclick={() => openOwn()} aria-label={answersToSee() ? 'Your own meals and foods, with an answer' : null} class="chip">Your own meals and foods{#if answersToSee()}<span class="dot in"></span>{/if}</button>{/snippet}
-{#snippet plan()}<div class="go-rows"><GoRow name="How often you cook" about="{rhythmName()}{cooking().next ? `. Next: ${lowerDay(cooking().next!)}` : ''}" icon="pot" colour="var(--tang)" go={openCooking} /><GoRow name="Your food settings" about="{upper(planNames())} plan{target() ? `, ${target()} kcal a day` : ''}. Meal times, calories, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} /></div>{/snippet}
+{#snippet plan()}<div class="go-rows"><GoRow name="Your food settings" about="{upper(planNames())} plan{target() ? `, ${target()} kcal a day` : ''}. Meal times, calories, cooking days, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} /></div>{/snippet}
 
 {#if !ready()}<div class="page-in"><div class="empty"><p>{sub.online ? 'Getting your meals.' : 'Go online once to get your meals. After that, they are here without a connection.'}</p></div></div>
 {:else if theirs}<div class="zone tang">{@render week()}{@render who()}</div><div class="page-in">{@render asks()}<TheirWeek /></div>

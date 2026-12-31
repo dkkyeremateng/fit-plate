@@ -62,7 +62,8 @@ test('a phone with data from before people chose how often they cook opens as us
   await tap(page, 'Swap lunch');
   await expect(page.getByRole('button', { name: 'Pick one for me' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: /^How often you cook/ }).click();
+  await tap(page, /^Your food settings/);
+  await tap(page, /^How often you cook/);
   await expect(page.getByRole('radio', { name: /^Every day/ })).toBeChecked();
 });
 

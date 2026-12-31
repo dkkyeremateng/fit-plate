@@ -3,6 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
 
 const sheet = page => page.getByRole('dialog').last();
+// It is in the food settings.
+async function rhythm(page) {
+  await openRow(page, 'Your food settings');
+  await openRow(page, 'How often you cook');
+}
 const meals = who => who.api('GET', '/v1/meals');
 const today = page => page.evaluate(() => new Date().toLocaleDateString('en-CA'));
 const later = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
@@ -20,7 +25,7 @@ test('every three days: one pot, what is left of it, and swapping all of it or o
   expect(first.pots).toEqual([]);
   await expect(page.getByRole('heading', { name: 'Cook today' })).toHaveCount(0);
   await tab(page, 'Meals');
-  await openRow(page, 'How often you cook');
+  await rhythm(page);
   await expect(page.getByRole('radio', { name: /^Every day/ })).toBeChecked();
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await page.getByRole('radio', { name: /^Every 3 days/ }).click();
@@ -28,8 +33,10 @@ test('every three days: one pot, what is left of it, and swapping all of it or o
   await expect(sheet(page).getByText(/^The app plans your lunches and dinners again from today/)).toBeVisible();
   await tap(page, 'Save');
   await says(page, 'Saved. Your meals follow');
-  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByRole('button', { name: /^How often you cook/ })).toContainText('Every 3 days. Next: today');
+  await tap(page, 'Done');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('button', { name: /^How often you cook/ })).toHaveCount(0);
 
   // Today's pots, also on Today. They open on the recipe for the whole pot.
   const now = await meals(ama), pot = potOf(now, day, 'lunch'), food = await ama.api('GET', '/v1/food'), soup = food.meals.find(m => m.id === pot.meal_id);
@@ -79,7 +86,7 @@ test('every three days: one pot, what is left of it, and swapping all of it or o
   expect(goat.amount).toBeGreaterThanOrEqual(400);
 
   // Back to every day.
-  await openRow(page, 'How often you cook');
+  await rhythm(page);
   await page.getByRole('radio', { name: /^Every day/ }).click();
   await tap(page, 'Save');
   await says(page, 'You cook every day again');
@@ -89,11 +96,12 @@ test('every three days: one pot, what is left of it, and swapping all of it or o
 test('once a week needs a freezer, and says what to take out of it', async ({ ama, open }) => {
   const page = await open(ama), day = await today(page);
   await tab(page, 'Meals');
-  await openRow(page, 'How often you cook');
+  await rhythm(page);
   await page.getByRole('radio', { name: /^Once a week/ }).click();
   await expect(page.getByRole('button', { name: 'Turn on the freezer first' })).toBeDisabled();
   await page.getByRole('switch', { name: /^We have a freezer/ }).click();
   await tap(page, 'Save');
+  await tap(page, 'Done');
   await expect(page.getByRole('dialog')).toBeHidden();
   const m = await meals(ama);
   expect(m.kitchen.cooking).toEqual({ every: 7, from: day, next: day, has_freezer: true });
@@ -116,6 +124,7 @@ test('once a week needs a freezer, and says what to take out of it', async ({ am
   await question(page).getByRole('button', { name: 'Change it' }).click();
   await expect(freezer).not.toBeChecked();
   await tab(page, 'Meals');
+  await openRow(page, 'Your food settings');
   await expect(page.getByRole('button', { name: /^How often you cook/ })).toContainText('Every 3 days');
 });
 
@@ -131,7 +140,7 @@ test('in a shared kitchen the cooking days are for both, with a pot for two', as
   await expect(sheet(page).getByRole('heading', { name: 'The whole pot: 2 days for both of you' })).toBeVisible();
   await page.keyboard.press('Escape');
   await tab(page, 'Meals');
-  await openRow(page, 'How often you cook');
+  await rhythm(page);
   await expect(sheet(page).getByText(/for you and Kofi both\.$/)).toBeVisible();
   await expect(page.getByRole('radio', { name: /^Every 2 days/ })).toBeChecked();
 });
