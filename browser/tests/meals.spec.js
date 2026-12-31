@@ -216,3 +216,21 @@ test('the back button closes a recipe, not the app', async ({ ama, open }) => {
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByRole('heading', { level: 1, name: "This week's meals" })).toBeVisible();
 });
+
+test("meals that don't suit someone say so in one line, and why when opened", async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+  await target(ama);
+  await ama.api('PATCH', '/v1/meals/settings', { eating_plans: ['keto'] });
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  // One card with a long story would leave an empty space under all the others.
+  const lines = await page.locator('.dish-row .warn').evaluateAll(all => all.map(w => w.offsetHeight / parseFloat(getComputedStyle(w).lineHeight)));
+  expect(lines.length).toBeGreaterThan(5);
+  for (const n of lines) expect(n).toBeLessThan(1.5);
+  await page.getByRole('button', { name: /^Hausa Koko.*Doesn't suit you$/ }).first().click();
+  await expect(page.getByText(/^Doesn't fit your keto plan\./)).toBeVisible();
+  // Buttons next to each other never touch.
+  await page.keyboard.press('Escape');
+  const gaps = await page.locator('.day-meals .chips').evaluate(e => { const b = [...e.children].map(c => c.getBoundingClientRect()); return b.slice(1).map((r, i) => r.top > b[i].top ? r.top - b[i].bottom : r.left - b[i].right); });
+  for (const px of gaps) expect(px).toBeGreaterThanOrEqual(8);
+});

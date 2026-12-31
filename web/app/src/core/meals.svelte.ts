@@ -110,6 +110,11 @@ export function problemsOf(id: string) {
   const size = data.meals?.sizes[id];
   return size ? [size.misfit && misfitWords(size.misfit), size.suits_partner === false && data.partner && `Doesn't suit ${data.partner.name}.`].filter(Boolean) as string[] : [];
 }
+// The same in a few words, for a small card. The meal itself says why.
+export function problemWord(id: string) {
+  const size = data.meals?.sizes[id], partner = size?.suits_partner === false ? data.partner?.name : '';
+  return size?.misfit ? partner ? 'Suits neither of you' : "Doesn't suit you" : partner ? `Doesn't suit ${partner}` : '';
+}
 export const plateFor = (meal: Meal, size?: Size) => { const plates = data.meals?.sizes[meal.id]?.plates; return plates && (plates[size || meal.suits[0]] || plates[meal.suits[0]]); };
 // The foods in a meal whose values nobody knows. Its figures leave them out, so they are never shown as if they were right.
 export const unknownIn = (meal?: Meal) => listWords((meal?.unknown || []).map(id => foodOf(id)?.name || id));

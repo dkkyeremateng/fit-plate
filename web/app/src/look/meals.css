@@ -101,6 +101,8 @@
 .dish-row .meal-card { position: relative; scroll-snap-align: start; display: grid; justify-items: center; align-content: start; gap: 10px; text-align: center; padding: 12px 10px 16px; border-radius: 26px; background: var(--card); }
 .dish-row .dish { width: 118px; }
 .dish-row .meal-card .b { font: 700 16px/1.18 'Gabarito', sans-serif; }
+.dish-row .meal-card .grow { width: 100%; min-width: 0; }
+.dish-row .warn { display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dish-row .tock { position: absolute; }
 .pick-list .dish { width: 78px; margin: -3px 0; }
 .meal-top { position: relative; display: grid; gap: 16px; }
@@ -403,7 +405,7 @@
 .own-four { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .own-all { padding: 18px; border-radius: 22px; background: var(--mint); }
 .own-all .btn.quiet { background: var(--card); }
-.own-part .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+:is(.own-part, .day-meals, .mv-top) .chips { display: flex; flex-wrap: wrap; gap: 8px; } .day-meals .chip { flex: 1 1 auto; }
 .own-list .food { width: 56px; height: 56px; }
 .own-said { padding: 12px 0; line-height: 1.35; overflow-wrap: anywhere; }
 .own-same { display: grid; gap: 10px; padding: 0 0 14px; justify-items: start; }
