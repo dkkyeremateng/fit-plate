@@ -85,6 +85,12 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     // Your own meals and foods, with long names.
     await tap(page, 'Your own meals and foods');
     await fits('your own list');
+    await tap(page, 'Add a meal');
+    await fits('what to start from');
+    await page.getByRole('dialog').getByRole('button', { name: /^Grandmother/ }).click();
+    await page.getByLabel(/^Take out/).first().click();
+    await fits('other ingredients');
+    for (const name of ['Back', 'Leave', 'Back']) await tap(page, name);
     await page.getByRole('dialog').getByRole('button', { name: /^Grandmother/ }).click();
     await page.getByLabel('Add a food').fill('Supercalifragilisticexpialidocious');
     await tap(page, 'Choose a drawing');

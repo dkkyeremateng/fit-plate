@@ -123,6 +123,7 @@ func (t *Table) asked(id string) *Asked {
 		return nil
 	}
 	m.Planned = false // whether it comes up in everyone's weeks is for the person who checks it
+	m.From, m.Instead = "", false
 	out := &Asked{Meal: &m, Foods: map[string]meals.OwnFood{}}
 	for _, i := range m.Foods {
 		if f, ok := t.OwnFood(i.Food); ok {
@@ -168,14 +169,14 @@ func (s *Store) AskForAll(ctx context.Context, userID, today, id string, check f
 		}
 		_, err = tx.ExecContext(ctx, "INSERT INTO share_requests (id, item_id, kind, from_user_id, doc, asked_at) VALUES (?, ?, ?, ?, ?, ?)", uuid.NewString(), id, kind, userID, string(doc), s.now())
 		return err
-	}, nil)
+	}, nil, nil)
 }
 
 const mostWaiting = 20
 
 // Unask takes back a request that has no answer yet. Either of two people who share a kitchen can do that.
 func (s *Store) Unask(ctx context.Context, userID, today, id string) (*Table, error) {
-	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error { return unask(ctx, tx, t.Kitchen, id) }, nil)
+	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error { return unask(ctx, tx, t.Kitchen, id) }, nil, nil)
 }
 
 func unask(ctx context.Context, tx *sql.Tx, kitchen, id string) error {

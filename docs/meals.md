@@ -92,6 +92,8 @@ In `own.go`. A kitchen can add foods and meals. Only the people who share it see
 - The figures from a packet have to fit together: 4 kcal for each gram of protein and carbs and 9 for fat, within 35% or 60 kcal. That also finds kJ typed as kcal.
 - Raw fish and meat keep for 2 days in the fridge, whatever anyone types.
 - A meal is saved as it was typed, for as many people as it feeds, and worked out for two like the other recipes.
+- A meal can start from another one. It remembers which, and can take its place. Then the app plans theirs where it would plan the old one, and the days to come change at once. What somebody logged or cooked already stays, and so do the days of someone who avoids a food in it, or who is vegetarian when it is not. Where theirs can't be planned, the old one still is.
+- Deleting it brings the old one back. For everyone else the old one never changes, and a request to add theirs for everyone leaves out what it came from.
 - When two people join their kitchens, both have everything. When they part, both keep a copy.
 - Anyone can ask to add theirs for everyone. That needs two steps or more and the food values of everything in it. New foods go along with the meal. The photo doesn't.
 - While it waits, the request follows what they change. An edit that takes away steps or food values takes the request back.

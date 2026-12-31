@@ -20,6 +20,7 @@ test('a meal of your own: what is missing, a new food on the way, a photo, and c
   await openOwn(page);
   await expect(sheet(page).getByText(/Only you can see it, unless you ask to add it for everyone\./)).toBeVisible();
   await tap(page, 'Add a meal');
+  await tap(page, 'Start from scratch');
   await tap(page, 'Save this meal');
   await expect(sheet(page).getByRole('alert')).toHaveText('Give the meal a name of 2 to 50 letters.');
   await expect(sheet(page).getByLabel('What do you call it?')).toBeFocused();
@@ -71,23 +72,30 @@ test('a meal of your own: what is missing, a new food on the way, a photo, and c
   await expect(page.locator('.mrow').filter({ hasText: 'Dinner' })).toContainText("Auntie's garden egg stew");
 });
 
-test('a copy of one of our meals, and leaving without saving', async ({ ama, open }) => {
+test('other ingredients for one of our meals, and leaving without saving', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Meals');
   await page.locator('.library').getByLabel('Find a meal or a food').fill('jollof');
   await page.locator('.library .meal-card').first().click();
-  await tap(page, 'Copy it and make it yours');
+  await tap(page, 'Change the ingredients');
   const name = sheet(page).getByLabel('What do you call it?');
   await expect(name).toHaveValue(/, my way$/);
   await expect(sheet(page).getByLabel(/^How much rice/i)).toBeVisible(); // it cooks in the pot
+  await expect(sheet(page).getByLabel('Minutes to make')).toBeHidden(); // a short page
   await back(page); // nothing was changed, so nothing is asked
   await expect(name).toBeHidden();
-  await tap(page, 'Copy it and make it yours');
+  await tap(page, 'Change the ingredients');
   await name.fill('Jollof for Sundays');
   await back(page);
   await expect(question(page)).toContainText('Leave without saving?');
   await tap(page, 'Keep editing');
   await expect(name).toHaveValue('Jollof for Sundays');
+  await tap(page, 'Change the steps and more');
+  await expect(sheet(page).getByLabel('Steps')).toBeFocused();
+  await sheet(page).getByLabel('Minutes to make').fill('');
+  await tap(page, 'Save this meal');
+  await expect(sheet(page).getByRole('alert')).toHaveText('Say how many minutes it takes to make.');
+  await sheet(page).getByLabel('Minutes to make').fill('50');
   await tap(page, 'Save this meal');
   await expect(sheet(page).getByRole('heading', { name: 'Jollof for Sundays' })).toBeVisible();
   await tap(page, 'Change this meal');
@@ -96,10 +104,122 @@ test('a copy of one of our meals, and leaving without saving', async ({ ama, ope
   await expect(sheet(page).locator('.meal-top')).toContainText('55 min to make');
   await tap(page, 'Change this meal');
   await tap(page, 'Delete this meal');
+  await expect(question(page)).toContainText('and the app goes back to Jollof');
   await question(page).getByRole('button', { name: 'Delete' }).click();
   await says(page, 'Meal deleted');
   await expect(page.getByRole('dialog')).toBeHidden();
   expect((await meals(ama)).own.meals).toEqual([]);
+});
+
+// The meal of one time tomorrow or later, as the app has it.
+const planned = async (who, day, time) => (await meals(who)).weeks.flatMap(w => w.days).find(d => d.date === day).meals.find(m => m.time_id === time).meal_id;
+const KONTOMIRE = 'kontomire_agushi';
+async function kontomireTonight(ama, open) {
+  const page = await open(ama), day = await page.evaluate(() => new Date().toLocaleDateString('en-CA')), last = (await meals(ama)).weeks[1].days[6].date;
+  for (const on of [day, last]) await ama.api('PUT', `/v1/meals/plan/${on}/dinner`, { meal_id: KONTOMIRE });
+  await page.reload();
+  await tab(page, 'Meals');
+  await page.locator('.mrow').filter({ hasText: 'Dinner' }).locator('.mrow-main').click();
+  return { page, day, last };
+}
+
+test('your version of a planned meal takes its place, until you delete it', async ({ ama, open }) => {
+  const { page, day, last } = await kontomireTonight(ama, open);
+  await tap(page, 'Change the ingredients');
+  await expect(sheet(page).getByText('You start from Kontomire & Agushi. The amounts are for a pot that feeds 2 people.')).toBeVisible();
+  await tap(page, 'Take out eggs');
+  await sheet(page).getByLabel('Add a food').fill('shrimp');
+  await page.keyboard.press('Enter');
+  await sheet(page).getByLabel(/^How much .*shrimps/i).fill('1');
+  await expect(sheet(page).getByText(/One share of the pot has about \d+ kcal and \d+ g of protein, before the plantain\. It was \d+ kcal and \d+ g\./)).toBeVisible();
+  await expect(sheet(page).getByRole('radio', { name: /^This one from now on/ })).toHaveAttribute('aria-checked', 'true');
+  await tap(page, 'Save this meal');
+  await says(page, 'Saved. It takes the place of Kontomire & Agushi');
+  // The day it was opened from has it, and so has every other day that had the old one.
+  await expect(sheet(page).locator('.meal-top')).toContainText('Kontomire & Agushi, my way');
+  const { own: { meals: [{ meal, typed }] } } = await meals(ama);
+  expect(typed).toMatchObject({ from: KONTOMIRE, instead: true });
+  expect(typed.foods.map(f => f.food)).toContain('shrimps');
+  expect(typed.foods.map(f => f.food)).not.toContain('eggs');
+  expect([await planned(ama, day, 'dinner'), await planned(ama, last, 'dinner')]).toEqual([meal.id, meal.id]);
+  // Changing it once more is as short, and changes the same meal.
+  await tap(page, 'Change the ingredients');
+  await sheet(page).getByLabel('How much onions').fill('3');
+  await tap(page, 'Save changes');
+  await says(page, 'Meal saved');
+  expect((await meals(ama)).own.meals).toHaveLength(1);
+  await page.keyboard.press('Escape');
+  // The old one says so.
+  await page.locator('.library').getByRole('button', { name: /^Kontomire & Agushi Stew/ }).click();
+  await expect(sheet(page).getByText('The app plans Kontomire & Agushi, my way instead of this one.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await tap(page, 'Your own meals and foods');
+  const row = sheet(page).getByRole('button', { name: /^Kontomire & Agushi, my way/ });
+  await expect(row).toContainText('In place of Kontomire & Agushi');
+  await row.click();
+  await tap(page, 'Delete this meal');
+  await question(page).getByRole('button', { name: 'Delete' }).click();
+  await says(page, 'Meal deleted');
+  expect([await planned(ama, day, 'dinner'), await planned(ama, last, 'dinner')]).toEqual([KONTOMIRE, KONTOMIRE]);
+});
+
+test('keeping both puts your version only on the day you opened', async ({ ama, open }) => {
+  const { page, day, last } = await kontomireTonight(ama, open);
+  await tap(page, 'Change the ingredients');
+  await sheet(page).getByLabel('How much onions').fill('4');
+  await sheet(page).getByRole('radio', { name: /^Keep both/ }).click();
+  await expect(sheet(page).getByText('The app can plan either one. Today gets this one.')).toBeVisible();
+  await tap(page, 'Save this meal');
+  await says(page, 'Meal added');
+  await expect(sheet(page).locator('.meal-top')).toContainText('Kontomire & Agushi, my way');
+  const { own: { meals: [{ meal, typed }] } } = await meals(ama);
+  expect(typed.instead).toBeUndefined();
+  expect([await planned(ama, day, 'dinner'), await planned(ama, last, 'dinner')]).toEqual([meal.id, KONTOMIRE]);
+});
+
+test('a dinner you logged already stays', async ({ ama, open }) => {
+  const { page, day, last } = await kontomireTonight(ama, open);
+  await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, { date: day, time_id: 'dinner', time_name: 'Dinner', planned: true, meal_id: KONTOMIRE, name: 'Kontomire', amount: 'all', kcal: 500, protein_g: 30, carbs_g: 40 });
+  await tap(page, 'Change the ingredients');
+  await tap(page, 'Save this meal');
+  await says(page, 'Saved. What you ate or cooked already stays');
+  const { own: { meals: [{ meal }] } } = await meals(ama);
+  expect([await planned(ama, day, 'dinner'), await planned(ama, last, 'dinner')]).toEqual([KONTOMIRE, meal.id]);
+});
+
+test('a new meal can start from another one', async ({ ama, open }) => {
+  const page = await open(ama);
+  await openOwn(page);
+  await tap(page, 'Add a meal');
+  await sheet(page).getByLabel('Find a meal or a food').fill('agushi');
+  await sheet(page).getByRole('button', { name: /^Kontomire & Agushi Stew/ }).click();
+  await expect(sheet(page).getByRole('radio', { name: /^Keep both/ })).toHaveAttribute('aria-checked', 'true');
+  await sheet(page).getByLabel('What do you call it?').fill('Kontomire with yam');
+  await sheet(page).getByLabel('On the side').selectOption('yam');
+  await tap(page, 'Back');
+  await tap(page, 'Keep editing');
+  await tap(page, 'Save this meal');
+  await says(page, 'Meal added');
+  // Back on the list, and a copy of a copy gets a name of its own.
+  await expect(sheet(page).getByRole('button', { name: /^Kontomire with yam/ })).toBeVisible();
+  await tap(page, 'Add a meal');
+  await sheet(page).getByLabel('Find a meal or a food').fill('with yam');
+  await sheet(page).getByRole('button', { name: /^Kontomire with yam/ }).click();
+  await expect(sheet(page).getByLabel('What do you call it?')).toHaveValue('Kontomire with yam, my way');
+  await tap(page, 'Save this meal');
+  await says(page, 'Meal added');
+  const { own } = await meals(ama), [first, second] = own.meals;
+  expect(first.typed).toMatchObject({ name: 'Kontomire with yam', side: 'yam', from: KONTOMIRE });
+  expect(second.typed).toMatchObject({ side: 'yam', from: first.meal.id, look: first.typed.look });
+  await tap(page, 'Done');
+  // On the way to a planned day it lands there.
+  await tap(page, 'Swap lunch');
+  await tap(page, 'Add your own meal');
+  await sheet(page).getByLabel('Find a meal or a food').fill('agushi');
+  await sheet(page).getByRole('button', { name: /^Kontomire & Agushi Stew/ }).click();
+  await tap(page, 'Save this meal');
+  await says(page, 'Meal changed');
+  await expect(page.locator('.mrow').filter({ hasText: 'Lunch' })).toContainText('Kontomire & Agushi, my way');
 });
 
 test('food values nobody knows are never shown as figures, and never logged', async ({ ama, open }) => {

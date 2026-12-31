@@ -1,39 +1,42 @@
 <script lang="ts">
-  import { everyones, foodOf, library, lookFor, potUnit, sideOf, type Size } from '../core/food.svelte';
-  import { changing, numbers, shared } from '../core/meals.svelte';
-  import { lower } from '../core/words';
+  import { tick } from 'svelte';
+  import { everyones, foodOf, library, lookFor, mealOf, potUnit, sideOf, type Size } from '../core/food.svelte';
+  import { changing, dayName, numbers, shared } from '../core/meals.svelte';
+  import { data } from '../core/store.svelte';
+  import { lower, plural } from '../core/words';
   import Choice from '../parts/Choice.svelte';
   import Dish from '../parts/Dish.svelte';
   import FoodPic from '../parts/FoodPic.svelte';
   import Icon from '../parts/Icon.svelte';
   import Number from '../parts/Number.svelte';
+  import Radio from '../parts/Radio.svelte';
   import TickRow from '../parts/TickRow.svelte';
   import AlikeList from './AlikeList.svelte';
   import Everyone from './Everyone.svelte';
   import { addMeal, goNewFood, goReason, newIn } from './review.svelte';
-  import { addPicture, dropFood, dropPicture, forWhom, goFood, joinsBasics, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealPage } from './own.svelte';
+  import { addPicture, dropFood, dropPicture, forWhom, goFood, joinsBasics, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealDraft, type MealPage } from './own.svelte';
   let { p }: { p: MealPage } = $props();
   const AHEAD: [number, string][] = [[0, 'No'], [2, 'For the next day'], [3, 'For 3 days']];
   const WHEN: [Size, string][] = [['breakfast', 'Breakfast'], ['main', 'Lunch or dinner'], ['snack', 'Snack']];
   let typed = $state(''), drawings = $state(false);
   const d = $derived(p.d), check = $derived(p.check), side = $derived(sideOf(d.side)), look = $derived(d.look || lookFor(d.foods as { food: string; amount: number }[], d.side)), basics = $derived(joinsBasics(d)), unknown = $derived(unknownFoods(d)), share = $derived(shareOf(d));
+  const old = $derived(d.from === p.id ? undefined : mealOf(d.from)), first = $derived(shareOf(JSON.parse(p.was) as MealDraft)); // what it started from, and what a share had then
+  const kinds = (x: MealDraft) => x.foods.map(f => f.food).sort().join(), remind = $derived(!!d.steps && kinds(d) !== kinds(JSON.parse(p.was))); // other foods in it now
   const ours = $derived((everyones()?.meals || []).filter(m => !m.shared));
   const words = $derived(typed.toLowerCase().split(/\s+/).filter(Boolean)), name = $derived(typed.trim().replace(/\s+/g, ' '));
   const hits = $derived(words.length ? (check ? everyones() : library())!.foods.filter(f => words.every(w => f.name.toLowerCase().includes(w)) && !d.foods.some(x => x.food === f.id)).slice(0, 6) : []);
   const unitOf = (id: string) => potUnit(foodOf(id))?.[1] || '';
+  async function more() { p.brief = false; await tick(); const el = document.querySelector<HTMLElement>('#own [data-field="steps"]'); el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: 'center' }); }
   const add = (food: string) => { typed = ''; takeFood(p, food); };
   // Only the fields of this page show what is wrong next to them. The rest is said above the button.
   const HERE = ['name', 'serves', 'foods', 'steps', 'minutes', 'picture'], rest = $derived(p.wrong && !HERE.includes(p.wrong.field) && !/^(a\d|x)/.test(p.wrong.field));
 </script>
 
 {#snippet err(field: string)}{#if p.wrong?.field === field}<p role="alert" class="err">{p.wrong.words}</p>{/if}{/snippet}
-
-<form onsubmit={event => { event.preventDefault(); if (check) addMeal(p); else saveMeal(p); }} novalidate class="own-form">
-  {#if check}{#if check.request}<p class="muted">{check.request.from} asked {onDay(check.request.asked_on)}. Correct what needs it. They keep their own version.</p>{:else}<p class="muted">Everyone gets what you change here. The person who sent it keeps their own version.</p>{/if}<AlikeList {p} />{/if}
+{#snippet nameField()}
   <div class="own-part"><label class="field-l">What do you call it?<input bind:value={d.name} data-field="name" maxlength="50" autocomplete="off" placeholder="Auntie's okro stew, for example" aria-invalid={p.wrong?.field === 'name'} class="input" /></label>{@render err('name')}</div>
-  <div class="own-part"><p class="b">When do you have it?</p><Choice label="When do you have it" options={WHEN} value={d.suits} pick={v => { d.suits = v; }} look="page" /></div>
-  <section class="own-part"><h3>What goes in the pot</h3>
-    <Number label="How many people does it feed?" bind:value={d.serves} field="serves" wrong={p.wrong} whole />
+{/snippet}
+{#snippet pot()}
     {#if d.foods.length}<ul class="rule">{#each d.foods as row, i (row.food)}{const food = $derived(foodOf(row.food))}{const what = $derived(food?.name || 'A food that is gone')}
       <li class="own-row"><FoodPic id={row.food} /><span class="own-what">{#if check && newIn(p, row.food)}<button type="button" onclick={() => goNewFood(p, row.food)} data-field="x{row.food}" aria-label="Check {lower(what)}" class="link">{what}</button><br /><span class="sm muted">New food. Tap to check it</span>{:else if food?.own && !check}<button type="button" onclick={() => goFood(row.food)} aria-label="Change {lower(what)}" class="link">{what}</button>{:else}<span class="b">{what}</span>{/if}{#if food?.unknown}<br /><span class="sm muted">Food values not known</span>{/if}</span>
         <span class="own-much"><input type="number" inputmode="decimal" step="any" min="0" bind:value={row.amount} data-field="a{i}" aria-label="How much {lower(what)}{unitOf(row.food) ? `, in ${unitOf(row.food)}` : ''}" aria-invalid={p.wrong?.field === `a${i}`} autocomplete="off" class="input" /><span class="sm muted">{unitOf(row.food)}</span></span>
@@ -43,10 +46,46 @@
     {#if words.length}<div class="own-found">
       {#if hits.length}<div class="rule">{#each hits as f (f.id)}<button type="button" onclick={() => add(f.id)} class="own-item"><FoodPic id={f.id} /><span class="grow b">{f.name}</span></button>{/each}</div>{/if}
       {#if name.length > 1 && !check}<button type="button" onclick={() => newFood(name)} class="chip">{hits.length ? "It isn't here, add" : 'Add'} "{name.slice(0, 40)}" as a new food</button>{:else if !hits.length}<p class="muted">Nothing like that.</p>{/if}</div>{/if}
-    {@render err('foods')}</section>
-  <section class="own-part"><h3>What you eat it with</h3>
+    {@render err('foods')}
+{/snippet}
+{#snippet sideField()}
     <label class="field-l">On the side<select bind:value={d.side} class="input"><option value="">Nothing, it is a full meal</option>{#each library()!.sides.filter(s => !s.in_pot) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></label>
-    <p class="sm muted">{side ? `The app works out how much ${side.short} each person needs. Don't add it to the pot too.` : 'Choose one if everybody takes their own amount, like banku or rice.'}</p></section>
+    <p class="sm muted">{side ? `The app works out how much ${side.short} each person needs. Don't add it to the pot too.` : 'Choose one if everybody takes their own amount, like banku or rice.'}</p>
+{/snippet}
+{#snippet values()}
+  <div role="status">
+    {#if unknown}<p class="note">We don't know the food values of {unknown}. {check ? 'Everything in it needs them before everyone can have it.' : "You can still save this meal and choose it, but the app won't put it in your weeks by itself."}{d.instead && old ? ` Until then it plans ${old.short_name} after the days you change now.` : ''}</p>
+    {:else if !check && !numbers()}{''}
+    {:else if share}<p class="note info">One share of the pot has about <b>{share.kcal} kcal and {share.protein} g of protein</b>{side ? `, before the ${side.short}` : ''}.{p.brief && first && (first.kcal !== share.kcal || first.protein !== share.protein) ? ` It was ${first.kcal} kcal and ${first.protein} g.` : ''}{share.kcal > 1400 ? ' That is a lot for one person. Check the amounts and how many people it feeds.' : ''}</p>
+    {:else}<p class="note info">Add the foods and how much of each, and the app works out the food values.</p>{/if}</div>
+{/snippet}
+{#snippet place()}
+  <section class="own-part"><h3>Which one should the app plan?</h3>
+    <div role="radiogroup" aria-label="Which one should the app plan" class="rule">
+      <Radio name="This one from now on" about="It takes the place of {old!.short_name} in the coming days{shared() ? `, for you and ${data.partner?.name}` : ''}. Delete it to go back." on={d.instead} pick={() => { d.instead = true; }} />
+      <Radio name="Keep both" about={`The app can plan either one.${p.slot ? ` ${dayName(p.slot.day)} gets this one.` : ''}`} on={!d.instead} pick={() => { d.instead = false; }} /></div></section>
+{/snippet}
+
+<form onsubmit={event => { event.preventDefault(); if (check) addMeal(p); else saveMeal(p); }} novalidate class="own-form">
+  {#if p.brief}
+    {#if old && p.isNew}<p class="muted">You start from {old.short_name}. The amounts are for a pot that feeds {plural(d.serves || 0, 'person', 'people')}.</p>{/if}
+    <section class="own-part"><h3>What goes in the pot</h3>
+      {@render pot()}</section>
+    <section class="own-part">
+      {@render sideField()}</section>
+    {@render values()}
+    <div class={['own-part', { note: remind }]}>{#if remind}<p>The steps don't change by themselves. Check that they still fit.</p>{/if}<button type="button" onclick={more} class="link own-more">Change the steps and more</button></div>
+    {@render nameField()}
+    {#if old}{@render place()}{/if}
+  {:else}
+  {#if check}{#if check.request}<p class="muted">{check.request.from} asked {onDay(check.request.asked_on)}. Correct what needs it. They keep their own version.</p>{:else}<p class="muted">Everyone gets what you change here. The person who sent it keeps their own version.</p>{/if}<AlikeList {p} />{/if}
+  {@render nameField()}
+  <div class="own-part"><p class="b">When do you have it?</p><Choice label="When do you have it" options={WHEN} value={d.suits} pick={v => { d.suits = v; }} look="page" /></div>
+  <section class="own-part"><h3>What goes in the pot</h3>
+    <Number label="How many people does it feed?" bind:value={d.serves} field="serves" wrong={p.wrong} whole />
+    {@render pot()}</section>
+  <section class="own-part"><h3>What you eat it with</h3>
+    {@render sideField()}</section>
   <section class="own-part"><h3>How you make it</h3>
     <label class="field-l">Steps<textarea bind:value={d.steps} data-field="steps" rows="6" maxlength="3000" placeholder="Put each step on its own line" aria-invalid={p.wrong?.field === 'steps'} class="input"></textarea></label>{@render err('steps')}
     <Number label="Minutes to make" bind:value={d.minutes} field="minutes" wrong={p.wrong} whole />
@@ -59,12 +98,10 @@
     {@render err('picture')}
     {#if drawings && !d.url}<div class="own-looks" role="group" aria-label="Drawings">{#each ours as m (m.id)}<button type="button" onclick={() => { d.look = m.id; }} aria-pressed={m.id === look} aria-label={m.short_name}><Dish id={m.id} later /></button>{/each}</div>{/if}
     <p class="sm muted">{d.url ? `Only ${forWhom()} can see your photo.` : d.look ? 'This is the drawing you chose.' : look === 'plain' ? 'Without one, the app picks the closest drawing by what is in the pot.' : 'We picked the closest drawing.'}</p></section>
-  <div role="status">
-    {#if unknown}<p class="note">We don't know the food values of {unknown}. {check ? 'Everything in it needs them before everyone can have it.' : "You can still save this meal and choose it, but the app won't put it in your weeks by itself."}</p>
-    {:else if !check && !numbers()}{''}
-    {:else if share}<p class="note info">One share of the pot has about <b>{share.kcal} kcal and {share.protein} g of protein</b>{side ? `, before the ${side.short}` : ''}.{share.kcal > 1400 ? ' That is a lot for one person. Check the amounts and how many people it feeds.' : ''}</p>
-    {:else}<p class="note info">Add the foods and how much of each, and the app works out the food values.</p>{/if}</div>
-  <TickRow name="Let the app put it in {check ? "everyone's" : shared() ? 'our' : 'my'} weeks" about={d.planned ? '' : 'It only comes up when someone chooses it'} on={d.planned} toggle={() => { d.planned = !d.planned; }} />
+  {@render values()}
+  {#if old && !check}{@render place()}{/if}
+  {#if !(d.instead && d.planned && old)}<TickRow name="Let the app put it in {check ? "everyone's" : shared() ? 'our' : 'my'} weeks" about={d.planned ? '' : 'It only comes up when someone chooses it'} on={d.planned} toggle={() => { d.planned = !d.planned; }} />{/if}
+  {/if}
   {#if rest}<p role="alert" class="err">{p.wrong!.words}</p>{/if}
   {#if !p.isNew && !check}<Everyone {p} />{/if}
   <button type="submit" disabled={changing.busy} class="btn big">{check ? check.request ? 'Add it for everyone' : 'Save for everyone' : p.isNew ? 'Save this meal' : 'Save changes'}</button>

@@ -57,7 +57,7 @@ func (s *Store) SetOwnFood(ctx context.Context, userID, today string, food meals
 			return err
 		}
 		return s.saveOwn(ctx, tx, t.Kitchen, food.ID, "food", food)
-	}, func(m *market.Market) {
+	}, nil, func(m *market.Market) {
 		if food.Category == meals.Basics {
 			m.SetBasic(food.ID, every)
 		} else {
@@ -67,12 +67,22 @@ func (s *Store) SetOwnFood(ctx context.Context, userID, today string, food meals
 }
 
 // SetOwnMeal adds a meal to someone's kitchen, or changes it. What it takes from a packet, like honey, goes on the kitchen basics so it gets bought.
+// When it starts to take the place of the meal it started from, it does that in the days to come too.
 func (s *Store) SetOwnMeal(ctx context.Context, userID, today string, meal meals.OwnMeal, check func(*Table, *meals.OwnMeal) error) (*Table, error) {
+	place := ""
 	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
 		if err := check(t, &meal); err != nil {
 			return err
 		}
+		if old, _ := t.OwnMeal(meal.ID); meal.Instead && (!old.Instead || old.From != meal.From) {
+			place = meal.From
+		}
 		return s.saveOwn(ctx, tx, t.Kitchen, meal.ID, "meal", meal)
+	}, func(tx *sql.Tx, t *Table) error {
+		if place == "" {
+			return nil
+		}
+		return replace(ctx, tx, t, place, meal.ID)
 	}, func(m *market.Market) {
 		for _, i := range meal.Foods {
 			if f, ok := m.Library.FindFood(i.Food); ok && f.Spoon != nil && m.Every(f) == 0 {
@@ -89,12 +99,40 @@ func (s *Store) RemoveOwnFood(ctx context.Context, userID, today, id string, che
 			return err
 		}
 		return dropOwn(ctx, tx, t.Kitchen, id, "food")
-	}, func(m *market.Market) { m.Forget(id) })
+	}, nil, func(m *market.Market) { m.Forget(id) })
 }
 
-// RemoveOwnMeal takes a meal out of someone's kitchen and its weeks, which get something else. What they logged stays.
+// replace puts a meal in the place of another one from today on. It leaves what somebody had already, what is cooked, and
+// the days of someone who avoids a food in it, or who is vegetarian when it is not.
+func replace(ctx context.Context, tx *sql.Tx, t *Table, old, meal string) error {
+	had := map[[2]string]bool{}
+	err := each(ctx, tx, func(r *sql.Rows) error {
+		var x [2]string
+		err := r.Scan(&x[0], &x[1])
+		had[x] = true
+		return err
+	}, "SELECT logged_on, time_id FROM meal_logs l JOIN kitchen_members m ON m.user_id = l.user_id WHERE m.kitchen_id = ? AND logged_on >= ? AND time_id IS NOT NULL", t.Kitchen, t.Today)
+	for day, all := range t.Plan {
+		for time, now := range all {
+			on := t.Cooked[day][time]
+			if day >= t.Today && now == old && !had[[2]string{day, time}] && (on == "" || on >= t.Today) && !t.Library.Refused(t.Eaters(), time, meal) {
+				all[time] = meal
+			}
+		}
+	}
+	return err
+}
+
+// RemoveOwnMeal takes a meal out of someone's kitchen and its weeks, which get something else, or the meal whose place it took. What they logged stays.
 func (s *Store) RemoveOwnMeal(ctx context.Context, userID, today, id string) (*Table, error) {
 	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
+		if m, _ := t.OwnMeal(id); m.Instead {
+			if _, ok := t.Library.Find(m.From); ok {
+				if err := replace(ctx, tx, t, id, m.From); err != nil {
+					return err
+				}
+			}
+		}
 		for _, all := range t.Plan {
 			for time, meal := range all {
 				if meal == id {
@@ -103,11 +141,11 @@ func (s *Store) RemoveOwnMeal(ctx context.Context, userID, today, id string) (*T
 			}
 		}
 		return dropOwn(ctx, tx, t.Kitchen, id, "meal")
-	}, nil)
+	}, nil, nil)
 }
 
-// changeOwn changes what a kitchen added, then its plan and its market list, all in one go.
-func (s *Store) changeOwn(ctx context.Context, userID, today string, change func(*sql.Tx, *Table) error, shop func(*market.Market)) (*Table, error) {
+// changeOwn changes what a kitchen added, then its plan and its market list, all in one go. After sees the kitchen with the change in it.
+func (s *Store) changeOwn(ctx context.Context, userID, today string, change, after func(*sql.Tx, *Table) error, shop func(*market.Market)) (*Table, error) {
 	return s.changeTable(ctx, userID, today, func(tx *sql.Tx, t *Table) (*Checked, error) {
 		if err := change(tx, t); err != nil {
 			return nil, err
@@ -117,6 +155,11 @@ func (s *Store) changeOwn(ctx context.Context, userID, today string, change func
 		}
 		if err := s.followOwn(ctx, tx, t); err != nil {
 			return nil, err
+		}
+		if after != nil {
+			if err := after(tx, t); err != nil {
+				return nil, err
+			}
 		}
 		for day, all := range t.Plan { // where nothing fitted, something may now
 			maps.DeleteFunc(all, func(_, meal string) bool { return meal == "" && day >= today })
@@ -147,7 +190,7 @@ func (s *Store) SetOwnPhoto(ctx context.Context, userID, today, id string, jpeg 
 		}
 		_, err := tx.ExecContext(ctx, "INSERT INTO kitchen_own_photos (kitchen_id, meal_id, jpeg, tag) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET jpeg = excluded.jpeg, tag = excluded.tag", t.Kitchen, id, jpeg, uuid.NewString())
 		return err
-	}, nil)
+	}, nil, nil)
 }
 
 // RemoveOwnPhoto deletes the picture of an own meal, if there is one.
@@ -155,7 +198,7 @@ func (s *Store) RemoveOwnPhoto(ctx context.Context, userID, today, id string) (*
 	return s.changeOwn(ctx, userID, today, func(tx *sql.Tx, t *Table) error {
 		_, err := tx.ExecContext(ctx, "DELETE FROM kitchen_own_photos WHERE kitchen_id = ? AND meal_id = ?", t.Kitchen, id)
 		return err
-	}, nil)
+	}, nil, nil)
 }
 
 // copyOwn puts everything one kitchen added in another one too. Where both have the same thing, the newest stays.

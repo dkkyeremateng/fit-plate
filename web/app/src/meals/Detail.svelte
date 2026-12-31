@@ -14,7 +14,7 @@
   import { openPicker } from '../sheets/Picker.svelte';
   import Macros from './Macros.svelte';
   import Mover from './Mover.svelte';
-  import { copyMeal, openOwn } from './own.svelte';
+  import { changeFoods, insteadOf, openOwn } from './own.svelte';
   import { picked } from './picked.svelte';
   import Pie from './Pie.svelte';
   let { day = '', time = '', id = '' }: { day?: string; time?: string; id?: string } = $props();
@@ -25,7 +25,7 @@
   // Cooked once for more meals: the amounts are for the whole pot, and its own side may cook with it.
   const batch = $derived(day ? potOf(day, time) : undefined), from = $derived(day ? fromWords(day, time) : ''), cooked = $derived(!!batch && batch.cook_on < today());
   const withPot = $derived(meal?.side_ahead ? sides.filter(s => s.id === meal.side) : []), fresh = $derived(batch ? sides.filter(s => !withPot.includes(s)) : []);
-  const servings = $derived(batch ? batch.scale / 2 : pot), hasFood = (...ids: string[]) => !!meal?.ingredients.some(i => ids.includes(i.food));
+  const servings = $derived(batch ? batch.scale / 2 : pot), theirs = $derived(insteadOf(meal?.id || '')), hasFood = (...ids: string[]) => !!meal?.ingredients.some(i => ids.includes(i.food));
   const frozen = $derived(batch ? count(batch, 'freezer') : 0), chilled = $derived(batch && lastFrom(batch, 'fridge'));
   const amount = (p: Dished) => { const side = sideOf(p.side); return side ? withUnit(p.amount, side.unit) : `${withUnit(p.amount, ['serving', 'servings'])}`; };
   const sideNow = (id: string) => plates.filter(p => p.plate.side === id).reduce((sum, p) => sum + p.plate.amount, 0);
@@ -35,6 +35,8 @@
 
 {#snippet portion(who: string, plate: Dished)}<div class="portion"><p class="sm">{ours ? who : who === 'You' ? 'Your portion' : who}{sameSide ? '' : `, ${sideOf(plate.side)?.short || 'no starch'}`}</p><p class="fig">{amount(plate)}</p></div>{/snippet}
 {#snippet row(food: string, words: string, much: string)}<li class="food-row"><FoodPic id={food} /><span class="grow b">{words}</span><span class="muted">{much}</span></li>{/snippet}
+
+{#snippet foods()}<button type="button" onclick={() => changeFoods(meal!, day && canSwap(day) ? { day, time } : undefined)} class="btn quiet">Change the ingredients</button>{/snippet}
 
 {#if day && !slot}<p>This meal is no longer in your day.</p>
 {:else if !meal || !first}
@@ -49,6 +51,7 @@
   <section class="meal-in">
     {#if known && mine}<Macros plate={mine} />{:else if numbers() && unknown}<p class="note">We don't know the food values of {unknown}, so this meal shows no calories or protein. If you know them, tap "Change this meal" and then the food.</p>{/if}
     <Choice label="View" options={[['plate', 'Plate'], ['cook', 'Cook']]} value={picked.view} pick={v => { picked.view = v; }} />
+    {#if theirs}<p class="note info">{day ? 'After this, the' : 'The'} app plans <b>{theirs.short_name}</b> instead of this one.</p>{/if}
     {#if picked.view === 'plate'}
       {#if meal.veg}
         <dl class="parts">
@@ -61,6 +64,7 @@
         <div><h3>{mine ? 'On your plate' : `On ${name}'s plate`}</h3><ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), much(i.food, i.amount / 2 * first.plate.scale))}{/each}
           {#if sideOf(first.plate.side)}{@render row(sideOf(first.plate.side)!.takes[0].food, sideOf(first.plate.side)!.name, amount(first.plate))}{/if}</ul></div>
       {/if}
+      {@render foods()}
     {:else}
       {#if batch && from}<div class="warm"><h3>Warm it up</h3>
         <p>{cooked ? 'You cooked' : 'You cook'} this {onThe(batch.cook_on)}.{from.includes('freezer') ? ' Move it from the freezer to the fridge the evening before. If you forgot, warm it from frozen in a pot with a little water.' : ''} Take out only what you eat now, and warm it until it steams all through. Do that once.</p>
@@ -70,6 +74,7 @@
         <ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), much(i.food, i.amount * servings))}{/each}
           {#if batch}{#each withPot as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(Math.round(sideInPot(batch, side.id) * 4) / 4, side.unit))}{/each}{/if}
           {#each batch ? [] : sides as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(sideNow(side.id), side.unit))}{/each}</ul></div>
+      {@render foods()}
       {#if batch && !from && fresh.length}<div><h3>Fresh for this meal</h3><ul class="rule">{#each fresh as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(sideNow(side.id), side.unit))}{/each}</ul></div>{/if}
       <div class="recipe-steps"><h3>How to make it</h3>{#if meal.steps.length}<ol>{#each meal.steps as step, i (i)}<li><p>{step}</p></li>{/each}</ol>{:else}<p class="muted">No steps yet. You can add them under "Change this meal".</p>{/if}
         {#each batch && from ? withPot : sides as side (side.id)}<p class="side-how"><b>{side.name}:</b> {side.how}</p>{/each}</div>
@@ -82,7 +87,7 @@
     {/if}
     {#if meal.tip}<p class="note info"><b>Tip:</b> {meal.tip}</p>{/if}
     {#if meal.shared}<p class="sm muted">Someone who uses the app added this meal. It was checked before everyone got it.</p>{/if}
-    {#if meal.own}<button type="button" onclick={() => openOwn('meal', meal.id)} class="btn quiet">Change this meal</button>{:else}<button type="button" onclick={() => copyMeal(meal)} class="btn quiet">Copy it and make it yours</button>{/if}
+    {#if meal.own}<button type="button" onclick={() => openOwn('meal', meal.id)} class="btn quiet">Change this meal</button>{/if}
   </section>
   {#if day && myTimes().some(t => t.id === time)}<Mover id={time} name={slot!.name} words="You have this at" at={mealHours()[time]} />{/if}
 {/if}

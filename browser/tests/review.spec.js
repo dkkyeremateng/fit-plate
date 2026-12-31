@@ -97,7 +97,14 @@ test('checking a meal: a look at what we have, a correction, a new food, and the
   await tab(page, 'Meals');
   await page.locator('.library').getByRole('button', { name: /^Okro stew with catfish/ }).click();
   await expect(sheet(page).getByText('Someone who uses the app added this meal.')).toBeVisible();
-  await expect(sheet(page).getByRole('button', { name: 'Copy it and make it yours' })).toBeVisible();
+  // One that was added for everyone can be changed too, for yourself.
+  await tap(page, 'Change the ingredients');
+  await tap(page, 'Save this meal');
+  await expect(sheet(page).getByRole('heading', { name: 'Okro stew with catfish, my way' })).toBeVisible();
+  await tap(page, 'Change this meal');
+  await tap(page, 'Delete this meal');
+  await question(page).getByRole('button', { name: 'Delete' }).click();
+  await says(page, 'Meal deleted');
   const { meals, foods } = await ama.api('GET', '/v1/food');
   expect(meals.find(m => m.id === meal)).toMatchObject({ name: 'Okro stew with catfish', shared: true, only_chosen: true });
   expect(foods.find(f => f.id === fish)).toMatchObject({ name: 'Catfish, smoked', per: { grams: 400 } });

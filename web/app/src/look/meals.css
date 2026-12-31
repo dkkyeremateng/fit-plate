@@ -379,7 +379,7 @@
 /* What people add themselves. */
 .own-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .own-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
-.own-part > .btn { justify-self: start; }
+.own-part > .btn { justify-self: start; } .own-more { justify-self: start; padding-inline: 0; } .note.own-part { gap: 4px; }
 .own-item { width: 100%; min-height: 60px; padding: 8px 0; display: flex; align-items: center; gap: 14px; text-align: left; line-height: 1.3; }
 .own-item .grow, .own-what { overflow-wrap: anywhere; }
 :is(.own-item, .own-row) .food { background: var(--mint); }

@@ -205,3 +205,55 @@ func TestCheckOwn(t *testing.T) {
 		t.Errorf("tidied: %q %q", m.Name, m.Steps)
 	}
 }
+
+func TestInsteadOfOurs(t *testing.T) {
+	waakye, _ := BuiltIn().Find("waakye_bowl")
+	mine := OwnMeal{ID: "mine", Name: "Waakye, my way", Suits: Main, Serves: 2, Foods: waakye.Ingredients, Side: waakye.Side, Minutes: 30, Ahead: waakye.Ahead, Planned: true, From: waakye.ID}
+	count := func(m OwnMeal, e Eater) (ours, theirs int) {
+		l := BuiltIn().With(Own{Meals: []OwnMeal{m}, Foods: []OwnFood{ownFood("odd", "Prekese", func(f *OwnFood) { f.Like, f.Grams = "", 0 }), ownFood("shell", "Periwinkle", func(f *OwnFood) { f.Has = []string{"shellfish"} })}})
+		for turn := range 60 {
+			days := Plan(Order{Library: l, Monday: "2026-03-02", Today: "2026-03-02", Eaters: []Eater{e}, Leads: e.ID, Keep: KeepNone, Turn: turn, Seed: "x"})
+			for _, all := range days {
+				for time, id := range all {
+					switch id {
+					case waakye.ID:
+						ours++
+					case "mine":
+						theirs++
+					}
+					if got := Pick(Order{Library: l, Eaters: []Eater{e}, Now: days}, "2026-03-03", time, 0, turn); mine.Instead && m.Planned && len(m.Foods) == len(mine.Foods) && got == waakye.ID {
+						t.Fatal("picked the one that hers took the place of")
+					}
+				}
+			}
+		}
+		return ours, theirs
+	}
+	e := eater("x", 2000, FirstTimes())
+	if ours, theirs := count(mine, e); ours == 0 || theirs == 0 {
+		t.Errorf("both should come up: %d and %d", ours, theirs)
+	}
+	mine.Instead = true
+	if ours, theirs := count(mine, e); ours > 0 || theirs == 0 {
+		t.Errorf("only hers should come up: %d and %d", ours, theirs)
+	}
+	// Where hers can't be planned, ours still is.
+	odd := mine
+	odd.Foods = append(slices.Clone(mine.Foods), Amount{"odd", 1})
+	if ours, theirs := count(odd, e); ours == 0 || theirs > 0 {
+		t.Errorf("with values nobody knows: %d and %d", ours, theirs)
+	}
+	shell := mine
+	shell.Foods, e.Avoid = append(slices.Clone(mine.Foods), Amount{"shell", 1}), []string{"shellfish"}
+	if ours, theirs := count(shell, e); ours == 0 || theirs > 0 {
+		t.Errorf("with something she avoids: %d and %d", ours, theirs)
+	}
+	got, _ := BuiltIn().With(Own{Meals: []OwnMeal{mine}}).Find("mine")
+	if !got.StarchFirst || got.SideAhead != waakye.SideAhead || got.Base() != waakye.Base() {
+		t.Errorf("not the same meal any more: %+v", got)
+	}
+	egg, _ := BuiltIn().Find("egg_kontomire")
+	if got, _ := BuiltIn().With(Own{Meals: []OwnMeal{{ID: "e", Name: "Eggs", Suits: Main, Serves: 2, Foods: egg.Ingredients, Side: egg.Side, Minutes: 9, From: egg.ID}}}).Find("e"); !slices.Equal(got.Suits, egg.Suits) {
+		t.Errorf("at other times than ours: %v", got.Suits)
+	}
+}

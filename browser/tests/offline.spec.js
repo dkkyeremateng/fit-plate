@@ -87,8 +87,9 @@ test('a phone with data from before people could add their own food opens as usu
   for (const name of ['Market', 'You', 'Meals']) await tab(page, name);
   await expect(page.locator('.mrow-main').first()).toBeVisible();
   await tap(page, 'Your own meals and foods');
-  await expect(page.getByText(/^None yet\. You can also/)).toBeVisible();
+  await expect(page.getByText(/^None yet\. You can start/)).toBeVisible();
   await tap(page, 'Add a meal');
+  await tap(page, 'Start from scratch');
   await expect(page.getByLabel('What do you call it?')).toBeVisible();
 });
 

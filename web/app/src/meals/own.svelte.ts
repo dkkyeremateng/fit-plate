@@ -2,9 +2,10 @@
 // The pages lie on top of each other, so a new food goes back to the meal it was for. Saving needs a connection.
 import { tick } from 'svelte';
 import { Failed, why } from '../core/api';
-import { avoidOf, everyones, foodOf, library, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type Per, type Size } from '../core/food.svelte';
+import { avoidOf, everyones, foodOf, library, lookOf, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type Per, type Size } from '../core/food.svelte';
+import { canChangePot } from '../core/cooking.svelte';
 import { basicOf } from '../core/market.svelte';
-import { change, changing, send, shared } from '../core/meals.svelte';
+import { canSwap, change, changing, logged, plannedOn, send, shared, weeksLeft } from '../core/meals.svelte';
 import { shrink } from '../core/photos';
 import { newID } from '../core/session.svelte';
 import { data, niceDay, save } from '../core/store.svelte';
@@ -18,6 +19,7 @@ import { openBlock, picked } from './picked.svelte';
 type Typed = number | null | undefined; // what a box for a number holds
 export interface MealDraft {
   name: string; suits: Size; serves: Typed; foods: { food: string; amount: Typed }[]; side: string; steps: string; minutes: Typed; planned: boolean; look: string; ahead: number;
+  from: string; instead: boolean; // the meal it started from, and if it takes its place
   picture?: Blob | null; url: string; // a new picture, or null to take it away
 }
 export interface FoodDraft {
@@ -26,10 +28,12 @@ export interface FoodDraft {
 // What someone sent, on the page of the person who checks it. Without a request, everyone has it already.
 export interface Checking { request?: { id: string; version: number; from: string; asked_on: string }; alike: Alike[]; foods: CheckFood[]; meal?: MealPage } // foods: the new ones in a meal. meal: the page of the meal this food is in
 interface Base { id: string; isNew: boolean; was: string; wrong: { field: string; words: string } | null; top: number; check?: Checking }
-export type MealPage = Base & { kind: 'meal'; d: MealDraft; copied: boolean };
+// brief: only the ingredients, for a meal that is there already. slot: the planned meal it was opened from.
+export interface Slot { day: string; time: string }
+export type MealPage = Base & { kind: 'meal'; d: MealDraft; copied: boolean; brief: boolean; slot?: Slot };
 export type FoodPage = Base & { kind: 'food'; d: FoodDraft };
 export type ReasonPage = Base & { kind: 'reason'; d: { reason: string }; about: MealPage | FoodPage };
-export type Page = { kind: 'list'; top: number } | { kind: 'review'; top: number } | MealPage | FoodPage | ReasonPage;
+export type Page = { kind: 'list'; top: number } | { kind: 'start'; top: number } | { kind: 'review'; top: number } | MealPage | FoodPage | ReasonPage;
 
 const own = $state<{ pages: Page[] }>({ pages: [] });
 let after: ((id: string) => void) | null = null; // what to do with a new meal
@@ -43,9 +47,9 @@ const WEIGHS: Record<string, number> = { tbsp: 15, tsp: 5 };
 
 /* ---- The pages ---- */
 export function draftMeal(id: string | null, old: TypedMeal | undefined = ownThings().meals.find(x => x.meal.id === id)?.typed): MealDraft {
-  if (!old) return { name: '', suits: 'main', serves: 2, foods: [], side: '', steps: '', minutes: null, planned: true, look: '', ahead: 0, url: '' };
-  const { name, suits, serves, foods, side = '', steps, minutes, planned, look = '', ahead = 0 } = $state.snapshot(old);
-  return { name, suits, serves, foods, side, steps: steps.join('\n'), minutes, planned, look, ahead, url: photoOf(id) };
+  if (!old) return { name: '', suits: 'main', serves: 2, foods: [], side: '', steps: '', minutes: null, planned: true, look: '', ahead: 0, from: '', instead: false, url: '' };
+  const { name, suits, serves, foods, side = '', steps, minutes, planned, look = '', ahead = 0, from = '', instead = false } = $state.snapshot(old);
+  return { name, suits, serves, foods, side, steps: steps.join('\n'), minutes, planned, look, ahead, from, instead, url: photoOf(id) };
 }
 export function draftFood(id: string | null, name: string, typed: TypedFood | undefined = ownThings().foods.find(x => x.food.id === id)?.typed): FoodDraft {
   const old = $state.snapshot(typed), blank = { kcal: null, protein: null, fat: null, carbs: null };
@@ -55,13 +59,15 @@ export function draftFood(id: string | null, name: string, typed: TypedFood | un
     grams: old.grams || null, keep: old.keep || { place: 'fridge', days: 7 }, every: basicOf(id!)?.every_weeks || 0
   };
 }
-export const mealPage = (id: string | null, d = draftMeal(id), copied = false): MealPage => ({ kind: 'meal', id: id || newID(), isNew: !id, d, was: JSON.stringify(d), wrong: null, top: 0, copied });
+export const mealPage = (id: string | null, d = draftMeal(id), copied = false): MealPage => ({ kind: 'meal', id: id || newID(), isNew: !id, d, was: JSON.stringify(d), wrong: null, top: 0, copied, brief: false });
 export function foodPage(id: string | null, name = '', d = draftFood(id, name)): FoodPage { return { kind: 'food', id: id || newID(), isNew: !id, d, was: JSON.stringify(d), wrong: null, top: 0 }; }
 
 function titleOf(p: Page) {
   if (p.kind === 'list') return 'Your own meals and foods';
+  if (p.kind === 'start') return 'Add a meal';
   if (p.kind === 'review') return 'Meals and foods to check';
   if (p.kind === 'reason') return p.about.check!.request ? "Don't add it" : 'Take it out';
+  if (p.kind === 'meal' && (p.copied || p.brief && !p.isNew)) return 'Change the ingredients';
   return p.check ? `${p.check.request || p.check.meal ? 'Check' : 'Change'} this ${p.kind}` : `${p.isNew ? 'Add a' : 'Change your'} ${p.kind}`;
 }
 const closeOf = (p: Page) => p.kind === 'list' || p.kind === 'review' ? 'Done' : own.pages.length > 1 ? 'Back' : 'Cancel';
@@ -74,7 +80,7 @@ export function open(p: Page, then: typeof after = null) {
 }
 // `then` gets the ID of a new meal.
 export function openOwn(kind: 'list' | 'meal' | 'food' = 'list', id: string | null = null, then: typeof after = null) {
-  open(kind === 'list' ? { kind, top: 0 } : kind === 'meal' ? mealPage(id) : foodPage(id), then);
+  open(kind === 'list' ? { kind, top: 0 } : kind === 'food' ? foodPage(id) : id ? mealPage(id) : { kind: 'start', top: 0 }, then);
 }
 const letGo = (p: Page) => { if (p.kind === 'meal' && p.d.picture) URL.revokeObjectURL(p.d.url); };
 // Shows the newest page, from the top or from where you left it.
@@ -90,7 +96,8 @@ export function goTo(p: Page, focus?: string) {
   own.pages.push(p);
   turn(focus);
 }
-export const goMeal = (id: string | null) => goTo(mealPage(id));
+export const goMeal = (id: string | null) => goTo(id ? mealPage(id) : { kind: 'start', top: 0 });
+export const goBlank = () => goTo(mealPage(null));
 export const goFood = (id: string | null) => goTo(foodPage(id));
 export const newFood = (typed: string) => goTo(foodPage(null, upper(typed.trim().replace(/\s+/g, ' ').slice(0, 40))), '#own-name');
 
@@ -105,13 +112,14 @@ export const changed = (p: MealPage | FoodPage | ReasonPage) => JSON.stringify(p
 const leave = () => { if (!goBack()) closeSheet('own'); };
 function stay() {
   const p = page();
-  if (!p || p.kind === 'list' || p.kind === 'review' || !changed(p)) return goBack();
+  if (!p || p.kind === 'list' || p.kind === 'start' || p.kind === 'review' || !changed(p)) return goBack();
   ask({ title: 'Leave without saving?', body: p.kind === 'reason' ? 'What you typed is lost.' : `What you ${p.check ? 'changed in' : 'typed for'} this ${p.kind} is lost.`, yes: 'Leave', no: 'Keep editing', onYes: leave });
   return true;
 }
 
 /* ---- What is wrong ---- Each field says so itself. The API checks them all. */
 export async function wrong(p: MealPage | FoodPage | ReasonPage, field: string, words: string) {
+  if (p.kind === 'meal' && !/^(name|foods|all|a\d+)$/.test(field)) p.brief = false; // it is on the full page
   p.wrong = { field, words };
   await tick();
   const at = document.querySelector<HTMLElement>(`#own [data-field="${field}"]`) || document.querySelector<HTMLElement>('#own .err');
@@ -153,12 +161,26 @@ export const askEveryone = (p: MealPage | FoodPage) => changed(p) ? toast('Save 
 export const takeBack = (p: MealPage | FoodPage) => change('DELETE', `/v1/kitchen/${p.kind}s/${p.id}/request`, undefined, 'Request taken back');
 
 /* ---- A meal ---- */
-// Ours to start from. A side that cooks in the pot goes in as a food.
-export function copyMeal(m: Meal) {
-  const side = sideOf(m.side), foods: Amount[] = m.ingredients.map(i => ({ food: i.food, amount: +i.amount.toFixed(2) }));
+// A meal to start from: ours, or one of their own as they typed it. A side that cooks in the pot goes in as a food.
+function copyOf(m: Meal): MealDraft {
+  const short = m.short_name.replace(/, (my|our) way( \d+)?$/, ''), taken = new Set(library()!.meals.map(x => x.short_name.toLowerCase()));
+  const nameWith = (n: number) => { const end = `, ${shared() ? 'our' : 'my'} way${n > 1 ? ` ${n}` : ''}`; return short.slice(0, 50 - end.length) + end; };
+  let n = 1;
+  while (taken.has(nameWith(n).toLowerCase())) n++;
+  const mine = { name: nameWith(n), from: m.id, instead: false, url: '' };
+  if (m.own) return { ...draftMeal(m.id), ...mine };
+  const side = sideOf(m.side), foods: Amount[] = m.ingredients.map(i => ({ food: i.food, amount: +i.amount.toFixed(2) })), look = lookOf(m.id);
   for (const t of side?.in_pot ? side.takes : []) { const had = foods.find(f => f.food === t.food); if (had) had.amount += t.amount * 2; else foods.push({ food: t.food, amount: t.amount * 2 }); }
-  open(mealPage(null, { ...draftMeal(null), name: `${m.short_name}, ${shared() ? 'our' : 'my'} way`.slice(0, 50), suits: m.suits[0], foods, side: side && !side.in_pot ? side.id : '', steps: m.steps.join('\n'), minutes: m.minutes, look: m.id, ahead: m.freezes ? 3 : m.ahead ? 2 : 0 }, true));
+  return { ...draftMeal(null), ...mine, suits: m.suits[0], foods, side: side && !side.in_pot ? side.id : '', steps: m.steps.join('\n'), minutes: m.minutes, look: look === 'plain' ? '' : look, ahead: m.freezes ? 3 : m.ahead ? 2 : 0, planned: !m.only_chosen };
 }
+// Other ingredients for a meal. One of ours becomes their own, in its place unless they say otherwise.
+export function changeFoods(m: Meal, slot?: Slot) {
+  open(m.own ? { ...mealPage(m.id), brief: true } : { ...mealPage(null, { ...copyOf(m), instead: true }, true), brief: true, slot });
+}
+export const startFrom = (m: Meal) => goTo({ ...mealPage(null, copyOf(m)), brief: true });
+// Their own meal that the app plans where it would plan this one.
+export const insteadOf = (id: string) => ownThings().meals.find(x => x.typed.instead && x.typed.from === id && !x.meal.only_chosen)?.meal;
+
 export async function takeFood(p: MealPage, food: string) {
   p.d.foods.push({ food, amount: null });
   await tick();
@@ -201,7 +223,7 @@ export function dropPicture(p: MealPage) {
 }
 export function mealBody(p: MealPage) {
   const d = $state.snapshot(p.d) as MealDraft, steps = d.steps.split('\n').map(s => s.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
-  return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }), ...(d.ahead && d.suits === 'main' && { ahead: d.ahead }) };
+  return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }), ...(d.ahead && d.suits === 'main' && { ahead: d.ahead }), ...(d.from && { from: d.from, ...(d.instead && { instead: true }) }) };
 }
 // An amount that is missing is said next to its food.
 export function mealSpot(p: MealPage, field: string) { const low = p.d.foods.findIndex(f => !((f.amount || 0) > 0)); return field === 'foods' && low >= 0 ? `a${low}` : field; }
@@ -215,17 +237,29 @@ export async function saveMeal(p: MealPage) {
     }
     if (page() !== p) return;
   }
-  const { id, isNew, copied } = p, then = after;
-  if (goBack()) return saved(isNew ? 'Meal added' : 'Meal saved');
+  const { id, isNew, copied, slot } = p, then = after, took = p.d.instead && (isNew || !(JSON.parse(p.was) as MealDraft).instead);
+  // Next to the old one: it still goes on the day it was opened from.
+  if (slot && !p.d.instead && fits(slot)) await change('PUT', `/v1/meals/plan/${slot.day}/${slot.time}`, { meal_id: id, ...(canChangePot(slot.day, slot.time) && { whole_pot: true }) });
+  own.pages = own.pages.filter(x => x.kind !== 'start');
+  const words = took ? placeWords(id, p.d.from) : isNew ? 'Meal added' : 'Meal saved';
+  if (goBack()) return saved(words);
   closeSheet('own');
   if (isNew && then) return then(id);
-  saved(isNew ? 'Saved. It is under All meals' : 'Meal saved');
-  if (!copied) return;
+  saved(took || !isNew || slot && fits(slot) ? words : 'Saved. It is under All meals');
+  if (!copied || slot) return;
   if (wide.current && ui.tab !== 'meals') openTab('meals');
   openBlock({ kind: 'library', id }, 'From all meals');
 }
+const fits = (slot: Slot) => canSwap(slot.day) && !logged(slot.day, slot.time);
+// What became of the days that had the old one.
+function placeWords(id: string, from: string) {
+  const old = mealOf(from)?.short_name, stays = weeksLeft().some(day => plannedOn(day).some(m => m.meal_id === from)), size = data.meals?.sizes[id];
+  if (!stays) return `Saved. It takes the place of ${old}`;
+  if (size?.misfit?.why === 'avoided' || size?.misfit?.why === 'meat') return `Saved. You don't eat something in it, so your days keep ${old}`;
+  return size?.suits_partner === false ? `Saved. Where it doesn't suit ${data.partner?.name}, ${old} stays` : 'Saved. What you ate or cooked already stays';
+}
 export const removeMeal = (p: MealPage) => ask({
-  title: `Delete ${mealOf(p.id)?.name}?`, body: `It leaves the weeks${shared() ? ` of ${forWhom()}` : ''}, and the app picks something else for those days. What was logged stays.`, yes: 'Delete', no: 'Keep it', danger: true,
+  title: `Delete ${mealOf(p.id)?.name}?`, body: `It leaves the weeks${shared() ? ` of ${forWhom()}` : ''}, and the app ${p.d.instead && mealOf(p.d.from) ? `goes back to ${mealOf(p.d.from)!.short_name}` : 'picks something else for those days'}. What was logged stays.`, yes: 'Delete', no: 'Keep it', danger: true,
   async onYes() {
     if (!await change('DELETE', `/v1/kitchen/meals/${p.id}`, undefined, 'Meal deleted')) return;
     if (picked.now?.kind === 'library' && picked.now.id === p.id) { picked.now = null; closeSheet('block'); }

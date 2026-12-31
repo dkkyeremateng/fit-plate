@@ -42,9 +42,11 @@ type OwnMeal struct {
 	Side    string   `json:"side,omitempty"`
 	Steps   []string `json:"steps"`
 	Minutes int      `json:"minutes"`
-	Planned bool     `json:"planned"`         // the app may put it in their weeks
-	Look    string   `json:"look,omitempty"`  // the meal in the app whose drawing it has
-	Ahead   int      `json:"ahead,omitempty"` // 0: only fresh, 2: until the next day, 3: three days or from the freezer
+	Planned bool     `json:"planned"`           // the app may put it in their weeks
+	Look    string   `json:"look,omitempty"`    // the meal in the app whose drawing it has
+	Ahead   int      `json:"ahead,omitempty"`   // 0: only fresh, 2: until the next day, 3: three days or from the freezer
+	From    string   `json:"from,omitempty"`    // the meal it started from
+	Instead bool     `json:"instead,omitempty"` // the app plans it where it would plan that one
 }
 
 // Own is everything a kitchen added.
@@ -117,6 +119,16 @@ func (l *Library) with(own Own, theirs bool) *Library {
 	out.index()
 	for _, m := range own.Meals {
 		meal := out.ownMeal(m, animal)
+		if was, ok := l.Find(m.From); ok && theirs { // still at the same times of the day, and with its starch
+			if was.Suits[0] == m.Suits {
+				meal.Suits = was.Suits
+			}
+			meal.StarchFirst = was.StarchFirst && was.Side == m.Side
+			meal.SideAhead = was.SideAhead && was.Side == m.Side && was.Ahead == m.Ahead
+		}
+		if meal.from = m.From; m.Instead && theirs {
+			meal.instead = m.From
+		}
 		if meal.Own, meal.Shared = theirs, !theirs; !theirs {
 			meal.Look = m.Look
 		}
@@ -303,5 +315,8 @@ func (l *Library) CheckMeal(m *OwnMeal) (wrong []Wrong) {
 	check(slices.Contains([]int{0, 2, 3}, m.Ahead), "ahead", "Use 0 for only fresh, 2 for until the next day, or 3 for three days or the freezer.")
 	_, ok = BuiltIn().Find(cmp.Or(m.Look, BuiltIn().Meals[0].ID))
 	check(ok, "look", "Use a meal that comes with the app.")
+	_, ok = l.Find(m.From) // one that is gone since may stay
+	check(m.From == "" || m.From != m.ID && (ok || m.From == was.from), "from", "Use a meal from the library or your own.")
+	check(!m.Instead || m.From != "", "instead", "Say which meal it started from.")
 	return wrong
 }

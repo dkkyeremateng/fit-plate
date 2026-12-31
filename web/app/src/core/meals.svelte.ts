@@ -30,6 +30,7 @@ export const planned = (day: string, time: string) => plannedOn(day).find(m => m
 export const platesOn = (day: string) => plannedOn(day).filter(m => m.plate && myTimes().some(t => t.id === m.time_id)).map(m => m.plate!);
 export const total = <T extends Record<string, any>>(list: T[], key: keyof T): number => list.reduce((sum, x) => sum + (x[key] || 0), 0);
 export const canSwap = (day: string) => day >= today();
+export const weeksLeft = () => (data.meals?.weeks || []).flatMap(w => w.days.map(d => d.date)).filter(canSwap); // from today to the end of next week
 export const dayName = (day: string) => day === today() ? 'Today' : day === addDays(today(), 1) ? 'Tomorrow' : `${day > weekOf(today())[6] ? 'Next ' : ''}${DAY_NAMES[weekOf(day).indexOf(day)]}`;
 
 /* ---- What you had ---- */

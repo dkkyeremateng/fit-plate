@@ -205,12 +205,27 @@ func (p *planner) pool(t KitchenTime) []Meal {
 					list = append(list, m)
 				}
 			}
-			if len(list) > 0 {
+			if list = instead(list); len(list) > 0 {
 				return list
 			}
 		}
 	}
 	return nil
+}
+
+// instead takes out every meal that someone's own version in the list took the place of. Where theirs can't be planned, ours still is.
+func instead(list []Meal) []Meal {
+	return slices.DeleteFunc(list, func(m Meal) bool {
+		return slices.ContainsFunc(list, func(x Meal) bool { return x.instead == m.ID })
+	})
+}
+
+// Refused says if one of the people who eat at that time avoids something in a meal, or is vegetarian and it is not.
+func (l *Library) Refused(eaters []Eater, time, meal string) bool {
+	return slices.ContainsFunc(eaters, func(e Eater) bool {
+		why := e.Misfit(l.meal[meal]).Why
+		return e.has(time) && (why == HasAvoided || why == HasMeat)
+	})
 }
 
 func (p *planner) suitsAll(m Meal, who []Eater) bool {
@@ -512,6 +527,7 @@ func Pick(o Order, day, time string, lasts, roll int) string {
 			fits = append(fits, m)
 		}
 	}
+	fits = instead(fits)
 	tooShort := func(m Meal) bool { return !o.Cooking.Lasts(m, lasts) }
 	if lasts > 0 && !slices.ContainsFunc(fits, func(m Meal) bool { return !tooShort(m) }) {
 		lasts = 0

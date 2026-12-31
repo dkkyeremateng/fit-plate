@@ -233,7 +233,7 @@ test('nothing jumps while ticking, and a stall opens from the way round', async 
   await shops(page, 'Every 2 weeks');
   const rows = page.locator('.stall .shop-row');
   await expect(rows.nth(30)).toBeVisible();
-  const look = await rows.nth(24).textContent(), at = () => page.locator('.stall .shop-row').filter({ hasText: look.trim().split('\n')[0].slice(0, 12) }).first().evaluate(el => Math.round(el.getBoundingClientRect().top));
+  const seen = await rows.nth(24).elementHandle(), at = () => seen.evaluate(el => el.isConnected ? Math.round(el.getBoundingClientRect().top) : NaN); // the row itself: names can start the same
   await rows.nth(24).evaluate(el => el.scrollIntoView({ block: 'center' }));
   for (const n of [18, 19, 20, 21]) await rows.nth(n).evaluate(el => el.click()); // some of these are above what is in sight
   const before = await at();

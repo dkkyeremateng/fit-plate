@@ -275,3 +275,91 @@ func TestOwnOnTheMarket(t *testing.T) {
 	}
 	ama.refused(404, "not_found", "DELETE", "/v1/market/keeps/"+testID(1), nil)
 }
+
+// at gives the meal of one time in a plan.
+func (a answer) at(day, time string) string {
+	a.t.Helper()
+	for _, x := range a.names() {
+		if id, ok := strings.CutPrefix(x, day+" "+time+" "); ok {
+			return id
+		}
+	}
+	return "nothing"
+}
+
+func TestInsteadOfAMeal(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-04T12:00:00Z")
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	const old = "kontomire_agushi"
+	ama.meals()
+	plan := func(day, time string) {
+		t.Helper()
+		ama.want(200, "PUT", "/v1/meals/plan/"+day+"/"+time, obj{"meal_id": old})
+	}
+	mine := but(ourStew(in("kontomire", 1), in("agushi", 0.25), in("shrimps", 100)), obj{"name": "Kontomire, my way", "side": "plantain", "from": old, "instead": true})
+	plan("2026-03-04", "lunch")
+	plan("2026-03-04", "dinner")
+	plan("2026-03-06", "dinner")
+	plan("2026-03-11", "lunch")
+	ama.want(204, "PUT", "/v1/meals/logs/"+testID(9), but(ate("2026-03-04", "lunch", "Kontomire"), obj{"meal_id": old}))
+
+	for field, change := range map[string]obj{"from": {"from": "stones"}, "instead": {"from": nil}} {
+		ama.refused(422, "invalid", "PUT", "/v1/kitchen/meals/"+testID(1), but(mine, change), field)
+	}
+	ama.refused(422, "invalid", "PUT", "/v1/kitchen/meals/"+testID(1), but(mine, obj{"from": testID(1)}), "from")
+
+	// Kept next to it, nothing changes yet.
+	got := ama.addMeal(1, but(mine, obj{"instead": nil}))
+	same(t, "both", got.at("2026-03-06", "dinner"), old)
+	got = ama.addMeal(1, mine)
+	same(t, "it says so", got.get("own", "meals", 0, "typed", "instead"), true)
+	same(t, "she had it already", got.at("2026-03-04", "lunch"), old)
+	for _, x := range [][2]string{{"2026-03-04", "dinner"}, {"2026-03-06", "dinner"}, {"2026-03-11", "lunch"}} {
+		same(t, x[0]+" "+x[1], got.at(x[0], x[1]), testID(1))
+	}
+	// Someone can still choose ours for a day, and a later change to hers leaves that alone.
+	plan("2026-03-07", "dinner")
+	same(t, "chosen again", ama.addMeal(1, but(mine, obj{"minutes": 45})).at("2026-03-07", "dinner"), old)
+	same(t, "nobody else", kofi.meals().ownIDs(), []string(nil))
+
+	// Without it, ours comes back.
+	got = ama.want(200, "DELETE", "/v1/kitchen/meals/"+testID(1), nil)
+	same(t, "back", []string{got.at("2026-03-04", "dinner"), got.at("2026-03-06", "dinner"), got.at("2026-03-11", "lunch")}, []string{old, old, old})
+}
+
+func TestInsteadForTwo(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	ama.want(200, "PUT", "/v1/kitchen/ask", nil)
+	kofi.want(200, "POST", "/v1/kitchen/join", nil)
+	const old = "kontomire_agushi"
+	mine := but(ourStew(in("kontomire", 1), in("tomatoes", 4), in("eggs", 4)), obj{"name": "Kontomire, our way", "from": old, "instead": true})
+	kofi.sets(obj{"avoid": []string{"eggs"}})
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-05/dinner", obj{"meal_id": old})
+	same(t, "not on the plate of someone who avoids eggs", ama.addMeal(1, mine).at("2026-03-05", "dinner"), old)
+	ama.want(200, "DELETE", "/v1/kitchen/meals/"+testID(1), nil)
+	kofi.sets(obj{"avoid": []string{}})
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-05/dinner", obj{"meal_id": old})
+	ama.addMeal(1, mine)
+	same(t, "for both", kofi.meals().at("2026-03-05", "dinner"), testID(1))
+}
+
+func TestInsteadLeavesWhatIsCooked(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-03T08:00:00Z")
+	ama := a.add("Ama", "Africa/Accra")
+	const old = "kontomire_agushi"
+	ama.meals()
+	ama.cooks(3, "2026-03-03")
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-03/dinner", obj{"meal_id": old, "whole_pot": true})
+	for _, day := range []string{"2026-03-04", "2026-03-06"} {
+		ama.want(200, "PUT", "/v1/meals/plan/"+day+"/dinner", obj{"meal_id": old})
+	}
+	a.at("2026-03-04T08:00:00Z")
+	same(t, "from yesterday's pot", ama.meals().cookedOn("2026-03-04", "dinner"), "2026-03-03")
+	got := ama.addMeal(1, but(ourStew(in("kontomire", 1), in("eggs", 4)), obj{"name": "Kontomire, my way", "from": old, "instead": true, "ahead": 3}))
+	same(t, "that is in the fridge", got.at("2026-03-04", "dinner"), old)
+	same(t, "the next pot is hers", got.at("2026-03-06", "dinner"), testID(1))
+}

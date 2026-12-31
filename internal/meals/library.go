@@ -136,6 +136,9 @@ type Meal struct {
 	base  Nutrition
 	main  string   // what it is about, so one day doesn't have the same thing twice
 	avoid []string // every food to avoid that is in the pot
+
+	from    string // for an own meal: the one it started from
+	instead string // and the one whose place it takes
 }
 
 // Library is everything to cook with: what comes with the app, what was added for everyone, and what a kitchen added.

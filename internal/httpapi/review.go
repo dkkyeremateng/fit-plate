@@ -263,6 +263,7 @@ func checked(l *meals.Library, f *meals.OwnFood, m *meals.OwnMeal, at string) (*
 		wrong, id = l.CheckFood(f), f.ID
 		own.Foods = []meals.OwnFood{*f}
 	} else {
+		m.From, m.Instead = "", false // only for a kitchen
 		wrong, id = l.CheckMeal(m), m.ID
 		own.Meals = []meals.OwnMeal{*m}
 	}
