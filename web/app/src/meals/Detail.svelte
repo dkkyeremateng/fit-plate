@@ -42,10 +42,16 @@
     }
     return list;
   });
+  // They are easy to miss in the middle of a sentence. The odd parts are the ones to show in bold.
+  const marked = (step: string) => {
+    const names = basics.map(b => lower(foodName(b.food)).replace(/^iodised | bags$|,.*| \(.*/g, ''));
+    return names.length ? step.split(new RegExp(`((?:a pinch of |a little )?\\b(?:${names.join('|')})\\b)`, 'i')) : [step];
+  };
   const foodName = (id: string) => foodOf(id)?.name || id, much = (id: string, n: number) => amountOf(id, n, potUnit(foodOf(id))), unknown = $derived(unknownIn(meal)), known = $derived(numbers() && !unknown);
   const problem = $derived(day ? plan?.misfit : data.meals?.sizes[id]?.misfit), oily = $derived(!batch && !ours && !!meal?.ingredients.some(i => /_oil$|shea_butter/.test(i.food)));
 </script>
 
+{#snippet says(words: string)}{#each marked(words) as part, i (i)}{#if i % 2}<b>{part}</b>{:else}{part}{/if}{/each}{/snippet}
 {#snippet back()}<button type="button" onclick={() => { see = 'had'; }} class="btn quiet">See what you had</button>{/snippet}
 {#snippet portion(who: string, plate: Dished)}<div class="portion"><p class="sm">{ours ? who : who === 'You' ? 'Your portion' : who}{sameSide ? '' : `, ${sideOf(plate.side)?.short || 'no starch'}`}</p><p class="fig">{amount(plate)}</p></div>{/snippet}
 {#snippet row(food: string, words: string, much: string)}<li class="food-row"><FoodPic id={food} /><span class="grow b">{words}</span><span class="muted">{much}</span></li>{/snippet}
@@ -86,7 +92,7 @@
     {:else}
       {#if batch && from}<div class="warm"><h3>Warm it up</h3>
         <p>{cooked ? 'You cooked' : 'You cook'} this {onThe(batch.cook_on)}.{from.includes('freezer') ? ' Move it from the freezer to the fridge the evening before. If you forgot, warm it from frozen in a pot with a little water.' : ''} Take out only what you eat now, and warm it until it steams all through. Do that once.</p>
-        {#each fresh as side (side.id)}<p class="side-how"><b>{side.name}, fresh:</b> {withUnit(sideNow(side.id), side.unit)}. {side.how}</p>{/each}</div>{/if}
+        {#each fresh as side (side.id)}<p class="side-how"><b>{side.name}, fresh:</b> {withUnit(sideNow(side.id), side.unit)}. {@render says(side.how)}</p>{/each}</div>{/if}
       {#if meal.oil}<div class="note"><p class="b">Oil watch</p><p>{meal.oil}.{oily ? ' That is for a pot of two, so use half.' : batch ? ' That is for a pot of two. The list below has the right amount for this one.' : ''}</p></div>{/if}
       <div><h3>{batch ? `The whole pot: ${potSize(batch)}${ours ? ' for both of you' : ''}` : ours ? 'For both of you' : 'For one serving'}</h3>
         <ul class="rule">{#each meal.ingredients as i (i.food)}{@render row(i.food, foodName(i.food), much(i.food, i.amount * servings))}{/each}
@@ -95,8 +101,8 @@
       {#if basics.length}<div class="uses"><h3>From your kitchen basics</h3><ul class="rule">{#each basics as b (b.food)}{@render row(b.food, foodName(b.food), b.much)}{/each}</ul></div>{/if}
       {@render foods()}
       {#if batch && !from && fresh.length}<div><h3>Fresh for this meal</h3><ul class="rule">{#each fresh as side (side.id)}{@render row(side.takes[0].food, side.name, withUnit(sideNow(side.id), side.unit))}{/each}</ul></div>{/if}
-      <div class="recipe-steps"><h3>How to make it</h3>{#if meal.steps.length}<ol>{#each meal.steps as step, i (i)}<li><p>{step}</p></li>{/each}</ol>{:else}<p class="muted">No steps yet. You can add them under "Change this meal".</p>{/if}
-        {#each batch && from ? withPot : sides as side (side.id)}<p class="side-how"><b>{side.name}:</b> {side.how}</p>{/each}</div>
+      <div class="recipe-steps"><h3>How to make it</h3>{#if meal.steps.length}<ol>{#each meal.steps as step, i (i)}<li><p>{@render says(step)}</p></li>{/each}</ol>{:else}<p class="muted">No steps yet. You can add them under "Change this meal".</p>{/if}
+        {#each batch && from ? withPot : sides as side (side.id)}<p class="side-how"><b>{side.name}:</b> {@render says(side.how)}</p>{/each}</div>
       {#if batch}<div class="store"><h3>Keep the rest</h3><ul class="says">
         <li>A bigger pot takes longer to cook. {hasFood('eggs') && !withPot.length ? 'Boil the eggs on the day you eat them.' : ''}</li>
         <li>Share the rest into small boxes with a lid. Let them cool, and put them away within {withPot.some(s => s.takes.some(t => t.food === 'rice')) ? '1 hour, because of the rice' : '2 hours'}.</li>

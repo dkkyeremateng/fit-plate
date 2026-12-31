@@ -212,6 +212,7 @@ test('a kitchen basic comes with the meal that uses it', async ({ ama, open }) =
   await expect(uses.getByRole('heading', { name: 'From your kitchen basics' })).toBeVisible();
   await expect(uses.getByRole('listitem').filter({ hasText: 'Vinegar' })).toContainText('1 cup for washing');
   await expect(uses.getByRole('listitem').filter({ hasText: 'Iodised salt' })).toHaveCount(1);
+  await expect(page.locator('.recipe-steps li b')).toHaveText(['vinegar', 'salt']);
   await page.keyboard.press('Escape');
 
   await tab(page, 'Market');

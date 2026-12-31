@@ -26,8 +26,12 @@ func TestRecipesNameTheirBasics(t *testing.T) {
 			}
 		}
 	}
+	salty := []string{"koobi_abom", "angwamo_sardine", "corned_beef_stew"} // their tips say to add none
 	for _, m := range l.Meals {
 		check(m.ID, m.Steps, m.Basics, m.Ingredients)
+		if salted := slices.ContainsFunc(m.Basics, func(b Pinch) bool { return b.Food == "salt" }); slices.Contains(m.Suits, "main") && salted == slices.Contains(salty, m.ID) {
+			t.Errorf("%s: a pot of food says when to add salt, unless what is in it is salty enough: %v", m.ID, m.Basics)
+		}
 	}
 	for _, s := range l.Sides {
 		check(s.ID, []string{s.How}, s.Basics, s.Takes)
