@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setLabel } from '../core/labels';
   import { data } from '../core/store.svelte';
-  import { exercises, isDone, nameOf, nextRow, setsOf, timed, together, upNext } from '../core/session.svelte';
+  import { doing, exercises, isDone, nameOf, nextRow, setsOf, timed, together, upNext } from '../core/session.svelte';
   import { openBreaks } from '../core/settings.svelte';
   import { longerRest, pauseRest, rest } from '../core/timers.svelte';
   import type { Exercise } from '../core/types';
@@ -24,13 +24,13 @@
 <section class="p-panel">
   {#if up}
     <div class="p-coming"><Thumb id={up.id} /><div><p class="sm">Next, exercise {list.findIndex(e => e.id === up.id) + 1} of {list.length}</p><h3>{up.name}</h3>
-      {#each who as p (p)}{const i = $derived(nextRow(up, p))}<p class="tab">{who.length > 1 ? `${nameOf(p)}: ` : ''}Set {i + 1} of {setsOf(up, p).length}, {setLabel(up, setsOf(up, p)[i])}</p>{/each}</div></div>
+      {#each who as p (p)}{const i = $derived(nextRow(up, p))}{const own = $derived(doing(up, p))}<p class="tab">{who.length > 1 ? `${nameOf(p)}: ` : ''}{own.id === up.id ? '' : `${own.name}. `}Set {i + 1} of {setsOf(up, p).length}, {setLabel(own, setsOf(up, p)[i])}</p>{/each}</div></div>
   {/if}
   {#if done}
     <Feels {ex} />
     {#if up}{#each who as p (p)}<PlateHint ex={up} {p} weight={setsOf(up, p)[nextRow(up, p)].weight} />{/each}{/if}
   {:else}
     {#if !together()}<div class="p-person"><p class="sm b">Your sets. Tap a done one to change it</p><SetRow {ex} p={data.me!.id} /></div>{/if}
-    <button type="button" onclick={() => lookUnder(true)} class="link start">Change {ex.is_bodyweight ? timed(ex) ? 'time' : 'reps' : 'weight or reps'} for the next set</button>
+    <button type="button" onclick={() => lookUnder(true)} class="link start">Change {who.some(p => !doing(ex, p).is_bodyweight) ? 'weight or reps' : timed(ex) ? 'time' : 'reps'} for the next set</button>
   {/if}
 </section>

@@ -2,7 +2,7 @@
   // The whole workout: every exercise and set, who is training, and the ways out.
   import { data } from '../core/store.svelte';
   import { led } from '../core/follow.svelte';
-  import { current, exercises, isShared, savedWords, together, view, workout } from '../core/session.svelte';
+  import { current, exercises, isShared, oneWithout, savedWords, together, view, workout } from '../core/session.svelte';
   import { awake, toggleAwake } from '../core/sound.svelte';
   import { closeSheet } from '../core/ui.svelte';
   import { finishWorkout, setsDone } from '../core/workout.svelte';
@@ -13,7 +13,7 @@
   import ExRow from './ExRow.svelte';
   import WaysOut from './WaysOut.svelte';
   const count = $derived(setsDone()), now = $derived(led.guide?.exId || current()?.id);
-  const who = $derived(together() ? `Together, ${isShared() ? 'sharing one pair' : 'a pair each'}` : 'Training on your own');
+  const who = $derived(together() ? `Together, ${isShared() ? 'sharing one pair' : oneWithout() ? 'each your own version' : 'a pair each'}` : 'Training on your own');
 </script>
 
 <div class="split base"><h3>{workout().name}</h3><p class="sm b tab">{count.done} of {count.all} sets</p></div>

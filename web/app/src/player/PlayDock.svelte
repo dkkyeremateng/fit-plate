@@ -2,7 +2,7 @@
   // The bar at the bottom of a workout. It always offers the next step.
   import { endWarmUp, guideByHand, guideNext, led, nextWarmUp, pauseGuide, pauseWarmUp } from '../core/follow.svelte';
   import { setLabel } from '../core/labels';
-  import { current, isMe, nameOf, nextRow, nextUp, setsOf, together, underWay, upNext } from '../core/session.svelte';
+  import { current, doing, isMe, nameOf, nextRow, nextUp, setsOf, together, underWay, upNext } from '../core/session.svelte';
   import { rest } from '../core/timers.svelte';
   import { finishWorkout, logSet, nextExercise, openExercise, startSet } from '../core/workout.svelte';
   import Thumb from '../figures/Thumb.svelte';
@@ -35,7 +35,7 @@
     <div class="p-btns">
       {#each people as p (p)}
         {const i = $derived(nextRow(ex, p))}{const resting = $derived(rest.on && rest.who.has(p))}
-        <button type="button" onclick={() => resting ? startSet(p) : logSet(ex.id, i, p)} class="btn">{#if together()}<Avatar name={nameOf(p)} theirs={!isMe(p)} />{/if}<span>{#if together()}<span class="sr">{nameOf(p)}: </span>{/if}{resting ? `Start set ${i + 1}` : `Set ${i + 1} done`}<small>{setLabel(ex, setsOf(ex, p)[i])}</small></span></button>
+        <button type="button" onclick={() => resting ? startSet(p) : logSet(ex.id, i, p)} class="btn">{#if together()}<Avatar name={nameOf(p)} theirs={!isMe(p)} />{/if}<span>{#if together()}<span class="sr">{nameOf(p)}: </span>{/if}{resting ? `Start set ${i + 1}` : `Set ${i + 1} done`}<small>{setLabel(doing(ex, p), setsOf(ex, p)[i])}</small></span></button>
       {:else}
         {#if up}<button type="button" onclick={() => nextExercise(up.id)} class="btn"><span>Next exercise<small>{up.name}</small></span></button>{:else}<button type="button" onclick={finishWorkout} class="btn">Finish workout</button>{/if}
       {/each}

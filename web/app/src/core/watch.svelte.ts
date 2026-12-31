@@ -2,7 +2,7 @@
 import { nameSheet, openSheet } from './ui.svelte';
 import { reducedMotion } from './words';
 import { clockOf } from '../figures/clocks.svelte';
-import { exercise, exercises, known } from './session.svelte';
+import { exercise, exercises, known, versions } from './session.svelte';
 import type { Exercise } from './types';
 
 export const watching = $state<{ list: Exercise[]; at: number; swap: boolean }>({ list: [], at: 0, swap: false }); // swap: these can still be changed
@@ -32,5 +32,5 @@ export function watchStep(to: number) {
   begin();
   nameSheet('watch', watching.list[to].name);
 }
-export const watchExercise = (id: string) => watch(exercises(), id, true);
+export const watchExercise = (id: string) => watch(exercises().flatMap(ex => [ex, ...versions(ex).map(v => ({ ...v.own, whose: v.p }))]), id, true);
 export const watchHarder = (id: string) => { const { harder, options } = exercise(id).slot; watch([{ ...known(harder!), ...options.find(o => o.exercise_id === harder) } as Exercise], harder!); };

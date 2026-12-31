@@ -12,7 +12,9 @@ export interface Target {
   exercise_id?: string; sets: LoadedSet[]; target_reps: number; last_time?: { workout_id: string; performed_on: string; sets: LoadedSet[] } | null;
   increase?: { from: LoadedSet[]; to: LoadedSet } | null; easier_offer?: any;
 }
-export interface PersonTarget { user_id: string; target: Target; easy_set?: (LoadedSet & { weight_kg: number }) | null }
+type EasySet = (LoadedSet & { weight_kg: number }) | null;
+// instead: what your partner does in that place, when only one of you trains with equipment.
+export interface PersonTarget { user_id: string; target: Target; easy_set?: EasySet; instead?: { exercise_id: string; rep_min: number; rep_max: number; rest_sec: number; target: Target; easy_set?: EasySet } | null }
 export interface Option { exercise_id: string; reason: string; sets: number; targets: PersonTarget[]; sharing?: string; keeps_pair?: boolean; [more: string]: any }
 export interface Slot { planned_id: string; use: string; was: string; missing: string[]; too_hard: string[]; harder?: string | null; options: Option[] }
 export interface Row { weight: number; reps: number; goal: number; done: boolean; guided?: boolean; own?: boolean }

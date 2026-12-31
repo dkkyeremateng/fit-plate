@@ -1,7 +1,7 @@
 // How long everything takes: the countdowns people can change, and the pace of each rep.
 import { data } from './store.svelte';
 import { phasesOf } from '../figures/clocks.svelte';
-import { canPair, exercises, lifters, pairOf, pairs, setsOf, shortToday, timed, sharing, easySet, platesFor, fitWith, trial, wayInHand, workout } from './session.svelte';
+import { canPair, doing, exercises, lifters, pairOf, pairs, setsOf, shortToday, timed, sharing, easySet, platesFor, fitWith, trial, wayInHand, workout } from './session.svelte';
 import { listWords } from './words';
 import type { Done, Exercise } from './types';
 
@@ -18,7 +18,7 @@ export const BREAKS: Record<string, Break> = {
   pair: { name: 'Between a pair', note: 'From one exercise straight to the other', usual: 15, min: 5, max: 120 }
 };
 export const breaks = (): Record<string, any> => Object.fromEntries(Object.entries(BREAKS).map(([key, b]) => [key, data.me!.countdowns[key] ?? b.usual]));
-export const restOf = (ex: Exercise): number => breaks().rest ?? ex.rest_sec;
+export const restOf = (ex: Exercise): number => breaks().rest ?? Math.max(...lifters().map(p => doing(ex, p).rest_sec)); // the longer one, when they differ
 // After a pair, the longer rest of the two.
 export const restAfter = (ex: Exercise) => Math.max(...(pairOf(ex) || [ex]).map(restOf));
 
@@ -28,6 +28,10 @@ export const repSec = (ex: Exercise) => phasesOf(ex.id).reduce((sum, p) => sum +
 export const cycleSec = (ex: Exercise) => repSec(ex) + (ex.id === 'kb_swing' ? 0 : breaks().rep);
 // Demos such as the dead bug swap sides inside each rep. The others do one side, then the other.
 export const twoSided = (ex: Exercise) => !!ex.per_side && !phasesOf(ex.id).some(p => p[4]);
+// Hands-free, one count can lead two versions of an exercise when both are reps or both are holds, and both change sides or neither does.
+// Otherwise you take turns, so each of you is led through your own.
+const inStep = (ex: Exercise) => { const [a, ...rest] = lifters().map(p => doing(ex, p)); return rest.every(b => timed(a) === timed(b) && twoSided(a) === twoSided(b)); };
+export const ledSharing = (ex: Exercise) => sharing(ex) || (inStep(ex) ? null : 'turns');
 // Without what anyone training leaves out.
 export interface Step { move: string; name: string; tip: string; seconds: number; per_side?: string; at?: number; turn?: number }
 export const moves = (): Step[] => { const { warm_up } = workout(); return warm_up ? data.catalogue.warm_up.filter((m: Step) => warm_up.includes(m.move)) : data.catalogue.warm_up; };
@@ -61,10 +65,10 @@ export function minutes() {
   if (!data.me!.follow_along) return Math.max(1, Math.round((wayInHand() || workout()).minutes + (sum(list.map(ex => (restOf(ex) - ex.rest_sec) * (ex.sets - 1) * (sharing(ex) === 'blocks' ? 2 : 1))) - sum(pairs().map(saved)) + extra) / 60));
   let sec = extra - sum(pairs().map(saved));
   list.forEach((ex, at) => {
-    const style = sharing(ex), one = ['turns', 'blocks'].includes(style || ''), plates = people.some(p => platesFor(ex, p, setsOf(ex, p)[0].weight)) ? own.plates : 0;
+    const style = ledSharing(ex), one = ['turns', 'blocks'].includes(style || ''), plates = people.some(p => platesFor(ex, p, setsOf(ex, p)[0].weight)) ? own.plates : 0;
     const each = (times: number[]) => one ? sum(times) : Math.max(...times);
-    sec += each(people.map(p => sum(setsOf(ex, p).map(r => setSec(ex, r.reps)))));
-    sec += each(people.map(p => { const easy = easySet(ex, p); return easy ? setSec(ex, easy.reps) + EASY_SEC + plates : 0; }));
+    sec += each(people.map(p => sum(setsOf(ex, p).map(r => setSec(doing(ex, p), r.reps)))));
+    sec += each(people.map(p => { const easy = easySet(ex, p); return easy ? setSec(doing(ex, p), easy.reps) + EASY_SEC + plates : 0; }));
     sec += style === 'turns' ? (ex.sets * 2 - 1) * own.swap : (ex.sets - 1) * restOf(ex) * (style === 'blocks' ? 2 : 1) + (style === 'blocks' ? restOf(ex) + own.plates : 0);
     sec += (at ? restOf(list[at - 1]) : own.start) + plates;
   });

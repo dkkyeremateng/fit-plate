@@ -216,10 +216,35 @@ func (l lifter) harder(doing training.Exercise, all []training.Exercise, level i
 // hides reports whether they never want to see an exercise.
 func (l lifter) hides(id string) bool { return slices.Contains(l.record.Plan.Hidden, id) }
 
+// bodyOnly reports whether they train without equipment: they chose to, or with a pair each they have none.
+func (l lifter) bodyOnly(mode string) bool {
+	return l.record.Plan.BodyweightOnly || (mode == "separate" && l.gear.NoKit())
+}
+
 type personTarget struct {
-	UserID  string      `json:"user_id"`
-	Target  targetReply `json:"target"`
-	EasySet *plannedSet `json:"easy_set"`
+	UserID  string        `json:"user_id"`
+	Target  targetReply   `json:"target"`
+	EasySet *plannedSet   `json:"easy_set"`
+	Instead *insteadReply `json:"instead"`
+}
+
+// insteadReply is what a partner does in this place, when only one of the two trains with equipment. It has as many sets.
+type insteadReply struct {
+	ExerciseID string      `json:"exercise_id"`
+	RepMin     int         `json:"rep_min"`
+	RepMax     int         `json:"rep_max"`
+	RestSec    int         `json:"rest_sec"`
+	Target     targetReply `json:"target"`
+	EasySet    *plannedSet `json:"easy_set"`
+}
+
+// does gives what this person does in the place of e: the exercise, its weights, and whether an easy set comes first.
+func (t personTarget) does(e training.Exercise) (training.Exercise, []float64, bool) {
+	if t.Instead == nil {
+		return e, weightsOf(t.Target), t.EasySet != nil
+	}
+	own, _ := training.ExerciseByID(t.Instead.ExerciseID)
+	return own, weightsOf(t.Instead.Target), t.Instead.EasySet != nil
 }
 
 type alternativeReply struct {
@@ -266,10 +291,11 @@ type wayReply struct {
 }
 
 type personReply struct {
-	UserID  string `json:"user_id"`
-	Name    string `json:"name"`
-	IsYou   bool   `json:"is_you"`
-	Lighter bool   `json:"starts_lighter"`
+	UserID   string `json:"user_id"`
+	Name     string `json:"name"`
+	IsYou    bool   `json:"is_you"`
+	Lighter  bool   `json:"starts_lighter"`
+	BodyOnly bool   `json:"bodyweight_only"`
 }
 
 type breakReply struct {
@@ -324,7 +350,7 @@ func (s *server) getTraining(w http.ResponseWriter, r *http.Request, u store.Use
 	}
 	out := trainingReply{Mode: mode, Next: training.NextLabel(me.record.History), Break: me.breakOffer(s.store.Now())}
 	for _, p := range people {
-		out.People = append(out.People, personReply{p.user.ID, p.user.Name, p.isYou, lighter && !p.isYou})
+		out.People = append(out.People, personReply{p.user.ID, p.user.Name, p.isYou, lighter && !p.isYou, p.bodyOnly(mode)})
 	}
 	if n := len(me.record.History); n > 0 && me.record.History[n-1].Date == s.store.Now().In(u.Location()).Format(time.DateOnly) {
 		last, err := s.store.Workout(r.Context(), u.ID, me.record.History[n-1].ID)
@@ -362,14 +388,15 @@ func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout 
 	for _, p := range people {
 		level = min(level, p.user.Experience) // a swap has to suit everyone
 	}
+	beside := besides(label, mode, people, doing)
 	for i, e := range doing {
 		slot := slotReply{PlannedID: plan[i].ID, ExerciseID: e.ID, Sets: e.Sets, RepMin: e.RepMin, RepMax: e.RepMax, RestSec: e.RestSec, Missing: me.gear.Missing(e), TooHardFor: []string{}, Alternatives: []alternativeReply{}}
 		for _, p := range people {
-			if !p.isYou && e.Level > p.user.Experience {
+			if !p.isYou && beside.at(i, e).Level > p.user.Experience {
 				slot.TooHardFor = append(slot.TooHardFor, p.user.ID)
 			}
 		}
-		slot.Targets = targetsFor(e, me, people, doing)
+		slot.Targets = targetsFor(i, me, people, doing, beside)
 		slot.Sharing = sharing(e, mode, me, slot.Targets)
 		list := me.alternatives(plan[i], e, doing, level)
 		up := level
@@ -386,7 +413,7 @@ func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout 
 			alt = mine.Shape(alt, plan[i].Sets, swaps)
 			swapped := slices.Clone(doing)
 			swapped[i] = alt
-			targets := targetsFor(alt, me, people, swapped)
+			targets := targetsFor(i, me, people, swapped, beside.swap(i, alt))
 			slot.Alternatives = append(slot.Alternatives, alternativeReply{alt.ID, a.Reason, alt.Sets, alt.RepMin, alt.RepMax, alt.RestSec, sharing(alt, mode, me, targets), false, targets})
 		}
 		out.Exercises = append(out.Exercises, slot)
@@ -401,7 +428,9 @@ func planWorkout(label, mode string, me lifter, people []lifter) plannedWorkout 
 			if how := out.Exercises[i].Sharing; how != nil {
 				seconds += training.SecondsShared(e, *how)
 			} else {
-				seconds += training.Seconds(e)
+				own := beside.at(i, e)
+				own.Sets = e.Sets
+				seconds += max(training.Seconds(e), training.Seconds(own))
 			}
 		}
 		return int(math.Round(float64(seconds) / 60))
@@ -427,7 +456,9 @@ func pairUp(slots []slotReply, doing []training.Exercise, people []lifter) [][2]
 	together := func(how *string) bool { return how == nil || *how == training.ShareEach }
 	fits := func(a, b training.Exercise, first, second []personTarget) bool {
 		for i, p := range people {
-			if !p.gear.CanPair(a, b, weightsOf(first[i]), weightsOf(second[i]), second[i].EasySet != nil) {
+			one, kg, _ := first[i].does(a)
+			two, then, easy := second[i].does(b)
+			if !p.gear.CanPair(one, two, kg, then, easy) {
 				return false
 			}
 		}
@@ -451,9 +482,9 @@ func pairUp(slots []slotReply, doing []training.Exercise, people []lifter) [][2]
 	return out
 }
 
-func weightsOf(t personTarget) []float64 {
-	kg := make([]float64, len(t.Target.Sets))
-	for i, set := range t.Target.Sets {
+func weightsOf(t targetReply) []float64 {
+	kg := make([]float64, len(t.Sets))
+	for i, set := range t.Sets {
 		if set.WeightKg != nil {
 			kg[i] = *set.WeightKg
 		}
@@ -476,28 +507,95 @@ func sharing(e training.Exercise, mode string, me lifter, targets []personTarget
 	return &how
 }
 
-// targetsFor gives each person's target. Only you see an offer or an increase to answer, never your partner's.
-func targetsFor(e training.Exercise, me lifter, people []lifter, workout []training.Exercise) []personTarget {
-	easy := training.EasySetFor(workout)[e.ID] && me.user.WarmUp
+// partnerSide is a partner's half of a workout, when only one of the two trains with equipment. Without a partner to fit, list is nil.
+type partnerSide struct {
+	label string
+	who   lifter
+	list  []training.Exercise // what they do in each place
+}
+
+func besides(label, mode string, people []lifter, doing []training.Exercise) partnerSide {
+	if mode != "separate" || people[0].bodyOnly(mode) == people[1].bodyOnly(mode) {
+		return partnerSide{}
+	}
+	side := partnerSide{label, people[1], slices.Clone(doing)}
+	side.who.gear.Items = side.who.planItems(side.who.record.Plan.BodyweightOnly)
+	// What both can do stays the same for both, unless they have their own version with equipment.
+	var open []int
+	for i, e := range doing {
+		if len(e.Equipment) > 0 || !side.who.bodyOnly(mode) {
+			open, side.list[i] = append(open, i), training.Exercise{}
+		}
+	}
+	for _, i := range open {
+		side = side.swap(i, doing[i])
+	}
+	return side
+}
+
+// at gives what the partner does in a place: their own version, or the exercise itself.
+func (b partnerSide) at(i int, e training.Exercise) training.Exercise {
+	if b.list == nil {
+		return e
+	}
+	return b.list[i]
+}
+
+// swap works out their side again for another exercise in one place.
+func (b partnerSide) swap(i int, lead training.Exercise) partnerSide {
+	if b.list == nil {
+		return b
+	}
+	var busy []string
+	for n, e := range b.list {
+		if n != i && e.ID != "" {
+			busy = append(busy, e.ID)
+		}
+	}
+	plan := b.who.record.Plan
+	own := plan.Instead(lead, b.label, b.who.record.Swaps, b.who.gear, b.who.user.Experience, busy)
+	own.Sets = lead.Sets
+	b.list = slices.Clone(b.list)
+	b.list[i] = plan.Beside(own)
+	return b
+}
+
+// targetsFor gives each person's target for one place in a workout. Only you see an offer or an increase to answer, never your partner's.
+func targetsFor(i int, me lifter, people []lifter, workout []training.Exercise, beside partnerSide) []personTarget {
+	e := workout[i]
+	easySet := func(p lifter, e training.Exercise, all []training.Exercise, t training.Target) *plannedSet {
+		if !me.user.WarmUp || !training.EasySetFor(all)[e.ID] {
+			return nil
+		}
+		kg := p.gear.EasySet(e, t.Sets[0].Weight)
+		if kg <= 0 {
+			return nil
+		}
+		set := replyPlanned(e, p.gear, training.Load{Weight: kg, Reps: 8})
+		return &set
+	}
+	partnerTarget := func(p lifter, e training.Exercise, t training.Target) targetReply {
+		out := replyTarget(e, p.gear, t)
+		out.EasierOffer, out.Increase = nil, nil
+		out.LastOutcome = training.Same // it can tell how a lift felt
+		if !p.shares {
+			out.LastTime = nil
+		}
+		return out
+	}
 	var out []personTarget
 	for _, p := range people {
-		if !p.isYou {
-			e = p.record.Plan.Beside(e)
+		if p.isYou {
+			t := p.target(e)
+			out = append(out, personTarget{UserID: p.user.ID, Target: replyTarget(e, p.gear, t), EasySet: easySet(p, e, workout, t)})
+			continue
 		}
+		e := p.record.Plan.Beside(e)
 		t := p.target(e)
-		one := personTarget{UserID: p.user.ID, Target: replyTarget(e, p.gear, t)}
-		if !p.isYou {
-			one.Target.EasierOffer, one.Target.Increase = nil, nil
-			one.Target.LastOutcome = training.Same // it can tell how a lift felt
-			if !p.shares {
-				one.Target.LastTime = nil
-			}
-		}
-		if easy {
-			if kg := p.gear.EasySet(e, t.Sets[0].Weight); kg > 0 {
-				set := replyPlanned(e, p.gear, training.Load{Weight: kg, Reps: 8})
-				one.EasySet = &set
-			}
+		one := personTarget{UserID: p.user.ID, Target: partnerTarget(p, e, t), EasySet: easySet(p, e, workout, t)}
+		if own := beside.at(i, e); own.ID != e.ID {
+			t := p.target(own)
+			one.Instead = &insteadReply{own.ID, own.RepMin, own.RepMax, own.RestSec, partnerTarget(p, own, t), easySet(p, own, beside.list, t)}
 		}
 		out = append(out, one)
 	}

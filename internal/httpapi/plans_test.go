@@ -482,3 +482,91 @@ func TestAPlanEach(t *testing.T) {
 		t.Error("too hard for themselves")
 	}
 }
+
+// One of two people trains with body weight only. Each does their own version, whoever holds the phone.
+func TestOneOfTwoWithoutEquipment(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	trip := with(answers("stay_fit", 30, "new"), "bodyweight_only", true)
+	kofi.accept(trip, kofi.draft(trip))
+	kofi.want(200, "PUT", "/v1/partner/sharing", obj{"workouts": true, "weight": false, "log_for_me": true, "meals": false})
+
+	// look checks every place of both workouts, and gives what the partner does in the first one.
+	look := func(me person, theyHaveKit bool) string {
+		got := me.want(200, "GET", "/v1/training?mode=separate", nil)
+		if got.get("people", 0, "bodyweight_only") != theyHaveKit || got.get("people", 1, "bodyweight_only") == theyHaveKit {
+			t.Errorf("people: %v", got.list("people"))
+		}
+		others := 0
+		check := func(lead string, targets []any) string {
+			if targets[0].(obj)["instead"] != nil {
+				t.Errorf("%s: something else for the person with the phone", lead)
+			}
+			does := lead
+			if own, ok := targets[1].(obj)["instead"].(obj); ok {
+				others++
+				does = own["exercise_id"].(string)
+				e, _ := training.ExerciseByID(does)
+				for _, set := range own["target"].(obj)["sets"].([]any) {
+					if (set.(obj)["weight_kg"] == nil) != e.IsBodyweight {
+						t.Errorf("%s: %v", does, set)
+					}
+				}
+				if mine, theirs := targets[0].(obj)["target"].(obj)["sets"].([]any), own["target"].(obj)["sets"].([]any); len(mine) != len(theirs) {
+					t.Errorf("%s: %d and %d sets", does, len(mine), len(theirs))
+				}
+			}
+			if e, _ := training.ExerciseByID(does); !theyHaveKit && len(e.Equipment) > 0 {
+				t.Errorf("%s with body weight only, next to %s", does, lead)
+			}
+			return does
+		}
+		for i := range got.list("workouts") {
+			seen := map[string]bool{}
+			for n := range got.list("workouts", i, "exercises") {
+				at := []any{"workouts", i, "exercises", n}
+				does := check(got.str(append(at, "exercise_id")...), got.list(append(at, "targets")...))
+				if seen[does] {
+					t.Errorf("%s twice", does)
+				}
+				seen[does] = true
+				for _, alt := range got.list(append(at, "alternatives")...) {
+					check(alt.(obj)["exercise_id"].(string), alt.(obj)["targets"].([]any))
+				}
+			}
+		}
+		if others == 0 {
+			t.Error("the same for both")
+		}
+		return got.str("workouts", 0, "exercises", 0, "targets", 1, "instead", "exercise_id")
+	}
+	squat := look(ama, false)
+	if got := look(kofi, true); got != "goblet_squat" {
+		t.Errorf("next to Kofi, Ama does %s", got)
+	}
+	// Sharing one pair needs both to lift it, so nothing changes there. It only says that the two differ.
+	if got := ama.want(200, "GET", "/v1/training?mode=shared", nil); got.get("people", 1, "bodyweight_only") != true || got.get("workouts", 0, "exercises", 0, "targets", 1, "instead") != nil {
+		t.Errorf("shared: %v", got.list("people"))
+	}
+	// Both halves are saved as they were done, and each counts for the next time.
+	a.later(time.Hour) // a partner's sets count from when they allowed it
+	w := a.finished("A", done("goblet_squat", 10, 10, 10, 10))
+	w["mode"], w["partner"] = "separate", obj{"user_id": kofi.id, "exercises": []obj{done(squat, 0, 15, 15, 15)}}
+	ama.save(uuid.NewString(), w)
+	if got := kofi.want(200, "GET", "/v1/workouts?limit=1", nil); got.str("workouts", 0, "exercises", 0, "exercise_id") != squat {
+		t.Errorf("Kofi's half: %s", got.Raw)
+	}
+	next := ama.want(200, "GET", "/v1/training?mode=separate", nil)
+	if last := next.list("workouts", 0, "exercises", 0, "targets", 1, "instead", "target", "last_time", "sets"); len(last) != 3 {
+		t.Errorf("Kofi's last time: %v", last)
+	}
+	// With body weight only for both, they do the same again.
+	ama.accept(trip, ama.draft(trip))
+	both := ama.want(200, "GET", "/v1/training?mode=separate", nil)
+	for n := range both.list("workouts", 0, "exercises") {
+		if both.get("workouts", 0, "exercises", n, "targets", 1, "instead") != nil {
+			t.Error("something else, when neither has equipment")
+		}
+	}
+}

@@ -168,3 +168,15 @@ export async function everySet(page) {
     await page.clock.fastForward(500);
   }
 }
+// Someone's plan with body weight only, which each person sets for themselves.
+export async function bodyOnly(who) {
+  const wishes = { goal: 'stay_fit', minutes: 30, workouts_a_week: 3, experience: 'new', leave_out: [], bodyweight_only: true };
+  const { workouts } = await who.api('POST', '/v1/training/plan/drafts', wishes);
+  await who.api('PUT', '/v1/training/plan', { ...wishes, workouts: workouts.map(w => ({ label: w.label, exercises: w.exercises.map(({ exercise_id, sets }) => ({ exercise_id, sets })) })) });
+}
+// Leaves the options of the workout open.
+export async function trainTogether(page) {
+  await tab(page, 'Train');
+  if (await page.getByRole('group', { name: 'Who is training' }).count() === 0) await page.locator('.hero-links .only-narrow').click();
+  await page.getByRole('group', { name: 'Who is training' }).getByRole('button', { name: 'Together' }).click();
+}

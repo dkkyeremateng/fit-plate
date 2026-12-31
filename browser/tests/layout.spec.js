@@ -1,12 +1,17 @@
 // Nothing may stick out at the side, on small phones, large ones and with the phone's largest text.
 import { randomUUID } from 'node:crypto';
-import { expect, next, tab, tap, test } from '../fitplate.js';
+import { bodyOnly, expect, next, tab, tap, test, trainTogether } from '../fitplate.js';
 
 const out = page => page.evaluate(() => {
   const wide = document.documentElement.clientWidth;
   if (document.documentElement.scrollWidth <= wide) return [];
   return [...document.querySelectorAll('#app *, .sheet *')].filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.right > wide + 1 || r.left < -1); }).slice(0, 5).map(el => `${el.tagName}.${el.className}: ${el.textContent.trim().slice(0, 40)}`);
 });
+
+// The largest text a phone can be set to.
+const bigText = (p, text) => p.addInitScript(size => {
+  if (size > 100) new MutationObserver(() => { const root = document.documentElement; if (root && root.style.fontSize !== `${16 * size / 100}px`) { root.style.fontSize = `${16 * size / 100}px`; root.classList.add('large-text'); } }).observe(document, { childList: true, subtree: true });
+}, text);
 
 for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844, 100], [390, 844, 200], [1280, 800, 100]]) {
   test(`${width} wide with ${text}% text`, async ({ ama, kofi, server, open }) => {
@@ -21,9 +26,7 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await kofi.api('PUT', `/v1/kitchen/meals/${theirs}/request`);
     await ama.did(4, 'A', { goblet_squat: [20, 12, 10] });
     await ama.did(2, 'B', { rdl: [9, 11, 10] });
-    const page = await open(ama, { viewport: { width, height }, before: p => p.addInitScript(size => {
-      if (size > 100) new MutationObserver(() => { const root = document.documentElement; if (root && root.style.fontSize !== `${16 * size / 100}px`) { root.style.fontSize = `${16 * size / 100}px`; root.classList.add('large-text'); } }).observe(document, { childList: true, subtree: true });
-    }, text) });
+    const page = await open(ama, { viewport: { width, height }, before: p => bigText(p, text) });
     const fits = async where => expect(await out(page), where).toEqual([]);
     const close = async () => { await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toBeHidden(); };
     const look = async (name, where = String(name)) => {
@@ -101,5 +104,32 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await tap(page, 'Change weight or reps for the next set');
     await tap(page, 'Go hands-free');
     await fits('hands-free');
+  });
+}
+
+// Two names, two exercises and two sets of buttons next to each other.
+for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844, 100], [844, 390, 100], [1280, 800, 100]]) {
+  test(`each their own version, ${width} wide with ${text}% text`, async ({ ama, kofi, server, open }) => {
+    server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+    await bodyOnly(kofi);
+    await kofi.api('PATCH', '/v1/me', { name: 'Nana Kwabena Asamoah-Boateng' });
+    const page = await open(ama, { viewport: { width, height }, before: p => bigText(p, text) });
+    const fits = async where => expect(await out(page), where).toEqual([]);
+    await trainTogether(page);
+    await fits('the options');
+    if (width < 1100) await tap(page, 'Done');
+    await fits('Train');
+    await tap(page, 'Start workout');
+    await fits('an exercise');
+    if (width < 1100) {
+      await tap(page, 'All exercises and sets');
+      await fits('the list');
+      await page.keyboard.press('Escape');
+    }
+    await tap(page, 'Go hands-free');
+    await fits('before a set');
+    await tap(page, 'More reps for Ama');
+    await tap(page, 'Start now');
+    await fits('a set');
   });
 }

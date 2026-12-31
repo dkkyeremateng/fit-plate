@@ -2364,7 +2364,7 @@ components:
             after_one_workout: { type: boolean, description: True when one hard workout was enough. }
     PersonTarget:
       type: object
-      required: [user_id, target, easy_set]
+      required: [user_id, target, easy_set, instead]
       properties:
         user_id: { $ref: '#/components/schemas/ID' }
         target: { $ref: '#/components/schemas/Target' }
@@ -2372,6 +2372,24 @@ components:
           nullable: true
           allOf: [{ $ref: '#/components/schemas/PlannedSet' }]
           description: A light set to do first. Don't log it.
+        instead:
+          type: object
+          nullable: true
+          description: |
+            What your partner does in this place, when only one of you trains with equipment. It has as many sets as the exercise
+            next to it. Show and log this one for them, and leave out their `target` and `easy_set` above. Always null for you, and
+            when `mode` isn't `separate`.
+          required: [exercise_id, rep_min, rep_max, rest_sec, target, easy_set]
+          properties:
+            exercise_id: { type: string }
+            rep_min: { type: integer }
+            rep_max: { type: integer }
+            rest_sec: { type: integer }
+            target: { $ref: '#/components/schemas/Target' }
+            easy_set:
+              nullable: true
+              allOf: [{ $ref: '#/components/schemas/PlannedSet' }]
+              description: A light set to do first. Don't log it.
     ExerciseChoice:
       type: object
       required: [exercise_id, hidden, note]
@@ -2475,12 +2493,13 @@ components:
           description: You first, then your partner when training together.
           items:
             type: object
-            required: [user_id, name, is_you, starts_lighter]
+            required: [user_id, name, is_you, starts_lighter, bodyweight_only]
             properties:
               user_id: { $ref: '#/components/schemas/ID' }
               name: { type: string }
               is_you: { type: boolean }
               starts_lighter: { type: boolean, description: 'Your partner has been away for 14 days or more and has not answered the offer of a lighter start, so their targets already are lighter. Always false for you: see `break_offer`.' }
+              bodyweight_only: { type: boolean, description: 'They train without equipment, because they chose to or, with a pair each, because they have none. When this differs between you, use `separate`: there is nothing to share.' }
         warm_up: { type: array, items: { type: string }, description: 'The `move` of each warm-up move to do, without what anyone training leaves out.' }
         workouts:
           type: array

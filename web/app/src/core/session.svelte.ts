@@ -14,7 +14,9 @@ export const view = $state<{ label: string | null; again: boolean; setup: boolea
 
 /* ---- Which workout ---- */
 export const canTrainTogether = () => !!data.partner?.can_log_for_them;
-export const wantedMode = () => data.choices.together && data.training.shared ? data.choices.sharing : 'solo';
+// One of you trains with body weight only and the other doesn't, so there is no pair to share.
+export const oneWithout = () => { const [me, them] = data.training.shared?.people || []; return !!them && !!me.bodyweight_only !== !!them.bodyweight_only; };
+export const wantedMode = () => data.choices.together && data.training.shared ? oneWithout() && data.training.separate ? 'separate' : data.choices.sharing : 'solo';
 export const nextLabel = () => data.done ? (data.done.label === 'A' ? 'B' : 'A') : data.training.solo?.next || 'A';
 export const doneToday = () => {
   const done = data.done || data.training.solo?.done_today;
@@ -82,7 +84,14 @@ export function trial<T>(way: Way | null, work: () => T): T {
 export const shortToday = () => data.draft ? data.draft.short || 0 : view.short?.day === today() ? view.short.minutes : 0;
 export const exercise = (id: string | null | undefined) => exercises().find(e => e.id === id)!;
 export const timed = (ex: Exercise) => ex.unit === 'seconds';
-export const targetOf = (ex: Exercise, p: string) => ex.targets.find(t => t.user_id === p)!;
+export const targetOf = (ex: Exercise, p: string) => { const t = ex.targets.find(t => t.user_id === p)!; return t.instead || t; };
+// What this person does in that place: the exercise, or their own version of it. Sets are kept under the exercise itself for both.
+export function doing(ex: Exercise, p: string): Exercise {
+  const own = ex.targets?.find(t => t.user_id === p)?.instead;
+  if (!own) return ex;
+  const { exercise_id: id, rep_min, rep_max, rest_sec } = own;
+  return { ...known(id), id, rep_min, rep_max, rest_sec, sets: ex.sets, targets: ex.targets, slot: ex.slot };
+}
 export const topOf = (ex: Exercise) => targetOf(ex, data.me!.id).target.sets[0].weight_kg || 0;
 
 /* ---- People ---- */
@@ -93,6 +102,8 @@ export const isMe = (p: string) => p === data.me?.id;
 export const nameOf = (p: string): string => (isMe(p) ? data.me!.name : workout().people.find(x => x.id === p)?.name || data.partner?.name) || 'Your partner';
 export const names = (list: string[]) => listWords(list.map(nameOf));
 export const other = (p: string) => lifters().find(x => x !== p) || p;
+// The versions that aren't the exercise itself, with whose they are.
+export const versions = (ex: Exercise) => lifters().map(p => ({ p, own: doing(ex, p) })).filter(x => x.own.id !== ex.id);
 
 /* ---- Sets ---- */
 const fresh = (ex: Exercise, p: string): Row[] => targetOf(ex, p).target.sets.slice(0, ex.sets).map(s => ({ weight: s.weight_kg ?? 0, reps: s.reps, goal: targetOf(ex, p).target.target_reps, done: false }));
@@ -159,13 +170,13 @@ export const after = (ex: Exercise | null, p: string) => ex && hasLeft(ex, other
 const listFor = (ex: Exercise, p: string): number[] => isMe(p) || isShared() ? ex.equipment.includes('kettlebell') ? data.gear.kettlebell_weights_kg : ex.equipment.includes('dumbbells') ? data.gear.dumbbell_weights_kg : [] : [];
 // The next weight that can really be loaded.
 export function stepWeight(ex: Exercise, p: string, weight: number, dir: number): number {
-  const own = listFor(ex, p), step = ex.equipment.includes('kettlebell') ? 4 : 0.5;
+  const lift = doing(ex, p), own = listFor(lift, p), step = lift.equipment.includes('kettlebell') ? 4 : 0.5;
   if (!own.length) return Math.min(300, Math.max(step, +(weight + dir * step).toFixed(2)));
   return (dir > 0 ? own.find(w => w > weight) : own.findLast(w => w < weight)) ?? weight;
 }
 // Plates for each end, or null when none are used.
 export function platesFor(ex: Exercise, p: string, weight: number): number[] | null {
-  if (!ex.equipment.includes('dumbbells')) return null;
+  if (!doing(ex, p).equipment.includes('dumbbells')) return null;
   if (isMe(p) || isShared()) return data.gear.plate_loads.find((l: any) => l.weight_kg === weight)?.end || null;
   const { target, easy_set } = targetOf(ex, p); // their own plates. Only the weights the API worked out are known here
   return [...target.sets, easy_set].find(s => s?.weight_kg === weight)?.plates_per_end || null;
@@ -187,14 +198,15 @@ export function newBest(ex: Exercise, p: string): Row | null {
 
 /* ---- Saving ---- */
 function logOf(p: string) {
-  return exercises().flatMap(ex => {
-    const rows = setsOf(ex, p), done = rows.filter(r => r.done);
-    if (!done.length) return [];
-    return [{
-      exercise_id: ex.id, felt: done.length === rows.length ? feltOf(ex, p) || null : null,
-      sets: done.map(r => ({ ...(ex.is_bodyweight ? {} : { weight_kg: r.weight }), reps: r.reps, target_reps: r.goal, guided: !!r.guided }))
-    }];
-  });
+  const list: { exercise_id: string; felt: string | null; sets: object[] }[] = [];
+  for (const ex of exercises()) {
+    const rows = setsOf(ex, p), done = rows.filter(r => r.done), { id, is_bodyweight } = doing(ex, p);
+    if (!done.length) continue;
+    const felt = done.length === rows.length ? feltOf(ex, p) || null : null, sets = done.map(r => ({ ...(is_bodyweight ? {} : { weight_kg: r.weight }), reps: r.reps, target_reps: r.goal, guided: !!r.guided }));
+    const had = list.find(x => x.exercise_id === id); // after swaps, their version can be the same in two places
+    if (had) Object.assign(had, { felt: felt || had.felt, sets: [...had.sets, ...sets].slice(0, 12) }); else list.push({ exercise_id: id, felt, sets });
+  }
+  return list;
 }
 // A phone whose clock was put back has a start that is still to come, which the API can't take.
 const rightClock = (d: Draft) => { if (Date.parse(d.started_at!) > Date.now()) d.started_at = new Date().toISOString(); };
@@ -259,10 +271,11 @@ export function finish() {
 }
 // Until the API has worked out the new targets, show what was just done.
 function carryOver() {
-  const done = Object.fromEntries(exercises().map(ex => [ex.id, Object.fromEntries(lifters().map(p => [p, setsOf(ex, p).filter(r => r.done)]))]));
+  const done: Record<string, Record<string, Row[]>> = {};
+  for (const ex of exercises()) for (const p of lifters()) (done[doing(ex, p).id] ||= {})[p] = setsOf(ex, p).filter(r => r.done);
   const every = Object.values(data.training).flatMap(t => t.workouts).flatMap(w => w.exercises).flatMap(s => [s, ...s.alternatives]);
-  for (const option of every) for (const { user_id, target } of option.targets) {
-    const rows = done[option.exercise_id]?.[user_id];
+  for (const option of every) for (const t of option.targets) for (const [id, target] of [[option.exercise_id, t.target], [t.instead?.exercise_id, t.instead?.target]]) {
+    const rows = done[id]?.[t.user_id];
     if (!rows?.length) continue;
     const loads = target.sets.map((_: any, i: number) => rows[i] || rows.at(-1)).map((r: Row) => ({ weight_kg: target.sets[0].weight_kg === null ? null : r.weight, reps: r.reps, plates_per_end: null }));
     Object.assign(target, { sets: loads, last_time: { workout_id: data.draft!.id, performed_on: today(), sets: rows.map(r => ({ weight_kg: r.weight || null, reps: r.reps })) }, increase: null, easier_offer: null });

@@ -6,7 +6,7 @@
   import { guideLost } from './core/follow.svelte';
   import { moves, stretches } from './core/pace.svelte';
   import { news, unchosen } from './core/partner.svelte';
-  import { exercises } from './core/session.svelte';
+  import { exercises, versions } from './core/session.svelte';
   import { inSetup } from './core/setup.svelte';
   import { data, sub } from './core/store.svelte';
   import { refresh } from './core/sync.svelte';
@@ -51,7 +51,7 @@
   // The workout was finished somewhere else, or no longer fits what is being led.
   $effect(() => { if (data.draft?.gone || guideLost()) untrack(() => checkDraft(guideLost)); });
   // The pictures of the next workout come ahead, so they are there without a connection too.
-  const ahead = $derived(setup || late ? [] : [...exercises().map(e => moveOf(e.id)), ...moves().map(m => m.move), ...(data.me!.cool_down ? stretches().map(m => m.move) : [])]);
+  const ahead = $derived(setup || late ? [] : [...exercises().flatMap(e => [e.id, ...versions(e).map(v => v.own.id)]).map(moveOf), ...moves().map(m => m.move), ...(data.me!.cool_down ? stretches().map(m => m.move) : [])]);
   $effect(() => { const list = ahead; untrack(() => list.forEach(move => wantSheet(move))); });
   const TABS: [Tab, IconName, string][] = [['today', 'day', 'Today'], ['workout', 'train', 'Train'], ['recovery', 'recovery', 'Recovery']];
   const WHOSE = $derived([['us', 'Together'], ['me', 'Just me'], ['partner', shortName(them || '')]] as [Whose, string][]);

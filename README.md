@@ -131,6 +131,12 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 4. `PUT /v1/partner/walks/{date}` saves a walk together, with the same permission as recording their sets.
 5. `DELETE /v1/partner` unlinks. Each person keeps their own data.
 
+**Training together** on one phone uses `GET /v1/training` with a `mode`:
+
+1. `bodyweight_only` in `people` says who trains without equipment: everyone whose plan says so, and in `separate` also people with nothing but a chair.
+2. When exactly one of the two does, ask with `mode=separate`. A target then has `instead` where the partner does their own version of the exercise: its id, reps, rest, weight and last time. Everything else stays as it is, so an app that doesn't know `instead` still works.
+3. Save each person's sets under the exercise they did. If someone does the same one in two places, put those sets together.
+
 **Workout plans** need a connection to make, and work offline once accepted:
 
 1. `GET /v1/training/plan` has the answers behind someone's workouts, and `offer` when new workouts make sense: equipment was added or removed, or six steady weeks have passed.

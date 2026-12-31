@@ -5,8 +5,8 @@ import { sheetOpen, toast, toTop, ui } from './ui.svelte';
 import { listWords, mmss, plural, reducedMotion } from './words';
 import { GAP, beep, buzz, chime, eachAwake, everySecond, hush, letSleep, openAudio, say, stayAwake } from './sound.svelte';
 import { clockOf, leadWith, phasesOf, variantName } from '../figures/clocks.svelte';
-import { EASY_SEC, breaks, coolSteps, cycleSec, moves, repSec, restAfter, twoSided, type Step } from './pace.svelte';
-import { after, changed, current, easySet, exercise, exercises, hasLeft, isDone, isShared, lifterFor, lifters, nameOf, nextRow, oneAtATime, other, platesFor, setsOf, sharing, straightOn, timed, together, upNext, workout } from './session.svelte';
+import { EASY_SEC, breaks, coolSteps, cycleSec, ledSharing, moves, repSec, restAfter, twoSided, type Step } from './pace.svelte';
+import { after, changed, current, doing, easySet, exercise, exercises, hasLeft, isDone, isShared, lifterFor, lifters, nameOf, nextRow, other, platesFor, setsOf, sharing, straightOn, timed, together, upNext, workout } from './session.svelte';
 import type { Done, Exercise } from './types';
 
 interface Turn { p: string; i: number }
@@ -98,12 +98,19 @@ export const pauseWarmUp = () => { led.warm!.paused = !led.warm!.paused; };
 let timer: any = 0;
 
 const ex = () => exercise(led.guide!.exId);
+// What is being led: the exercise, or someone's own version. Two people led by one count are both counting reps, or both holding.
+const acts = () => led.guide!.who.map(x => doing(ex(), x.p));
+const act = () => acts()[0];
+const cycle = () => Math.max(...acts().map(cycleSec)); // the slower one sets the pace
+const rep = () => Math.max(...acts().map(repSec));
+const sideWord = () => { const [a, ...rest] = acts(); return rest.every(b => a.per_side === b.per_side) ? a.per_side : 'side'; };
+const takesTurns = (e: Exercise) => ['turns', 'blocks'].includes(ledSharing(e) || '');
 const rowOf = (x: Turn) => setsOf(ex(), x.p)[x.i];
 const repsOf = (x: Turn): number => led.guide!.easy ? easyReps(x) : led.guide!.cap ?? rowOf(x).reps;
 const easyReps = (x: Turn) => easySet(ex(), x.p)?.reps ?? 8;
 const most = () => Math.max(...led.guide!.who.map(repsOf));
-const liftSec = () => timed(ex()) ? most() : most() * cycleSec(ex()) - (cycleSec(ex()) - repSec(ex()));
-const repsBy = (t: number) => timed(ex()) ? Math.floor(t) : Math.min(most(), Math.floor((t + cycleSec(ex()) - repSec(ex()) + 1e-6) / cycleSec(ex())));
+const liftSec = () => timed(act()) ? most() : most() * cycle() - (cycle() - rep());
+const repsBy = (t: number) => timed(act()) ? Math.floor(t) : Math.min(most(), Math.floor((t + cycle() - rep() + 1e-6) / cycle()));
 // Worked out each time, so a change to the countdown times counts at once.
 const breakSec = () => {
   const { last, swap, fresh, change, extra, straight } = led.guide!, own = breaks(), from = led.guide!.from && exercise(led.guide!.from);
@@ -121,7 +128,7 @@ export const plates = (x: Turn, easy = led.guide!.easy) => platesFor(ex(), x.p, 
 export const weightNow = (x: Turn) => weightFor(ex(), x, led.guide!.easy);
 // The dumbbells this person lifts with. Plates are tracked for each one, so a change is only called when one needs it.
 // In a shared pair, each person's name stands for one of the two.
-const bellsOf = (e: Exercise, p: string) => isShared() ? sharing(e) === 'each' ? [p] : lifters() : e.one_dumbbell ? [p] : [p, `${p} second`];
+const bellsOf = (e: Exercise, p: string) => isShared() ? sharing(e) === 'each' ? [p] : lifters() : doing(e, p).one_dumbbell ? [p] : [p, `${p} second`];
 const needsPlates = (e: Exercise, x: Turn, easy: boolean) => {
   const end = platesFor(e, x.p, weightFor(e, x, easy));
   return !!end && bellsOf(e, x.p).some(bell => led.guide!.loaded[bell] !== end.join());
@@ -133,7 +140,7 @@ function nextAct(want?: string) {
   const e = !now ? exercises().find(x => !isDone(x)) || null : stay ? now : upNext(now);
   if (!e) return null;
   let who = lifters().map(p => ({ p, i: nextRow(e, p) })).filter(x => x.i >= 0);
-  if (oneAtATime(e)) who = [who.find(x => x.p === lifterFor(e)) || who[0]];
+  if (takesTurns(e)) who = [who.find(x => x.p === lifterFor(e)) || who[0]];
   const light = who.filter(x => x.i === 0 && !led.guide!.eased.has(e.id + x.p) && easySet(e, x.p));
   return { e, who: light.length ? light : who, easy: light.length > 0 };
 }
@@ -142,29 +149,32 @@ function beginBreak(want?: string) {
   const next = nextAct(want), last = want ? null : led.guide!.last;
   if (!next) return beginEnd();
   const { e, who, easy } = next, same = last?.exId === e.id, change = who.some(x => needsPlates(e, x, easy));
-  const swap = same && !last.easy && sharing(e) === 'turns' && last.who[0].p !== who[0].p;
+  const swap = same && !last.easy && ledSharing(e) === 'turns' && last.who[0].p !== who[0].p;
   const straight = !!last && !last.easy && !same && straightOn(exercise(last.exId), who[0].p);
   // After a short set, aim for the bottom of the range again instead of repeating it.
-  if (!easy && !e.is_bodyweight) who.forEach(x => { const row = setsOf(e, x.p)[x.i]; if (!row.own) row.reps = Math.max(row.reps, Math.min(row.goal, e.rep_min)); });
+  if (!easy) who.forEach(x => { const row = setsOf(e, x.p)[x.i], { is_bodyweight, rep_min } = doing(e, x.p); if (!row.own && !is_bodyweight) row.reps = Math.max(row.reps, Math.min(row.goal, rep_min)); });
   Object.assign(led.guide!, { exId: e.id, who, easy, stage: 'break', t: 0, from: last?.exId || null, extra: 0, side: 0, cap: null, wait: 0, change, fresh: !same, swap, straight });
   workout().open = e.id;
-  Object.assign(clockOf(e.id), { sec: 0, paused: reducedMotion });
-  const people = together() ? `${listWords(who.map(x => nameOf(x.p)))}. ` : '';
-  say(`${last ? swap ? 'Swap. ' : straight ? 'Straight on. ' : 'Rest. ' : 'Get ready. '}${last ? 'Next, ' : ''}${people}${same && !last!.easy ? setWords() : `${moveName(e)}. ${spec(true)}`}. ${change ? loadWords() : ''}`);
+  acts().forEach(a => Object.assign(clockOf(a.id), { sec: 0, paused: reducedMotion }));
+  const people = together() ? `${listWords(who.map(x => nameOf(x.p)))}. ` : '', name = twoMoves() ? '' : `${moveName(act())}. `;
+  say(`${last ? swap ? 'Swap. ' : straight ? 'Straight on. ' : 'Rest. ' : 'Get ready. '}${last ? 'Next, ' : ''}${people}${same && !last!.easy ? setWords() : `${name}${spec(true)}`}. ${change ? loadWords() : ''}`);
 }
 export const setWords = () => led.guide!.easy ? 'an easy set' : `set ${led.guide!.who[0].i + 1} of ${setsOf(ex(), led.guide!.who[0].p).length}`;
+// Two people doing a version each, at the same time.
+export const twoMoves = () => new Set(acts().map(a => a.id)).size > 1;
 // "10 reps each side at 8 kg". Spoken, it says kilos.
+export function specOf(x: Turn, spoken = false) {
+  const e = doing(ex(), x.p), n = repsOf(x), weight = e.is_bodyweight ? 0 : weightNow(x);
+  return `${timed(e) ? plural(n, 'second') : `${plural(n, 'rep')}${e.per_side ? ` each ${e.per_side}` : ''}`}${weight ? ` at ${weight} ${spoken ? 'kilos' : 'kg'}` : ''}`;
+}
 export function spec(spoken = false) {
-  const e = ex(), one = (x: Turn) => {
-    const n = repsOf(x), weight = e.is_bodyweight ? 0 : weightNow(x);
-    return `${timed(e) ? plural(n, 'second') : `${plural(n, 'rep')}${e.per_side ? ` each ${e.per_side}` : ''}`}${weight ? ` at ${weight} ${spoken ? 'kilos' : 'kg'}` : ''}`;
-  };
+  const two = twoMoves(), one = (x: Turn) => `${two ? `${moveName(doing(ex(), x.p))}, ` : ''}${specOf(x, spoken)}`;
   const all = led.guide!.who.map(one), same = new Set(all).size === 1;
   return `${led.guide!.easy ? 'Easy set, ' : ''}${same ? all[0] : led.guide!.who.map((x, i) => `${nameOf(x.p)} ${all[i]}`).join(', ')}`;
 }
 const loadWords = () => led.guide!.who.filter(x => needsPlates(ex(), x, led.guide!.easy)).map(x => {
   const end = plates(x)!, sizes = [...new Set(end)].map(kg => { const n = end.filter(y => y === kg).length; return `${['', 'one', 'two', 'three', 'four'][n] || n} ${kg} kilo plate${n > 1 ? 's' : ''}`; });
-  return `${led.guide!.who.length > 1 ? `${nameOf(x.p)}, ` : ''}load ${listWords(sizes)} on each end${ex().one_dumbbell ? '' : ' of both dumbbells'}.`;
+  return `${led.guide!.who.length > 1 ? `${nameOf(x.p)}, ` : ''}load ${listWords(sizes)} on each end${doing(ex(), x.p).one_dumbbell ? '' : ' of both dumbbells'}.`;
 }).join(' ');
 
 function beginLift() {
@@ -174,7 +184,7 @@ function beginLift() {
     if (end) bellsOf(e, x.p).forEach(bell => { led.guide!.loaded[bell] = end.join(); });
   });
   Object.assign(led.guide!, { stage: 'lift', t: 0, wait: 0 });
-  Object.assign(clockOf(e.id), { sec: 0, paused: reducedMotion });
+  acts().forEach(a => Object.assign(clockOf(a.id), { sec: 0, paused: reducedMotion }));
   beep(990, 0.35);
   if (!led.guide!.side) buzz(); // the rest is over
   say(!led.guide!.side && together() && who.length === 1 ? `${nameOf(who[0].p)}, go` : 'Go');
@@ -185,9 +195,9 @@ function beginLift() {
 function endLift(n?: number) {
   const e = ex(), { who, easy, side } = led.guide!;
   if (n !== undefined) led.guide!.cap = n;
-  if (twoSided(e) && side === 0) {
+  if (twoSided(act()) && side === 0) {
     Object.assign(led.guide!, { stage: 'side', side: 1, t: 0, wait: 0 });
-    say(`Switch ${e.per_side}s`);
+    say(`Switch ${sideWord()}s`);
     return;
   }
   if (easy) who.forEach(x => led.guide!.eased.add(e.id + x.p));
@@ -199,7 +209,7 @@ function endLift(n?: number) {
     });
     // Hand over the dumbbells.
     const p = who[0].p;
-    if (sharing(e) === 'turns') workout().turn = after(e, p);
+    if (ledSharing(e) === 'turns') workout().turn = after(e, p);
     if (sharing(e) === 'blocks') workout().turn = hasLeft(e, p) ? p : other(p);
     changed();
   }
@@ -235,7 +245,7 @@ function tick() {
   if (led.guide!.stage === 'break' && unseen) led.guide!.t = Math.min(led.guide!.t, Math.max(0, len - COUNT_IN - 1)); // the next set waits for you
   if (led.guide!.stage === 'end' && sheetOpen()) led.guide!.t = before;
   const passed = (left: number) => len - before > left && len - led.guide!.t <= left;
-  if (led.guide!.stage === 'lift' && !timed(ex())) {
+  if (led.guide!.stage === 'lift' && !timed(act())) {
     const n = repsBy(led.guide!.t);
     if (n > repsBy(before)) {
       const stop = led.guide!.who.filter(x => repsOf(x) === n && n < most()).map(x => nameOf(x.p));
@@ -257,13 +267,15 @@ function tick() {
 
 // Where the figure should be, so it moves exactly with the count. null lets it play freely.
 leadWith((id: string) => {
-  if (!led.guide || led.guide!.exId !== id || ui.tab !== 'workout' || led.guide!.stage === 'end') return null;
+  if (!led.guide?.exId || ui.tab !== 'workout' || led.guide.stage === 'end') return null;
+  const e = ex() && acts().find(a => a.id === id);
+  if (!e) return null;
   if (led.guide!.stage === 'break') return led.guide!.fresh && settling() ? null : 0;
   if (led.guide!.stage !== 'lift') return 0;
-  const e = ex(), running = !led.guide!.paused && !(led.guide!.wait > 0) && !away();
+  const running = !led.guide!.paused && !(led.guide!.wait > 0) && !away();
   const t = Math.min(liftSec(), led.guide!.t + (running ? Math.max(0, Date.now() - led.guide!.at) / 1000 : 0));
   if (timed(e)) return t;
-  const into = t % cycleSec(e);
+  const into = t % cycle();
   return into >= repSec(e) || t >= liftSec() ? 0 : into;
 });
 
@@ -271,13 +283,13 @@ leadWith((id: string) => {
 export function guideNow(): { big: number; small: string; word: string } {
   const { stage, t, wait, paused } = led.guide!, left = Math.max(0, Math.ceil(length() - t - 1e-6)), secs = (word: string) => ({ big: left, small: 'seconds', word });
   if (stage === 'end') return secs(paused ? 'Paused' : 'Saving your workout soon');
-  const e = ex(), counting = stage === 'lift' && !timed(e);
+  const e = act(), counting = stage === 'lift' && !timed(e);
   if (paused) return counting ? { big: repsBy(t), small: `of ${most()}`, word: 'Paused' } : secs('Paused');
-  if (stage === 'side') return secs(`Switch ${e.per_side}s`);
+  if (stage === 'side') return secs(`Switch ${sideWord()}s`);
   if (stage === 'break') return secs(left <= READY ? 'Get in position' : led.guide!.change ? 'Change the plates' : led.guide!.from ? led.guide!.swap ? 'Swap over' : led.guide!.straight ? 'Straight on' : 'Rest' : 'Get ready');
   if (wait > 0) return { big: Math.ceil(wait), small: 'seconds', word: 'Carry on in' };
   if (timed(e)) return secs('Hold');
-  let into = t % cycleSec(e), i = 0;
+  let into = t % cycle(), i = 0;
   const phases = phasesOf(e.id), done = repsBy(t);
   while (i < phases.length && into >= phases[i][1]) into -= phases[i++][1];
   return { big: Math.min(most(), i < phases.length ? done + 1 : done), small: `of ${most()}`, word: i < phases.length ? phases[i][0] : 'Breathe' };
@@ -326,14 +338,20 @@ export function guideNext() {
   led.guide!.paused = false;
   if (led.guide!.stage !== 'lift') return beginLift();
   const n = repsBy(led.guide!.t);
-  if (n < 1) return toast(timed(ex()) ? 'Hold for a second first' : 'Finish one rep first');
+  if (n < 1) return toast(timed(act()) ? 'Hold for a second first' : 'Finish one rep first');
   endLift(n);
 }
 export const guideLonger = () => { led.guide!.extra += 15; };
+// More or fewer reps for one person, before a set. The rest of their sets follow, and it is what they aim for from now on.
+export function planReps({ p, i }: Turn, dir: number) {
+  const rows = setsOf(ex(), p), reps = Math.min(600, Math.max(1, rows[i].reps + dir * (timed(doing(ex(), p)) ? 5 : 1)));
+  rows.slice(i).forEach(r => { if (!r.done) Object.assign(r, { reps, goal: reps, own: true }); });
+  changed();
+}
 // Put the last set right, without stopping.
 export function fixLast(p: string, dir: number) {
   const last = led.guide!.last!, e = exercise(last.exId), row = setsOf(e, p)[last.who.find(x => x.p === p)!.i];
-  row.reps = Math.max(1, row.reps + dir * (timed(e) ? 5 : 1));
+  row.reps = Math.max(1, row.reps + dir * (timed(doing(e, p)) ? 5 : 1));
   row.guided = false;
   changed();
 }

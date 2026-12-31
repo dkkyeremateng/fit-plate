@@ -1,6 +1,6 @@
 // In a gym without a signal. Everything in a workout works, and it is sent later.
 import { randomUUID } from 'node:crypto';
-import { card, everySet, expect, next, says, setsDone, tab, tap, test } from '../fitplate.js';
+import { bodyOnly, card, everySet, expect, next, says, setsDone, tab, tap, test, trainTogether } from '../fitplate.js';
 
 // Once the app has its copy on the phone.
 async function loseConnection(page) {
@@ -85,6 +85,35 @@ test('a phone with data from before things could be added for everyone opens as 
   await page.getByRole('dialog').getByRole('button', { name: /^Auntie's okro stew/ }).click();
   await expect(page.getByRole('heading', { name: 'Add it for everyone?' })).toBeVisible();
 });
+
+for (const old of [false, true]) {
+  test(`each their own version without a signal${old ? ', on a phone from before there were any' : ''}`, async ({ ama, kofi, server, open }) => {
+    server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+    await bodyOnly(kofi);
+    const page = await open(ama);
+    await trainTogether(page);
+    await expect(page.getByRole('dialog').getByText(/your own version/)).toBeVisible();
+    await tap(page, 'Done');
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+    if (old) await page.evaluate(() => {
+      const strip = x => { if (x && typeof x === 'object') { delete x.instead; delete x.bodyweight_only; Object.values(x).forEach(strip); } };
+      for (const key of Object.keys(localStorage).filter(k => k.startsWith('fitplate:'))) {
+        try { const kept = JSON.parse(localStorage.getItem(key)); strip(kept); localStorage.setItem(key, JSON.stringify(kept)); } catch { /* not ours */ }
+      }
+    });
+    await page.context().setOffline(true);
+    await page.reload();
+    await tap(page, 'Start workout');
+    await expect(page.getByRole('heading', { name: 'Dumbbell Goblet Squat' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bodyweight Squat' })).toHaveCount(old ? 0 : 1);
+    await next(page, 'Kofi: Set 1 done');
+    await tap(page, 'All exercises and sets');
+    await page.getByRole('dialog', { name: 'This workout' }).getByRole('button', { name: 'Finish workout', exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Finish workout' }).click();
+    await page.context().setOffline(false);
+    await expect.poll(async () => (await kofi.history())[0]?.exercises.map(e => e.exercise_id)).toEqual([old ? 'goblet_squat' : 'air_squat']);
+  });
+}
 
 test('a phone with data from before there was a market opens as usual', async ({ ama, open }) => {
   const page = await open(ama);

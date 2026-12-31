@@ -8,7 +8,7 @@ import { plural } from './words';
 import { letSleep, openAudio, say, stayAwake } from './sound.svelte';
 import { breaks, restAfter, stretches } from './pace.svelte';
 import { felt, finishWith, guideTo, led, startCoolDown, startGuide, startWarmUp, stopGuide, stopWarmUp } from './follow.svelte';
-import { allRows, changed, current, doneToday, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nameOf, nextUp, oneAtATime, other, pairOf, rebuild, restart, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.svelte';
+import { allRows, changed, current, doing, doneToday, drop, exercise, exercises, finish, hasLeft, isDone, lifters, nameOf, nextUp, oneAtATime, other, pairOf, rebuild, restart, setsOf, sharing, start, stepWeight, straightOn, timed, together, underWay, upNext, useTarget, view, workout } from './session.svelte';
 import { clock, handOver, rest, startRest, stopClock, stopRest, whenRested } from './timers.svelte';
 
 // Bring the next thing to tap into view. A new exercise shows from the top, so you see what it is.
@@ -117,7 +117,7 @@ export function adjustSet(id: string, i: number, field: 'weight' | 'reps', dir: 
     const weight = stepWeight(ex, p, rows[i].weight, dir);
     rows.slice(i).forEach(r => { if (!r.done) r.weight = weight; }); // the later sets follow, so you only dial it in once
   } else {
-    rows[i].reps = Math.min(600, Math.max(1, rows[i].reps + dir * (timed(ex) ? 5 : 1)));
+    rows[i].reps = Math.min(600, Math.max(1, rows[i].reps + dir * (timed(doing(ex, p)) ? 5 : 1)));
     rows[i].own = true; // chosen by hand
   }
   changed();

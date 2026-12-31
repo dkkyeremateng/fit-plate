@@ -1,5 +1,5 @@
 // Two accounts. Nobody may see more than the other person chose to share.
-import { account, card, expect, next, openRow, question, says, session, tab, tap, test } from '../fitplate.js';
+import { account, bodyOnly, card, dock, expect, next, openRow, question, says, session, tab, tap, test, trainTogether } from '../fitplate.js';
 
 const sharing = async page => { await account(page); await openRow(page, 'Partner and sharing'); };
 
@@ -52,6 +52,70 @@ test('training together on one phone', async ({ ama, kofi, server, open }) => {
   await says(page, 'Workout saved');
   for (const who of [ama, kofi]) await expect.poll(async () => (await who.history())[0]?.exercises.map(e => e.sets.length)).toEqual([1]);
 });
+
+const saved = async who => (await who.history())[0]?.exercises.map(e => [e.exercise_id, e.sets.map(s => [s.reps, s.target_reps])]);
+const finish = async page => {
+  await session(page, 'Finish workout');
+  await question(page).getByRole('button', { name: 'Finish workout' }).click();
+  await says(page, 'Workout saved');
+};
+
+test('each their own reps, hands-free', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+  await ama.api('PATCH', '/v1/me', { follow_along: true });
+  const page = await open(ama, { reducedMotion: 'reduce' });
+  await trainTogether(page);
+  await page.getByRole('group', { name: 'Dumbbells' }).getByRole('button', { name: 'A pair each' }).click();
+  await tap(page, 'Done');
+  await tap(page, 'Start workout');
+  const plan = page.locator('.p-plan .fix');
+  await expect(plan).toHaveCount(2);
+  const was = await Promise.all([0, 1].map(async i => Number(/(\d+) reps/.exec(await plan.nth(i).textContent())[1])));
+  await tap(page, 'Fewer reps for Ama');
+  await tap(page, 'Fewer reps for Ama');
+  await tap(page, 'More reps for Kofi');
+  const now = [was[0] - 2, was[1] + 1];
+  for (const i of [0, 1]) await expect(plan.nth(i)).toContainText(`${now[i]} reps`);
+  await tap(page, 'Start now');
+  for (let i = 0; i < 20 && !await page.getByText(/^Set 2 of 3/).isVisible(); i++) await page.clock.runFor(10_000);
+  // The next set starts from what they chose.
+  for (const i of [0, 1]) await expect(plan.nth(i)).toContainText(`${now[i]} reps`);
+  await finish(page);
+  for (const [i, who] of [ama, kofi].entries()) await expect.poll(() => saved(who)).toEqual([['goblet_squat', [[now[i], now[i]]]]]);
+});
+
+test('choosing the reps when training alone, hands-free', async ({ ama, open }) => {
+  await ama.api('PATCH', '/v1/me', { follow_along: true });
+  const page = await open(ama, { reducedMotion: 'reduce' });
+  await tap(page, 'Start workout');
+  const plan = page.locator('.p-plan .fix'), was = Number(/(\d+) reps/.exec(await plan.textContent())[1]);
+  await tap(page, 'More reps for your next set');
+  await expect(plan).toContainText(`${was + 1} reps`);
+  await tap(page, 'Start now');
+  await expect(page.locator('#guide-small')).toHaveText(`of ${was + 1}`);
+});
+
+for (const mine of [false, true]) {
+  test(`${mine ? 'the phone\'s owner' : 'a partner'} on body weight only, and equipment for the other`, async ({ ama, kofi, server, open }) => {
+    server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+    await bodyOnly(mine ? ama : kofi);
+    const page = await open(ama), kit = mine ? kofi : ama, light = mine ? ama : kofi;
+    await trainTogether(page);
+    await expect(page.getByRole('dialog').getByText(/so you each get your own version of an exercise/)).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Dumbbells' })).toHaveCount(0); // nothing to share
+    await tap(page, 'Done');
+    await tap(page, 'Start workout');
+    await expect(page.getByRole('heading', { name: 'Dumbbell Goblet Squat' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Bodyweight Squat' })).toBeVisible();
+    await expect(page.locator(`[data-active-set] .p-num`)).toHaveCount(3); // reps for both, weight for one
+    await dock(page).getByRole('button', { name: 'Ama: Set 1 done' }).click();
+    await next(page, 'Kofi: Set 1 done');
+    await finish(page);
+    await expect.poll(async () => (await saved(kit))?.map(e => [e[0], e[1].length])).toEqual([['goblet_squat', 1]]);
+    await expect.poll(async () => (await saved(light))?.map(e => [e[0], e[1].length])).toEqual([['air_squat', 1]]);
+    expect((await light.history())[0].exercises[0].sets[0].weight_kg).toBeNull();
+  });
+}
 
 test('sending one workout, and a cheer back', async ({ ama, kofi, server, open }) => {
   server.run('partner', 'link', ama.email, kofi.email);
