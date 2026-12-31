@@ -23,7 +23,7 @@
   <button type="button" onclick={unlinkPartner} class="btn danger">Unlink from {name}</button>
 {:else if data.invite}
   <section class="slab"><h3>{code ? 'Send this code to your partner' : 'Your invite is open'}</h3>
-    {#if code}<p class="code fig tab">{code}</p><p class="muted">They sign in to their own FitPlate and enter it under Your account, Partner and sharing. It works once, until {niceDay(data.invite.expires_at.slice(0, 10))}.</p><button type="button" onclick={copyInvite} class="btn">Copy code</button>
+    {#if code}<p class="code fig tab">{code}</p><p class="muted">They sign in to their own FitPlate and enter it under Settings, Partner and sharing. It works once, until {niceDay(data.invite.expires_at.slice(0, 10))}.</p><button type="button" onclick={copyInvite} class="btn">Copy code</button>
     {:else}<p class="muted">The code is only on the phone it was made on. Cancel it to make a new one.</p>{/if}
     {@render trouble()}<button type="button" onclick={cancelInvite} disabled={linking.busy} class="btn quiet">Cancel invite</button></section>
 {:else if linking.step === 'invite'}

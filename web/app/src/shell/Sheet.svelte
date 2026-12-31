@@ -4,6 +4,7 @@
   import Account from '../account/Account.svelte';
   import Install from '../account/Install.svelte';
   import Invites from '../account/Invites.svelte';
+  import Name from '../account/Name.svelte';
   import Password from '../account/Password.svelte';
   import Privacy from '../account/Privacy.svelte';
   import Reminders from '../account/Reminders.svelte';
@@ -33,13 +34,15 @@
   import Basics from '../market/Basics.svelte';
   import Keep from '../market/Keep.svelte';
   import Stock from '../market/Stock.svelte';
+  import FoodPart from '../meals/FoodPart.svelte';
   import FoodSheet from '../meals/FoodSheet.svelte';
   import OwnSheet from '../meals/OwnSheet.svelte';
   import Options from '../train/Options.svelte';
-  // What is inside, and the colour of the top.
-  const INSIDE: Record<string, [Component, string?]> = {
-    account: [Account, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], reminders: [Reminders, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
-    add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
+  // What is inside, and the colour of the top. It gets the id of its sheet, for the few that serve more than one.
+  const INSIDE: Record<string, [Component<any>, string?]> = {
+    account: [Account, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], name: [Name, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], reminders: [Reminders, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
+    add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], routine: [Options, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
+    food_health: [FoodPart, 'tang'], food_calories: [FoodPart, 'tang'], food_times: [FoodPart, 'tang'], food_home: [FoodPart, 'tang'], food_eating: [FoodPart, 'tang'], food_fasting: [FoodPart, 'tang'],
     basics: [Basics, 'tang'], keep: [Keep, 'tang'], stock: [Stock, 'tang'],
     block: [Block], cooking: [Cooking, 'tang'], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], log: [Log, 'tang'], own: [OwnSheet, 'tang'], picker: [Picker, 'tang'],
     partner: [Partner, 'berry'], plus: [Plus], waist: [Waist], weights: [Weights]
@@ -56,4 +59,4 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
 <div id={sheet.id} role="dialog" aria-modal="true" aria-labelledby="{sheet.id}-title" class={['sheet', { pop: sheet.pop, bare: sheet.id === 'block' }]} data-tone={sheet.tone || tone} onclick={event => { if (event.target === event.currentTarget) closeTopSheet(); }} {@attach holdFocus('.sheet-head .link')}><div class="sheet-panel">
   <div class="sheet-head"><h2 id="{sheet.id}-title">{sheet.title}</h2><button type="button" onclick={() => leaveSheet(sheet)} class="link">{sheet.close}</button></div>
-  <div class="sheet-body"><Inside /></div></div></div>
+  <div class="sheet-body"><Inside id={sheet.id} /></div></div></div>

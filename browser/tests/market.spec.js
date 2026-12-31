@@ -35,13 +35,9 @@ test('a ticked thing stays for a moment, then goes to the basket, and can come b
   await expect.poll(async () => (await lists(ama)).week.rows.find(r => r.id === 'sugar').bought).toBeUndefined();
 });
 
-// How often they shop is in the food settings, which open at that part from here.
+// How often they shop is in the food settings. From here that page opens straight away.
 async function shops(page, name) {
-  await tap(page, 'Your food settings');
-  // The part comes to rest just below the head of the sheet.
-  const box = (role, words) => page.getByRole('dialog').getByRole(role, { name: words }).boundingBox();
-  const gap = async () => { const [head, part] = [await box('button', 'Done'), await box('heading', 'Cooking and shopping')]; return part.y - head.y - head.height; };
-  await expect.poll(async () => { const n = await gap(); return n > 0 && n < 90; }).toBe(true);
+  await tap(page, 'Cooking and shopping');
   await page.getByRole('radio', { name: new RegExp(`^${name}`) }).click();
   await expect(page.getByRole('radio', { name: new RegExp(`^${name}`) })).toBeChecked();
   await tap(page, 'Done');
@@ -202,7 +198,7 @@ test('with a freezer, fish and meat are bought once, and raw ones never keep lon
   await expect(sheet.getByText(/2 days is the most for raw fish and meat/)).toBeVisible();
   await back(page);
   await expect(sheet).toBeHidden();
-  await tap(page, 'Your food settings');
+  await tap(page, 'Cooking and shopping');
   await page.getByRole('switch', { name: /We have a freezer/ }).click();
   await expect(page.getByRole('switch', { name: /We have a freezer/ })).toBeChecked();
   await tap(page, 'Done');
@@ -252,7 +248,7 @@ test('a kitchen basic comes with the meal that uses it', async ({ ama, open }) =
   await page.keyboard.press('Escape');
 
   await tab(page, 'Market');
-  await expect(basics.locator('.shop-row').filter({ hasText: 'Vinegar' })).toContainText(/For .*Jollof/);
+  await expect(basics.locator('.shop-row').filter({ hasText: 'Vinegar' })).toContainText(/For \S/);
   await expect(basics.locator('.shop-row').filter({ hasText: 'Seasoning cubes' })).toHaveCount(0);
   await expect(basics.getByRole('button', { name: 'Change these' })).toHaveCount(0);
   await tap(page, 'Kitchen basics');

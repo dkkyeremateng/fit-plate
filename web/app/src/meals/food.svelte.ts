@@ -1,10 +1,10 @@
-// Your food settings: your health answer, calories, meal times, how often you cook and shop, what you eat and don't eat, and fasting. All on one sheet, or step by step the first time.
+// Your food settings: your health answer, calories, meal times, how often you cook and shop, what you eat and don't eat, and fasting. A list of pages, or step by step the first time.
 import { call, why } from '../core/api';
 import { library } from '../core/food.svelte';
 import { change, doneAsking, lowWeight, setMeals, settings } from '../core/meals.svelte';
 import { trend, myDays } from '../core/progress.svelte';
 import { today } from '../core/store.svelte';
-import { ask, bring, closeSheet, nameSheet, openSheet, startAt, toast } from '../core/ui.svelte';
+import { ask, bring, closeSheet, nameSheet, openSheet, toast, ui } from '../core/ui.svelte';
 
 export type Section = 'health' | 'calories' | 'times' | 'home' | 'eating' | 'fasting';
 interface Body { sex: string | null; birth_year: number | null; height_cm: number | null; weight_kg: number | null; activity: string | null; weight_goal: string }
@@ -23,10 +23,37 @@ const start = (): Food => {
 };
 export const food = $state<{ now: Food | null }>({ now: null });
 
-export function openFood(at?: Section | 'steps') {
-  food.now = { ...start(), step: at === 'steps' ? 0 : -1 };
-  openSheet('food', { title: at === 'steps' ? steps()[0][1] : 'Your food settings', close: at === 'steps' ? 'Later' : 'Done', onClose() { food.now = null; } });
-  if (at && at !== 'steps') startAt('food', `food-${at}`);
+// The list, or step by step.
+export function openFood(at?: 'steps') {
+  food.now = { ...start(), step: at ? 0 : -1 };
+  openSheet('food', { title: at ? steps()[0][1] : 'Your food settings', close: at ? 'Later' : 'Done', onClose: ended });
+}
+// One page of it, from the list or from anywhere else. A page can open another one on top, and keeps its ticks.
+export const PAGES: Record<Section, string> = { health: 'Health', calories: 'Daily calories', times: 'Meals in a day', home: 'Cooking and shopping', eating: 'What you eat', fasting: 'Fasting' };
+export function openPage(at: Section) {
+  food.now ||= start();
+  const id = `food_${at}`;
+  openSheet(id, {
+    title: PAGES[at], close: 'Done',
+    // Ticks that were never saved would be lost without a word.
+    stay() {
+      const save = !food.now ? null : at === 'eating' && eatingChanged() && !planBlocked() ? useEating : at === 'fasting' && fastChanged() && !fastBlocked() ? () => useFast(leave) : null, leave = () => closeSheet(id);
+      if (!save) return false;
+      ask({ title: 'Save your changes?', body: at === 'eating' ? 'You changed what you eat, and it is not saved yet.' : 'You changed your fasting hours, and they are not saved yet.', yes: 'Save', no: "Don't save", closes: true, onYes: async () => { if (await save() === true) leave(); }, onNo: leave });
+      return true;
+    },
+    onClose() {
+      if (!ended()) return;
+      const { body, plans, avoid, fast, from } = start();
+      Object.assign(food.now!, at === 'eating' ? { plans, avoid } : at === 'fasting' ? { fast, from } : at === 'calories' ? { body, answer: null, why: '', wrong: '' } : {});
+    }
+  });
+}
+// The answers go once nothing of it is open. Says if something still is.
+function ended() {
+  const open = ui.sheets.some(s => s.id.startsWith('food'));
+  if (!open) food.now = null;
+  return open;
 }
 
 /* ---- Step by step ---- */

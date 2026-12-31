@@ -46,6 +46,11 @@ func TestEveryFileIsThereAndKeptOffline(t *testing.T) {
 	if strings.Contains(worker, "__") {
 		t.Error("the worker still has blanks")
 	}
+	// The app compares these two to see if there is a newer one.
+	kept := regexp.MustCompile(`fitplate-([0-9a-f]{16})`).FindStringSubmatch(worker)
+	if len(kept) == 0 || !strings.Contains(get(t, "/").Body.String(), `<meta name="version" content="`+kept[1]+`" />`) {
+		t.Error("the page doesn't have the version of the worker")
+	}
 	all, _ := site()
 	link := regexp.MustCompile(`(?:src|href)="(/[\w./-]+)"|"src": "(/[\w./-]+)"|url\((/[\w./-]+)\)`)
 	for name, f := range all {

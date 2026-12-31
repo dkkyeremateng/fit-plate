@@ -4,7 +4,7 @@
   import { loggedWords, logsOn, numbers, plannedOn, platesOn, settings, target, total } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import { listWords, plural } from '../core/words';
-  import { openFood } from './food.svelte';
+  import { openPage } from './food.svelte';
   let { day }: { day: string } = $props();
   const plates = $derived(platesOn(day)), eaten = $derived(logsOn(day)), planKcal = $derived(total(plates, 'kcal')), kcal = $derived(total(eaten, 'kcal')), planProtein = $derived(total(plates, 'protein_g')), protein = $derived(total(eaten, 'protein_g'));
   const goal = $derived(target()), blank = $derived(eaten.filter(l => l.kcal === null).length), unknown = $derived(eaten.filter(l => l.protein_g === null || l.carbs_g === null || (l.fat_g ?? null) === null).length), gap = $derived(goal ? goal - planKcal : 0);
@@ -31,6 +31,6 @@
     {:else}<p>These are standard portions, about <b>{planKcal} kcal</b> in all. Work out your calories to get portions that fit you.</p>{/if}
     {#if part}<p class="sm muted">Some food values of {part} aren't known, so these figures are too low.</p>{/if}
     {#if limit && carbs > limit}<p class="note">That is over {limit} g of carbs. Swap a meal or have fewer in a day.</p>{/if}
-    {#if !goal}<button type="button" onclick={() => openFood('calories')} class="btn soft">Work out your calories</button>{/if}
+    {#if !goal}<button type="button" onclick={() => openPage('calories')} class="btn soft">Work out your calories</button>{/if}
   {/if}
 </section>

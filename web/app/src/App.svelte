@@ -27,7 +27,7 @@
   import { openPlus } from './sheets/Plus.svelte';
   import Market from './market/Market.svelte';
   import Which from './market/Which.svelte';
-  import { openFood } from './meals/food.svelte';
+  import { openFood, openPage } from './meals/food.svelte';
   import Meals from './meals/Meals.svelte';
   import Recovery from './recovery/Recovery.svelte';
   import Today from './today/Today.svelte';
@@ -41,7 +41,7 @@
   import Sheet from './shell/Sheet.svelte';
   import Strips from './shell/Strips.svelte';
 
-  const setup = $derived(outside() || inSetup()), focus = $derived(focused()), late = $derived(slow()), top = $derived(head()), them = $derived(data.partner?.name), account = $derived(`Your account${toCheck() ? `, ${toCheck()} to check` : ''}`);
+  const setup = $derived(outside() || inSetup()), focus = $derived(focused()), late = $derived(slow()), top = $derived(head()), them = $derived(data.partner?.name), account = $derived(`Settings${toCheck() ? `, ${toCheck()} to check` : ''}`);
   const tab = $derived(setup ? 'setup' : ui.tab), theirs = $derived(ui.tab === 'progress' && !setup && whose() === 'partner'), dot = $derived(news() || newCheer() || newShare() ? 'New from your partner' : unchosen() ? 'Choose what to share' : '');
   let opening = $state(false);
   $effect(() => {
@@ -84,7 +84,7 @@
       <div class="grow"><p id="page-sub">{top[0]}</p><h1 id="page-title" tabindex="-1">{top[1]}</h1></div>
       <div id="top-do" class="top-do">{#if tab === 'progress' && them && !late}<div role="group" aria-label="Whose progress" class="food-tabs">{#each WHOSE as [id, words] (id)}<button type="button" onclick={() => show(id)} aria-pressed={whose() === id}>{words}</button>{/each}</div>{:else if tab === 'market' && wide.current && !late && !isBig(shopsFor())}<Which />{/if}</div>
       {#if tab === 'progress' && them && !late}<button type="button" onclick={openPartner} aria-label="Partner and sharing{unchosen() ? `, choose what ${them} can see` : ''}" class="ring-btn"><Icon name="sliders" />{#if unchosen()}<span class="dot"></span>{/if}</button>
-      {:else if (tab === 'meals' || tab === 'market') && !late && ready()}<button type="button" onclick={() => openFood(tab === 'market' ? 'home' : undefined)} aria-label="Your food settings" class="ring-btn"><Icon name="sliders" /></button>
+      {:else if (tab === 'meals' || tab === 'market') && !late && ready()}<button type="button" onclick={() => tab === 'market' ? openPage('home') : openFood()} aria-label={tab === 'market' ? 'Cooking and shopping' : 'Your food settings'} class="ring-btn"><Icon name="sliders" /></button>
       {:else if !setup}<button type="button" id="btn-open-settings" onclick={openAccount} aria-label={account} class="ring-btn only-phone"><Icon name="sliders" />{#if toCheck()}<span class="dot"></span>{/if}</button>{/if}
     </header>
     <main id="main-content">

@@ -8,7 +8,7 @@
   const f = $derived(food.now!), rule = $derived(fastOf(f.fast)), wrong = $derived(fastBlocked()), changed = $derived(fastChanged()), alone = $derived(f.step < 0);
 </script>
 
-<h3>Fasting</h3>
+{#if !alone}<h3>Fasting</h3>{/if}
 <p class="muted">Eat only between certain hours each day. This is optional and works with most eating plans.</p>
 <div role="radiogroup" aria-label="Fasting" class="rule"><Radio name="No fasting" on={!f.fast} pick={() => pickFast(0)} />{#each library()!.fasts as x (x.hours)}<Radio name="Fast {x.hours} hours" about={x.about} on={f.fast === x.hours} pick={() => pickFast(x.hours)} />{/each}</div>
 {#if wrong}<Blocked by={wrong} />

@@ -66,11 +66,14 @@ var site = sync.OnceValues(func() (map[string]file, string) {
 	slices.Sort(pictures)
 	names, _ := json.Marshal(list) // plain text always encodes
 	pictureNames, _ := json.Marshal(pictures)
-	worker := out["/sw.js"]
-	for blank, value := range map[string][]byte{"__VERSION__": []byte(version), "__FILES__": names, "__PICTURES__": pictureNames} {
-		worker.body = bytes.ReplaceAll(worker.body, []byte(blank), value)
+	// The page knows its own version too, so the app can tell when there is a newer one.
+	for _, address := range []string{"/", "/sw.js"} {
+		f := out[address]
+		for blank, value := range map[string][]byte{"__VERSION__": []byte(version), "__FILES__": names, "__PICTURES__": pictureNames} {
+			f.body = bytes.ReplaceAll(f.body, []byte(blank), value)
+		}
+		out[address] = f
 	}
-	out["/sw.js"] = worker
 	return out, version
 })
 

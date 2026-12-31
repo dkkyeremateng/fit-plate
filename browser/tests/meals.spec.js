@@ -45,10 +45,14 @@ test('with a health condition there are no figures anywhere, and no fasting', as
   const page = await open(ama);
   await tab(page, 'Meals');
   await tap(page, 'Your food settings');
+  await openRow(page, 'Health');
   await tap(page, 'Yes');
   await expect(page.getByText(/Then the app doesn't show calories/)).toBeVisible();
+  await tap(sheet(page), 'Done');
+  await openRow(page, 'Fasting');
   await page.getByRole('radio', { name: /^Fast 16/ }).click();
   await expect(sheet(page).getByRole('button', { name: 'Use these hours' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
   const figures = /\d+ kcal|\d+ g (of )?protein/;

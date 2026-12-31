@@ -158,7 +158,7 @@ test("signing out leaves someone else's waiting picture on the phone", async ({ 
   await expect(sheet(page).getByAltText('What you had')).toBeVisible();
   await tap(page, 'Save');
   await expect.poll(places).toHaveLength(2);
-  await tap(page, 'Your account');
+  await tap(page, 'Settings');
   await tap(page, 'Sign out');
   await question(page).getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -220,10 +220,12 @@ test('quick taps all count: the meals in a day, and how long a food keeps', asyn
   await page.route('**/v1/market/keeps/*', async route => { await new Promise(done => setTimeout(done, 300)); await route.continue(); });
   await tab(page, 'Meals');
   await tap(page, 'Your food settings');
-  const rows = sheet(page).locator('#food-times .foods .opt'), before = await rows.evaluateAll(all => all.map(x => x.getAttribute('aria-pressed'))), off = before.flatMap((on, i) => on === 'false' ? [i] : []).slice(0, 2);
+  await tap(page, /^Meals in a day/);
+  const rows = sheet(page).locator('.foods .opt'), before = await rows.evaluateAll(all => all.map(x => x.getAttribute('aria-pressed'))), off = before.flatMap((on, i) => on === 'false' ? [i] : []).slice(0, 2);
   expect(off).toHaveLength(2);
   for (const i of off) { await rows.nth(i).click(); await expect(rows.nth(i)).toHaveAttribute('aria-pressed', 'true'); }
   await expect.poll(async () => (await ama.api('GET', '/v1/meals')).settings.meal_times.length).toBe(before.filter(on => on === 'true').length + 2);
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await tab(page, 'Market');
   await tap(page, 'How long your food lasts');

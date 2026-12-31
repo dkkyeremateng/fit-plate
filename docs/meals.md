@@ -46,7 +46,7 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 - The recipes were checked for safety: beans, cassava, rice, chicken, eggs, liver, raw salad and leftovers.
 - The foods to avoid follow the main allergens [18, 19] and what is common in Ghana. The list can't promise a meal is free from traces.
 
-**The licence of the FAO table** allows non-commercial use when FAO is named as the source, as the app does under Your account. Ask copyright@fao.org before charging money for anything.
+**The licence of the FAO table** allows non-commercial use when FAO is named as the source, as the app does under Settings. Ask copyright@fao.org before charging money for anything.
 
 ## Cooking ahead
 

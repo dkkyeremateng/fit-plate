@@ -26,5 +26,5 @@
   {#if weight || waist}<div class="stack">{#if weight}<Weight list={weight} {mine} />{/if}{#if waist}<Waist list={waist} {mine} />{/if}{#if mine && ready() && !wide.current}<WeekCheck /><FoodWeek />{/if}</div>{/if}
   {#if week}<div class="stack"><WeekCard {week} {mine} /><SixWeeks {week} />{#if mine || data.theirs.workouts}<Past {mine} count={week.workouts} />{/if}</div>{/if}
   {#if mine || week?.lifts.length}<div class="stack">{#if mine && ready() && wide.current}<WeekCheck /><FoodWeek />{/if}{#if week}<Bests lifts={week.lifts} />{/if}
-    {#if mine}<section class="slab"><div class="go-rows">{#if !data.partner}<GoRow name="Partner and sharing" icon="heart" colour="var(--berry-soft)" go={openPartner} />{/if}<GoRow name="Settings and reminders" icon="sliders" colour="var(--lime)" go={openAccount} /></div></section>{/if}</div>{/if}
+    {#if mine}<section class="slab"><div class="go-rows">{#if !data.partner}<GoRow name="Partner and sharing" icon="heart" colour="var(--berry-soft)" go={openPartner} />{/if}{#if data.partner}<GoRow name="Settings" icon="sliders" colour="var(--lime)" go={openAccount} />{/if}</div></section>{/if}</div>{/if}
 </div>

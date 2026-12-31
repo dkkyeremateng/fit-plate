@@ -108,6 +108,7 @@ test('a phone with data from before people chose how often they cook opens as us
   await expect(page.getByRole('button', { name: 'Pick one for me' })).toBeVisible();
   await page.keyboard.press('Escape');
   await tap(page, /^Your food settings/);
+  await tap(page, /^Cooking and shopping/);
   await tap(page, /^How often you cook/);
   await expect(page.getByRole('radio', { name: /^Every day/ })).toBeChecked();
 });
@@ -153,8 +154,8 @@ test('a phone with data from before things could be added for everyone opens as 
   });
   await page.context().setOffline(true);
   await page.reload();
-  await tap(page, 'Your account');
-  await expect(page.getByRole('button', { name: 'Save name' })).toBeVisible();
+  await tap(page, 'Settings');
+  await expect(page.getByRole('button', { name: 'Edit your name' })).toBeVisible();
   await page.keyboard.press('Escape');
   await tab(page, 'Meals');
   await tap(page, 'Your own meals and foods');

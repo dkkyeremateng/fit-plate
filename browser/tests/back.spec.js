@@ -3,10 +3,10 @@ import { back, expect, question, tab, tap, test } from '../fitplate.js';
 
 test('Back closes the account and goes back to the first page', async ({ ama, open }) => {
   const page = await open(ama);
-  await tap(page, 'Your account');
-  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+  await tap(page, 'Settings');
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await back(page);
-  await expect(page.getByRole('heading', { name: 'Your account' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
   await tab(page, 'You');
   await expect(page.getByRole('heading', { name: 'Your progress', level: 1 })).toBeVisible();
@@ -41,9 +41,9 @@ test('a wrong count of steps after a reload never leaves the app', async ({ ama,
   await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
   await page.waitForTimeout(300);
   expect(page.url()).toContain('127.0.0.1');
-  await tap(page, 'Your account');
-  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+  await tap(page, 'Settings');
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await back(page);
-  await expect(page.getByRole('heading', { name: 'Your account' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
 });

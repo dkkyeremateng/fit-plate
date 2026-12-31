@@ -27,7 +27,7 @@ test('lifting experience is in your plan, and saved as you tap', async ({ ama, o
   const saved = async () => (await ama.api('GET', '/v1/me')).experience;
   const was = await exercises(), next = await saved() === 'some' ? 'Regular' : 'Some';
   await account(page);
-  await expect(sheet.getByRole('heading', { name: 'Your training and food' })).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'Training and food' })).toBeVisible();
   await expect(sheet.getByRole('group', { name: 'Lifting experience' })).toBeHidden();
   await openRow(page, 'Your plan');
   const level = page.getByRole('group', { name: 'Lifting experience' }).getByRole('button', { name: next });

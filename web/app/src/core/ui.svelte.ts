@@ -14,16 +14,6 @@ export const toTop = () => { tick().then(() => scrollTo({ top: 0, behavior: 'aut
 export function bring(find: string, where: ScrollLogicalPosition = 'nearest') {
   tick().then(() => document.querySelector(find)?.scrollIntoView({ block: where, behavior: reducedMotion ? 'auto' : 'smooth' }));
 }
-// Opens a sheet at one of its parts, just below its head. Without a glide: an iPhone stops one while the sheet still slides in.
-export function startAt(id: string, part: string) {
-  tick().then(() => {
-    const sheet = document.getElementById(id), head = sheet?.querySelector<HTMLElement>('.sheet-head');
-    let at = document.getElementById(part), y = 0;
-    if (!sheet || !head || !at) return;
-    for (; at && at !== sheet; at = at.offsetParent as HTMLElement | null) y += at.offsetTop;
-    sheet.scrollTop = y - head.offsetHeight;
-  });
-}
 export function openTab(tab: Tab) {
   if (isOpen('block')) closeSheet('block'); // it belongs to the page under it
   ui.tab = tab;

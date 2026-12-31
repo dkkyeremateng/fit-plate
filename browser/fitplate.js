@@ -130,7 +130,12 @@ export async function signIn(page, who) {
 export const tap = (page, name, exact = true) => page.getByRole('button', { name, exact }).click();
 export const tab = (page, name) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
 export const says = (page, words) => expect(page.getByRole('status').filter({ hasText: words })).toBeVisible();
-export const account = page => tap(page, 'Your account');
+export const account = page => tap(page, 'Settings');
+// Closes every sheet, from the top one down.
+export async function closeAll(page) {
+  const open = page.getByRole('dialog');
+  for (let n; (n = await open.count());) { await page.keyboard.press('Escape'); await expect.poll(() => open.count()).toBeLessThan(n); }
+}
 export const openRow = (page, name) => page.getByRole('button', { name: new RegExp(`^${name}`) }).last().click(); // a row with a few words under its name
 export const setsDone = (page, n, of = 12) => expect(page.getByRole('img', { name: `${n} of ${of} sets done` })).toBeVisible();
 // In the player, the whole workout and the ways out are one tap away.

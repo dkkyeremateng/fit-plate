@@ -13,7 +13,6 @@
   const next = $derived(cooking().next), has = $derived(!!data.market?.has_freezer);
 </script>
 
-<h3>Cooking and shopping</h3>
 {#if shared()}<p class="muted">What you choose here is for you and {data.partner?.name} both.</p>{/if}
 <GoRow name="How often you cook" about="{rhythmName()}{next ? `. Next: ${lowerDay(next)}` : ''}" icon="pot" colour="var(--tang)" go={openCooking} />
 {#if data.market}

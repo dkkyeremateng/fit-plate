@@ -28,7 +28,7 @@ test('signing out in the middle of a workout asks first', async ({ ama, open }) 
   await tap(page, 'Sign out');
   await expect(question(page)).toContainText("You're in the middle of a workout");
   await question(page).getByRole('button', { name: 'Stay signed in' }).click();
-  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
 });
 
 test('changing the password signs out other devices', async ({ ama, open }) => {

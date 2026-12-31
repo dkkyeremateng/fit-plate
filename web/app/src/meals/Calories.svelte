@@ -3,7 +3,7 @@
   import Choice from '../parts/Choice.svelte';
   import Radio from '../parts/Radio.svelte';
   import SwitchRow from '../parts/SwitchRow.svelte';
-  import { changedBody, dropCalories, food, saveByHand, useAnswer, workOut } from './food.svelte';
+  import { changedBody, dropCalories, food, openPage, saveByHand, useAnswer, workOut } from './food.svelte';
   import NumInput from '../parts/NumInput.svelte';
   const s = $derived(settings()), f = $derived(food.now!), kg = $derived(f.answer ? Math.abs(f.answer.weekly_kg).toFixed(1) : '');
   let hand = $state<number | null>(null), wrong = $state(''), again = $state(false);
@@ -25,10 +25,10 @@
 
 {#snippet number(label: string, key: 'birth_year' | 'height_cm' | 'weight_kg', hint: string)}<label class="field-l">{label}<NumInput whole={key !== 'weight_kg'} placeholder={hint} bind:value={f.body[key]} oninput={changedBody} class="input" /></label>{/snippet}
 
-<h3>Daily calories</h3>
+{#if f.step >= 0}<h3>Daily calories</h3>{/if}
 {#if s.kcal_target}<p>{numbers() || s.health_condition ? `Your target is ${s.kcal_target} kcal a day${s.kcal_by_hand ? ', set by hand' : ''}.` : 'You have a target, and it is hidden.'} Your portions follow it.</p>
 {:else}<p class="muted">Optional. Without a target you get standard portions, for about 2,000 kcal a day.</p>{/if}
-{#if s.health_condition === null}<p class="note">Answer the health question first. Then the app can work out a target.</p>
+{#if s.health_condition === null}<p class="note">Answer the health question first. Then the app can work out a target.</p>{#if f.step < 0}<button type="button" onclick={() => openPage('health')} class="btn quiet">Go to the health question</button>{/if}
 {:else if s.health_condition === false && s.kcal_target && !again}<button type="button" onclick={() => { again = true; }} class="btn soft">Work it out again</button>
 {:else if s.health_condition === false}
   <p class="b">Sex, for the formula</p>

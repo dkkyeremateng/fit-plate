@@ -6,7 +6,7 @@ const sheet = page => page.getByRole('dialog').last();
 const catfish = { name: 'Smoked catfish', category: 'Proteins', count: 'one', has: ['fish'], like: 'smoked_mackerel', grams: 200, keep: { place: 'fridge', days: 7 } };
 const stew = fish => ({ name: "Auntie's okro stew", suits: 'main', serves: 4, side: 'banku', steps: ['Cut the okro.', 'Cook it all together.'], minutes: 40, planned: true, foods: [{ food: 'okro', amount: 2 }, { food: 'tomatoes', amount: 4 }, { food: fish, amount: 2 }] });
 const openOwn = async page => { await tab(page, 'Meals'); await page.getByRole('button', { name: /^Your own meals and foods/ }).click(); };
-const openReview = async page => { await tab(page, 'Today'); await page.getByRole('button', { name: /^Your account/ }).click(); await openRow(page, 'Meals and foods to check'); };
+const openReview = async page => { await tab(page, 'Today'); await page.getByRole('button', { name: /^Settings/ }).click(); await openRow(page, 'Meals and foods to check'); };
 const row = (page, name) => sheet(page).getByRole('button', { name: new RegExp(`^${name}`) });
 const request = who => who.api('GET', '/v1/meals').then(m => m.own.meals[0].request);
 
@@ -56,7 +56,7 @@ test('checking a meal: a look at what we have, a correction, a new food, and the
   const { meal, fish } = await sends(kofi);
   await kofi.api('PUT', `/v1/kitchen/meals/${meal}/request`);
   const page = await open(ama);
-  await expect(page.getByRole('button', { name: 'Your account, 1 to check' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Settings, 1 to check' })).toBeVisible();
   await openReview(page);
   await expect(row(page, "Auntie's okro stew")).toContainText('From Kofi, today, with 1 new food');
   await row(page, "Auntie's okro stew").click();
@@ -91,7 +91,7 @@ test('checking a meal: a look at what we have, a correction, a new food, and the
   await expect(sheet(page).locator('.own-said')).toContainText("Auntie's okro stewAdded today by Ama. From Kofi.");
   await tap(page, 'Done');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Your account', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
 
   // It is one of the meals now, on her phone too.
   await tab(page, 'Meals');

@@ -21,9 +21,9 @@ New accounts start with one pair of plate-loaded dumbbells (8 × 3 kg, 4 × 2.5 
 Add `-timezone` and `-experience new|some|regular` to `user add` if the defaults (Africa/Accra, new) don't fit.
 Run `go run ./cmd/fitplate help` for the other commands and the settings.
 
-The first account can invite friends, under **Your account** in the app. `go run ./cmd/fitplate user invites on ama@example.com` lets someone else do it, and `off` stops it.
+The first account can invite friends, under **Settings** in the app. `go run ./cmd/fitplate user invites on ama@example.com` lets someone else do it, and `off` stops it.
 
-People can ask to add their own meals and foods for everyone. The first account checks them, under **Your account**, **Meals and foods to check**. `go run ./cmd/fitplate user reviews on ama@example.com` lets someone else do it too, and `off` stops it.
+People can ask to add their own meals and foods for everyone. The first account checks them, under **Settings**, **Meals and foods to check**. `go run ./cmd/fitplate user reviews on ama@example.com` lets someone else do it too, and `off` stops it.
 
 Open http://127.0.0.1:8080 and sign in. Add your equipment under the round button at the top right, so the weights match what you own.
 
@@ -200,7 +200,7 @@ npm run build       # before a commit: the built files in web/static/build are p
 Phones pick up a new version the next time the app is opened with a connection, and use it the time after that.
 
 **Exercise pictures.** Every move has a drawing in `web/app/src/figures/moves.ts`, which is part of the app and always works. They also have pictures in `web/static/moves`,
-made by `tools/pictures/make.py` and `compose.py` from the Open Exercises Dataset (CC BY 4.0, so keep the credit in Your account). A page shows the drawing first and the picture once it is on the phone.
+made by `tools/pictures/make.py` and `compose.py` from the Open Exercises Dataset (CC BY 4.0, so keep the credit in Settings). A page shows the drawing first and the picture once it is on the phone.
 Nothing is downloaded when the phone is offline, saves data or is on 2G or 3G, or for 5 minutes after a picture took more than 6 seconds.
 Phones keep pictures apart from the app, so an update doesn't download them again.
 A new exercise needs a drawing, and a picture only if a good one exists.
@@ -209,7 +209,7 @@ In `moves.ts`, `main` lists the muscles a move is for (painted red) and `helps` 
 The source has no band row, one-kettlebell row, single-leg squat to a chair or lunge to knee drive, so `compose.py` puts those together from other moves.
 
 **Meals.** Correct foods and recipes in `internal/meals/library.json`. Never rename or remove an ID: plans and logs use them. A kitchen basic that the steps name, such as vinegar, also belongs in the `basics` of that recipe, so it shows on the meal and gets bought. The tests there check every recipe, and that no plan ever has a food someone avoids.
-The pictures of the meals are drawn by `web/static/food/dishes.js` and `foods.js`. The food figures come from FAO, so keep the credit in Your account.
+The pictures of the meals are drawn by `web/static/food/dishes.js` and `foods.js`. The food figures come from FAO, so keep the credit in Settings.
 
 ## Check it
 

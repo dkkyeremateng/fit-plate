@@ -86,7 +86,7 @@ test('the settings icon on the Us page opens partner and sharing', async ({ ama,
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
     // Your own page keeps a way to your account.
-    await expect(page.getByRole('main').getByRole('button', { name: /^Settings and reminders/ })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
   }
 });
 

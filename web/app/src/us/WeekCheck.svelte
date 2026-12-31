@@ -2,7 +2,7 @@
   // The weekly check-in: what your weight did, and a small change to your calories if one helps. Nothing changes until you say so.
   import { change, changing, logsOn, loggedCount, myTimes, settings, total } from '../core/meals.svelte';
   import { addDays, data, niceDay, today } from '../core/store.svelte';
-  import { noLosing, openFood } from '../meals/food.svelte';
+  import { noLosing, openPage } from '../meals/food.svelte';
   const c = $derived(data.meals!.check_in), goal = $derived(settings().weight_goal), kg = $derived(Math.abs(c.weekly_kg).toFixed(1));
   const why = $derived.by(() => {
     const by = c.to_kcal - c.from_kcal, slow = Math.abs(c.weekly_kg) < 0.1;
@@ -19,8 +19,8 @@
   {#if c.see}<p role="alert" class="note">{c.see === 'fast_loss' ? 'You are losing weight faster than is good for you. Eat more, and please see a clinician.' : 'You have lost weight without planning to. Please see a clinician.'}</p>{/if}
   {#if little}<p class="note">You have logged very little this week. If you ate more, that is fine. If eating feels difficult, please talk to someone you trust or a clinician.</p>{/if}
   {#if c.state === 'care'}<p>You said a health condition applies to you, so the app doesn't suggest calories. Ask your clinician or a dietitian.</p>
-  {:else if c.state === 'none'}<p>Once you have a calorie target, this compares it with your weight each week and suggests small changes.</p><button type="button" onclick={() => openFood('calories')} class="btn soft">Work out your calories</button>
-  {:else if c.state === 'low'}<p>{noLosing(c.why)}</p><button type="button" onclick={() => openFood('calories')} class="btn soft">Change your goal</button>
+  {:else if c.state === 'none'}<p>Once you have a calorie target, this compares it with your weight each week and suggests small changes.</p><button type="button" onclick={() => openPage('calories')} class="btn soft">Work out your calories</button>
+  {:else if c.state === 'low'}<p>{noLosing(c.why)}</p><button type="button" onclick={() => openPage('calories')} class="btn soft">Change your goal</button>
   {:else if c.state === 'waiting'}<p>Nothing to change now. The next check-in is on {niceDay(c.due_on!)}. Weigh in on 3 days a week until then.</p>
   {:else if c.state === 'data'}<p>{c.recent_days < 3 ? `Weigh in on at least 3 days a week. You have ${c.recent_days} of 3 in the last 7 days.` : 'Keep weighing in. It takes about three weeks of weights to see where yours is going.'}</p>
   {:else}<div><h3>{+kg < 0.1 ? 'Your weight is holding steady' : `You are ${c.weekly_kg < 0 ? 'losing' : 'gaining'} about ${kg} kg a week`}</h3><p>{why}</p></div>

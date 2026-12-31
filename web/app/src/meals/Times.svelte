@@ -6,7 +6,7 @@
   import { lower } from '../core/words';
   import Choice from '../parts/Choice.svelte';
   import TickRow from '../parts/TickRow.svelte';
-  import { fastOf } from './food.svelte';
+  import { fastOf, food } from './food.svelte';
   const WHEN: [number, string][] = [[5, 'Before breakfast'], [25, 'Before lunch'], [45, 'Before dinner'], [65, 'After dinner']], MOST = 8;
   // What they ticked shows at once. A tap while the one before is being saved goes next, with everything ticked so far.
   let want = $state<MealTime[] | null>(null), saving: Promise<boolean> | null = null;
@@ -31,7 +31,7 @@
   }
 </script>
 
-<h3>Meals in a day</h3>
+{#if food.now && food.now.step >= 0}<h3>Meals in a day</h3>{/if}
 <p class="muted">Tick the ones you have. The app plans a meal for each and sizes it to your day.</p>
 <div class="foods">{#each usual as t (t.id)}<TickRow name={t.name} on={mine.some(x => x.id === t.id)} toggle={() => flip(t)} />{/each}</div>
 {#if own.length}<ul class="rule">{#each own as t (t.id)}<li class="split own-time"><span><b>{t.name}</b><br /><span class="sm muted">{t.size === 'snack' ? 'Snack' : 'Full meal'}, {lower(WHEN.find(([o]) => o === t.order)?.[1] || 'your own time')}</span></span><button type="button" onclick={() => save(mine.filter(x => x.id !== t.id))} aria-label="Remove {t.name}" class="link">Remove</button></li>{/each}</ul>{/if}

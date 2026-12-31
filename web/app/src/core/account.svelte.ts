@@ -9,6 +9,7 @@ import { forgetFood } from './food.svelte';
 import { checking } from './review.svelte';
 import { dropPictures, isPicture, placeOf } from './photos';
 import { view } from './session.svelte';
+import { lookForUpdate } from './update.svelte';
 
 const device = () => (navigator.userAgent.match(/iPhone|iPad|Android|Mac|Windows|Linux/)?.[0] || 'Browser') + (matchMedia('(display-mode: standalone)').matches ? ' app' : ' browser');
 // Signs in or makes an account, then fetches everything.
@@ -56,20 +57,24 @@ export const NOTE: [string, string][] = [
   ['What it uses them for', 'Making your workouts, planning and sizing your meals, and showing your progress. Your email is only for signing in. Nothing is sold or used for ads, and there are no trackers.'],
   ['Where it is', "On one server, and on the phones you sign in on. If you turn on reminders, Apple, Google or your browser's maker passes on an empty message that says nothing about you. Your phone then gets the words from the app's own server."],
   ['Who can see it', 'You. A partner too, but only if you link with one, and only what you switch on, a workout you choose to send, a meal you mark as had together, or a cheer. Of that meal they see the name and the time, its picture if you say so, and their part of the calories, protein, carbs and fat if you say you shared one plate. They never see your sleep, how you feel, soreness, rest days, notes, health answer, calories, the meals you skipped, or anything else you logged. If you both choose to share a kitchen, you both see the planned meals, the market list, the meals and foods either of you added, the portions of each side, which meals either of you wants more often or never, and when a meal does not suit one of you. If you ask to add a food or a meal for everyone, the person who checks it sees it with your name, but not your photo. Once it is added, everyone gets a copy without your name. Whoever looks after the server can get to the files on it. The person who invited you can see that their link was used, and nothing else.'],
-  ['Deleting it', 'You can delete your account at any time, under Your account. Everything goes from the app straight away, apart from foods and meals of yours that were added for everyone. Those copies are without your name. Safety copies on the server can still have it until newer copies replace them.'],
+  ['Deleting it', 'You can delete your account at any time, under Settings. Everything goes from the app straight away, apart from foods and meals of yours that were added for everyone. Those copies are without your name. Safety copies on the server can still have it until newer copies replace them.'],
   ['Questions', 'Ask the person who invited you.']
 ];
 export const openPrivacy = () => openSheet('privacy', { title: 'What FitPlate keeps', pop: true });
 
 /* ---- Your account ---- */
 export function openAccount() {
-  openSheet('account', { title: 'Your account' });
+  openSheet('account', { title: 'Settings' });
   loadReminders();
+  lookForUpdate();
 }
 export const setZone = () => changeMe({ timezone: zone });
+export const openName = () => openSheet('name', { title: 'Your name', close: 'Cancel', pop: true });
 export function saveName(typed: string) {
   const name = typed.trim();
-  if (!name || name === data.me!.name) return;
+  if (!name) return toast('Enter a name');
+  closeSheet('name');
+  if (name === data.me!.name) return;
   changeMe({ name });
   toast('Name saved');
 }
@@ -110,6 +115,10 @@ export async function signOut(everywhere: boolean) {
     }
     leavePhone();
   };
+  if (everywhere) return ask({
+    title: 'Sign out on every device?', body: `You will have to sign in again on each one, and on this one.${unsent ? ` Not synced yet and will be lost: ${unsent}.` : ''}${under ? " You're in the middle of a workout. The sets so far are saved to your account, but it won't be in your history." : ''}`,
+    yes: 'Sign out everywhere', no: 'Stay signed in', danger: true, onYes: leave
+  });
   if (!unsent && !under) return leave();
   ask({ title: 'Sign out now?', body: unsent ? `Not synced yet and will be lost: ${unsent}.` : "You're in the middle of a workout. The sets so far are saved to your account, but it won't be in your history.", yes: 'Sign out', no: 'Stay signed in', danger: true, onYes: leave });
 }

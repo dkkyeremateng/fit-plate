@@ -14,6 +14,7 @@ import { setupAt, setupBack } from './core/setup.svelte';
 import { data, onOtherTab, openLast } from './core/store.svelte';
 import { refresh } from './core/sync.svelte';
 import { stopClock } from './core/timers.svelte';
+import { sayUpdated } from './core/update.svelte';
 import { ask, closeTopSheet, openTab, sheetCount, sheetOpen, ui } from './core/ui.svelte';
 import { leftOpen, setUp } from './core/workout.svelte';
 
@@ -54,6 +55,7 @@ try {
 } catch (error) { console.error('What this phone kept could not be read', error); } // fetching it again below can put it right
 mount(App, { target: document.body });
 try {
+  sayUpdated();
   leftOpen();
   watchUntouched();
   readLink();

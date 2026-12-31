@@ -1,11 +1,12 @@
 // How often you cook: one pot for more days, from the fridge or the freezer.
 import { randomUUID } from 'node:crypto';
-import { expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
+import { closeAll, expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
 
 const sheet = page => page.getByRole('dialog').last();
 // It is in the food settings.
 async function rhythm(page) {
   await openRow(page, 'Your food settings');
+  await openRow(page, 'Cooking and shopping');
   await openRow(page, 'How often you cook');
 }
 const meals = who => who.api('GET', '/v1/meals');
@@ -34,7 +35,7 @@ test('every three days: one pot, what is left of it, and swapping all of it or o
   await tap(page, 'Save');
   await says(page, 'Saved. Your meals follow');
   await expect(page.getByRole('button', { name: /^How often you cook/ })).toContainText('Every 3 days. Next: today');
-  await tap(page, 'Done');
+  await closeAll(page);
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByRole('button', { name: /^How often you cook/ })).toHaveCount(0);
 
@@ -101,7 +102,7 @@ test('once a week needs a freezer, and says what to take out of it', async ({ am
   await expect(page.getByRole('button', { name: 'Turn on the freezer first' })).toBeDisabled();
   await page.getByRole('dialog').last().getByRole('switch', { name: /^We have a freezer/ }).click();
   await tap(page, 'Save');
-  await tap(page, 'Done');
+  await closeAll(page);
   await expect(page.getByRole('dialog')).toBeHidden();
   const m = await meals(ama);
   expect(m.kitchen.cooking).toEqual({ every: 7, from: day, next: day, has_freezer: true });
@@ -115,7 +116,7 @@ test('once a week needs a freezer, and says what to take out of it', async ({ am
 
   // Without the freezer it can't go on like that.
   await tab(page, 'Market');
-  await tap(page, 'Your food settings');
+  await tap(page, 'Cooking and shopping');
   const freezer = page.getByRole('switch', { name: /^We have a freezer/ });
   await freezer.click();
   await question(page).getByRole('button', { name: 'Keep the freezer' }).click();

@@ -1,6 +1,6 @@
 // Nothing may stick out at the side, on small phones, large ones and with the phone's largest text.
 import { randomUUID } from 'node:crypto';
-import { bodyOnly, expect, next, tab, tap, test, trainTogether } from '../fitplate.js';
+import { bodyOnly, closeAll, expect, next, tab, tap, test, trainTogether } from '../fitplate.js';
 
 const out = page => page.evaluate(() => {
   const wide = document.documentElement.clientWidth;
@@ -64,8 +64,8 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
       await close();
     };
     await fits('Today');
-    await look(/^Your account/, 'Your account');
-    await tap(page, 'Your account, 1 to check');
+    await look(/^Settings/, 'Settings');
+    await tap(page, 'Settings, 1 to check');
     await page.getByRole('button', { name: /^Meals and foods to check/ }).click();
     await fits('the list to check');
     await page.getByRole('dialog').getByRole('button', { name: /^Grandfather/ }).click();
@@ -96,14 +96,20 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
       await fits(view);
       await close();
     }
-    // Cooking once a week.
+    // Every page of the food settings, then cooking once a week.
     await tap(page, /^Your food settings/);
+    for (const name of ['Health', 'Daily calories', 'Meals in a day', 'What you eat', 'Fasting']) {
+      await tap(page, new RegExp(`^${name}`));
+      await fits(name);
+      await page.getByRole('dialog').last().getByRole('button', { name: 'Done' }).click();
+    }
+    await tap(page, /^Cooking and shopping/);
     await tap(page, /^How often you cook/);
     await page.getByRole('radio', { name: /^Once a week/ }).click();
     await fits('how often you cook');
     await page.getByRole('dialog').last().getByRole('switch', { name: /^We have a freezer/ }).click();
     await tap(page, 'Save');
-    await tap(page, 'Done');
+    await closeAll(page);
     await expect(page.getByRole('dialog')).toBeHidden();
     await fits('Meals with pots');
     await page.locator('.cook-row').first().click();
@@ -137,7 +143,7 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await look(/^What you have at home/);
     await tap(page, 'Next week');
     await fits('the list for next week');
-    await tap(page, 'Your food settings');
+    await tap(page, 'Cooking and shopping');
     await page.getByRole('radio', { name: /^Every month/ }).click();
     await expect(page.getByRole('radio', { name: /^Every month/ })).toBeChecked();
     await fits('cooking and shopping');

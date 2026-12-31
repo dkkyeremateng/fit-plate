@@ -23,6 +23,7 @@ export const ICONS = {
   trend: 'M4 17l5.5-6 4 3.5L20 7M15.5 6.7H20v4.5', undo: 'M8.5 5L4.5 9l4 4M5 9h9a5 5 0 0 1 0 10h-3',
   pot: 'M4.5 10.5h15v6a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3zM2.5 13h2M19.5 13h2M6.5 10.5a5.5 4 0 0 1 11 0M12 6.5V5',
   check: 'M5 13l4 4L19 7', person: 'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4.5 20c.6-4 3.6-6 7.5-6s6.9 2 7.5 6',
+  lock: 'M6 10.5h12v9H6zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5M12 14v2', get: 'M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14',
   bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4', send: 'M20 4L10.5 13.5M20 4l-6 16-3.5-6.5L4 10z'
 } as const;
 export type IconName = keyof typeof ICONS;
