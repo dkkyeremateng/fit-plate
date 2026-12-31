@@ -34,6 +34,7 @@
 .tl.fast .node > .ico { background: var(--berry); color: #fff; }
 .tl.off .node > .ico { background: var(--lime); }
 .tl-words { min-width: 0; display: grid; gap: 1px; line-height: 1.3; }
+.tl-words, .mt-words, .now-words, .ev b, .b-main b, .plus-meal { overflow-wrap: anywhere; }
 .tl-words b { font: 700 17px/1.2 'Gabarito', sans-serif; }
 .tl-words .sm { color: var(--on-2); }
 .tl.done { padding: 2px 0; }

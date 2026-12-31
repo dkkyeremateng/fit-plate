@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { Plate } from '../core/types';
-  let { plate }: { plate: Plate } = $props();
-  const parts = $derived([['Protein', plate.protein_g, 4, 'var(--mark)'], ['Carbs', plate.carbs_g, 4, 'var(--tang-line)'], ['Fat', plate.fat_g, 9, 'var(--leaf)']] as [string, number, number, string][]);
+  // What isn't known is left out.
+  let { plate }: { plate: { protein_g: number | null; carbs_g: number | null; fat_g?: number | null } } = $props();
+  const parts = $derived(([['Protein', plate.protein_g, 4, 'var(--mark)'], ['Carbs', plate.carbs_g, 4, 'var(--tang-line)'], ['Fat', plate.fat_g, 9, 'var(--leaf)']] as [string, number | null | undefined, number, string][]).filter((x): x is [string, number, number, string] => (x[1] ?? null) !== null));
 </script>
 
 <div class="macros">

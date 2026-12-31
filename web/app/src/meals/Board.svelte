@@ -19,9 +19,9 @@
 
 {#if !wide}
   <div class="board">{#each weekShown() as day, i (day)}
-    <button type="button" onclick={() => seeMealDay(day)} aria-pressed={day === mealDay()} class={{ today: day === today(), past: day < today() }} aria-label="{DAY_NAMES[i]}: {mine.map(t => mealIn(day, t.id)?.short_name).filter(Boolean).join(', ') || 'nothing planned'}{loggedCount(day) ? `. ${loggedCount(day)} of ${myTimes().length} logged` : ''}">
+    <button type="button" onclick={() => seeMealDay(day)} aria-pressed={day === mealDay()} class={{ today: day === today(), past: day < today() }} aria-label="{DAY_NAMES[i]}: {mine.map(t => { const log = logged(day, t.id); return log ? logTitle(log) : mealIn(day, t.id)?.short_name; }).filter(Boolean).join(', ') || 'nothing planned'}{loggedCount(day) ? `. ${loggedCount(day)} of ${myTimes().length} logged` : ''}">
       <span class="hd"><span class="wd">{DAY_NAMES[i].slice(0, 3)}</span><b class="dn">{+day.slice(8)}</b></span>
-      {#each mine as t (t.id)}<span class="bd"><Dish id={mealIn(day, t.id)?.id} />{#if logged(day, t.id)}<i class="tock"><Icon name="check" heavy={3.2} /></i>{/if}</span>{/each}</button>{/each}</div>
+      {#each mine as t (t.id)}{const log = $derived(logged(day, t.id))}<span class="bd">{#if log}<LogPic {log} />{:else}<Dish id={mealIn(day, t.id)?.id} />{/if}{#if log}<i class="tock"><Icon name="check" heavy={3.2} /></i>{/if}</span>{/each}</button>{/each}</div>
 {:else}
   <div class="board wide" style:--rows={all.length}>
     <div class="b-names" aria-hidden="true"><span></span>{#each all as t (t.id)}<span>{t.name}</span>{/each}</div>

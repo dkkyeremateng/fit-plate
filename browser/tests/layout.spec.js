@@ -14,6 +14,30 @@ const bigText = (p, text) => p.addInitScript(size => {
 }, text);
 
 for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844, 100], [390, 844, 200], [1280, 800, 100]]) {
+  test(`meals with long names that were logged, ${width} wide with ${text}% text`, async ({ ama, kofi, server, open }) => {
+    server.run('partner', 'link', ama.email, kofi.email);
+    const page = await open(ama, { viewport: { width, height }, before: p => bigText(p, text) }), date = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+    const fits = async where => expect(await out(page), where).toEqual([]), long = 'Smokedandsaltedbarracudawithgroundnutsoup';
+    await kofi.api('PUT', `/v1/meals/logs/${randomUUID()}`, { date, time_id: 'lunch', time_name: 'Lunch', planned: false, meal_id: null, name: `${long}, omo tuo and pepper`, amount: 'all', kcal: null, protein_g: null, carbs_g: null, with_partner: true });
+    await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, { date, time_id: 'breakfast', time_name: 'Breakfast', planned: false, meal_id: null, name: long, amount: 'all', kcal: null, protein_g: 100, carbs_g: 1000, fat_g: 100 });
+    await page.reload();
+    await expect(page.getByText('Kofi says you had this together')).toBeVisible();
+    await expect(page.getByText(long, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await fits('Today');
+    await tap(page, 'Add to my day');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await fits('adding theirs');
+    await tap(page, 'Cancel');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await tab(page, 'Meals');
+    await fits('Meals');
+    await page.locator(width < 1100 ? '.mrow.done .mrow-main' : '.b-col.today .b-cell.done .b-main').click();
+    await expect(page.getByRole('heading', { name: long })).toBeVisible();
+    await fits('what they had');
+  });
+}
+
+for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844, 100], [390, 844, 200], [1280, 800, 100]]) {
   test(`${width} wide with ${text}% text`, async ({ ama, kofi, server, open }) => {
     server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
     const food = randomUUID();
@@ -24,8 +48,6 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await kofi.api('PUT', `/v1/kitchen/foods/${fish}`, { name: 'Smokedandsaltedbarracuda, for the soup', category: 'Proteins', count: 'packet', has: ['fish'], like: 'smoked_mackerel', grams: 200, keep: { place: 'fridge', days: 7 } });
     await kofi.api('PUT', `/v1/kitchen/meals/${theirs}`, { name: "Grandfather's groundnutsoupwithsmokedbarracuda", suits: 'main', serves: 6, side: 'omo_tuo', steps: ['Cook the fish.', 'Add the rest.'], minutes: 90, planned: true, foods: [{ food: fish, amount: 1234.5 }, { food: 'groundnut_paste', amount: 2 }] });
     await kofi.api('PUT', `/v1/kitchen/meals/${theirs}/request`);
-    const date = new Date().toLocaleDateString('en-CA', { timeZone: (await ama.api('GET', '/v1/me')).timezone });
-    await kofi.api('PUT', `/v1/meals/logs/${randomUUID()}`, { date, time_id: 'lunch', time_name: 'Lunch', planned: false, meal_id: null, name: 'Smokedandsaltedbarracudawithgroundnutsoup, omo tuo and pepper', amount: 'all', kcal: null, protein_g: null, carbs_g: null, with_partner: true });
     await ama.did(4, 'A', { goblet_squat: [20, 12, 10] });
     await ama.did(2, 'B', { rdl: [9, 11, 10] });
     const page = await open(ama, { viewport: { width, height }, before: p => bigText(p, text) });
@@ -37,9 +59,7 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
       await fits(where);
       await close();
     };
-    await expect(page.getByText('Kofi says you had this together')).toBeVisible();
     await fits('Today');
-    await look('Add to my day');
     await look(/^Your account/, 'Your account');
     await tap(page, 'Your account, 1 to check');
     await page.getByRole('button', { name: /^Meals and foods to check/ }).click();

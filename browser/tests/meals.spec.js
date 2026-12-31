@@ -114,6 +114,52 @@ test('a picture is kept without a connection, sent later, and seen on another ph
   await expect(other.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 });
 
+for (const wide of [false, true]) test(`something else you had takes the place of the planned meal${wide ? ', on a computer' : ''}`, async ({ ama, open }) => {
+  await target(ama);
+  const page = await open(ama, wide ? { viewport: { width: 1440, height: 900 } } : {}), lunch = (await day(ama, page)).meals.find(m => m.time_id === 'lunch');
+  const other = (await ama.api('GET', '/v1/food')).meals.find(m => m.suits.includes('main') && m.id !== lunch.meal_id).id;
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await page.getByRole('radio', { name: /^Something else/ }).click();
+  await page.getByLabel('What was it?').fill('Wedding jollof');
+  await sheet(page).locator('input[type=file]').setInputFiles(DOT);
+  await expect(sheet(page).getByAltText('What you had')).toBeVisible();
+  await tap(page, 'Save');
+  await expect.poll(async () => !!(await logs(ama))[0]?.photo).toBe(true);
+  // The picture is in the week, and the meal that opens is the one they had.
+  const cell = wide ? page.locator('.b-col.today .b-cell.done') : page.locator('.board .today .bd').filter({ has: page.locator('.tock') });
+  await expect.poll(() => cell.locator('img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await (wide ? cell.locator('.b-main') : page.locator('.mrow.done .mrow-main')).click();
+  const open1 = wide ? page.getByRole('complementary', { name: 'Details' }) : page.getByRole('dialog');
+  await expect(open1.getByRole('heading', { name: 'Wedding jollof' })).toBeVisible();
+  await expect(open1.getByAltText('Your picture of Wedding jollof')).toBeVisible();
+  await expect(open1.getByText("Calories, protein, carbs and fat aren't filled in.")).toBeVisible();
+  await expect(open1.getByRole('heading', { name: 'How to make it' })).toHaveCount(0);
+  await expect(open1.locator('.macros')).toHaveCount(0);
+  // Whoever cooks can still see the plan.
+  await tap(page, 'See the planned meal');
+  await expect(open1.locator('.meal-top h2')).not.toHaveText('Wedding jollof');
+  await expect(open1.getByText('You had Wedding jollof instead.')).toBeVisible();
+  await tap(page, 'See what you had');
+  await tap(page, 'Edit log');
+  await page.getByLabel('Calories, if you know them').fill('1150');
+  await sheet(page).getByLabel('Protein').fill('50');
+  await sheet(page).getByLabel('Carbs').fill('140');
+  await tap(page, 'Save changes');
+  await expect(open1.getByText('1150 kcal')).toBeVisible();
+  await expect(open1.locator('.legend')).toHaveText(/50 g\s*Protein\s*140 g\s*Carbs$/);
+  await expect(open1.getByText("Fat isn't filled in.")).toBeVisible();
+  // Another meal of the app keeps its recipe within reach.
+  await tap(page, 'Edit log');
+  await page.getByLabel('A meal from the list').selectOption(other);
+  await tap(page, 'Save changes');
+  await tap(page, 'See this meal and how to make it');
+  await tap(page, 'Cook');
+  await expect(open1.getByRole('heading', { name: 'How to make it' })).toBeVisible();
+  await tap(page, 'See what you had');
+  await expect(open1.getByRole('button', { name: 'See the planned meal' })).toBeVisible();
+});
+
 test('swapping a meal, by choice and by the app', async ({ ama, open }) => {
   const page = await open(ama), now = async () => (await day(ama, page)).meals.find(m => m.time_id === 'lunch').meal_id, was = await now();
   await tab(page, 'Meals');

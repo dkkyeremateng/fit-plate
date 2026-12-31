@@ -2,7 +2,7 @@
   // One meal: what goes on your plate, and how to cook it. With a day and a time it is the planned one, without them it is from the library.
   import { count, fromWords, lastFrom, lowerDay, onThe, potOf, potSize, sideInPot } from '../core/cooking.svelte';
   import { amountOf, foodOf, mealOf, potUnit, sideOf, withUnit } from '../core/food.svelte';
-  import { canSwap, dayName, fullName, kitchenTimes, leftWords, logged, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, plateFor, unknownIn } from '../core/meals.svelte';
+  import { canSwap, dayName, fullName, kitchenTimes, leftWords, logged, logTitle, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, plateFor, unknownIn } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import type { Dished } from '../core/types';
   import { lower, plural } from '../core/words';
@@ -12,6 +12,8 @@
   import Icon from '../parts/Icon.svelte';
   import { openLog } from '../sheets/Log.svelte';
   import { openPicker } from '../sheets/Picker.svelte';
+  import Detail from './Detail.svelte';
+  import Had from './Had.svelte';
   import Macros from './Macros.svelte';
   import Mover from './Mover.svelte';
   import { changeFoods, insteadOf, openOwn } from './own.svelte';
@@ -19,7 +21,9 @@
   import Pie from './Pie.svelte';
   let { day = '', time = '', id = '' }: { day?: string; time?: string; id?: string } = $props();
   const plan = $derived(day ? planned(day, time) : undefined), meal = $derived(mealOf(day ? plan?.meal_id : id)), slot = $derived(kitchenTimes().find(t => t.id === time)), mine = $derived(day ? plan?.plate : meal && plateFor(meal));
-  const log = $derived(day ? logged(day, time) : undefined), photo = $derived(log && pictureUrl(log)), name = $derived(data.partner?.name || ''), canLog = $derived(!!slot?.me && day <= today());
+  // Something else was logged, so that is what shows. The planned meal is still there for whoever cooks it.
+  let see = $state<'had' | 'plan' | 'recipe'>('had');
+  const log = $derived(day ? logged(day, time) : undefined), other = $derived(!!log && (!log.meal_id || log.meal_id !== plan?.meal_id)), photo = $derived(log && !other && pictureUrl(log)), name = $derived(data.partner?.name || ''), canLog = $derived(!!slot?.me && day <= today());
   const plates = $derived([...(mine ? [{ who: 'You', plate: mine as Dished }] : []), ...(plan?.partner_plate ? [{ who: name, plate: plan.partner_plate }] : [])]), ours = $derived(plates.length > 1), first = $derived(plates[0]);
   const sides = $derived([...new Set(plates.map(p => p.plate.side))].map(sideOf).filter(x => !!x)), pot = $derived(plates.reduce((sum, p) => sum + p.plate.scale, 0) / 2), sameSide = $derived(sides.length < 2);
   // Cooked once for more meals: the amounts are for the whole pot, and its own side may cook with it.
@@ -33,12 +37,15 @@
   const problem = $derived(day ? plan?.misfit : data.meals?.sizes[id]?.misfit), oily = $derived(!batch && !ours && !!meal?.ingredients.some(i => /_oil$|shea_butter/.test(i.food)));
 </script>
 
+{#snippet back()}<button type="button" onclick={() => { see = 'had'; }} class="btn quiet">See what you had</button>{/snippet}
 {#snippet portion(who: string, plate: Dished)}<div class="portion"><p class="sm">{ours ? who : who === 'You' ? 'Your portion' : who}{sameSide ? '' : `, ${sideOf(plate.side)?.short || 'no starch'}`}</p><p class="fig">{amount(plate)}</p></div>{/snippet}
 {#snippet row(food: string, words: string, much: string)}<li class="food-row"><FoodPic id={food} /><span class="grow b">{words}</span><span class="muted">{much}</span></li>{/snippet}
 
 {#snippet foods()}<button type="button" onclick={() => changeFoods(meal!, day && canSwap(day) ? { day, time } : undefined)} class="btn quiet">Change the ingredients</button>{/snippet}
 
 {#if day && !slot}<p>This meal is no longer in your day.</p>
+{:else if log && other && see === 'recipe' && mealOf(log.meal_id)}{@render back()}<Detail id={log.meal_id!} />
+{:else if log && other && !(see === 'plan' && meal && first)}<Had {log} plan={meal && first ? fullName(meal, first.plate.side) : ''} see={what => { see = what; }} />
 {:else if !meal || !first}
   <div class="empty"><Dish id={null} /><p>Nothing in the app fits this meal yet. Choose one yourself, or change your eating plan or foods to avoid.</p>{#if day && canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn">Choose a meal</button>{/if}</div>
 {:else}
@@ -47,6 +54,7 @@
       <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal on your plate,{' '}{/if}{#if from}{from}{:else}{leftWords(meal.minutes)} to make{/if}</p></div>
     {#if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{/if}
   </section>
+  {#if log && other}<p class="note info">You had {logTitle(log)} instead.</p>{@render back()}{/if}
   {#if problem && (mine || !day)}<p class="note">{misfitWords(problem)}</p>{/if}
   <section class="meal-in">
     {#if known && mine}<Macros plate={mine} />{:else if numbers() && unknown}<p class="note">We don't know the food values of {unknown}, so this meal shows no calories or protein. If you know them, tap "Change this meal" and then the food.</p>{/if}
