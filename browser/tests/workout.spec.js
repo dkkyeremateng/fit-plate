@@ -1,11 +1,12 @@
 // A workout logged by hand, and what comes of it.
-import { back, card, dock, everySet, expect, next, openTrain, question, says, session, setsDone, tab, tap, test } from '../fitplate.js';
+import { back, card, dock, everySet, expect, next, openTrain, openWorkout, question, says, session, setsDone, tab, tap, test } from '../fitplate.js';
 
 test('logging a whole workout by hand', async ({ ama, open }) => {
   await ama.did(3, 'A', { goblet_squat: [9, 11, 10] });
   const page = await open(ama);
+  await openWorkout(page);
   await page.getByRole('button', { name: /^Do .* instead$/ }).click(); // the other workout was next
-  await tap(page, 'Start workout');
+  await page.getByRole('dialog').getByRole('button', { name: 'Start workout' }).click();
   await expect(page.getByRole('heading', { name: 'Dumbbell Goblet Squat', level: 2 })).toBeVisible();
   await expect(page.getByText('Last time: 9 kg × 11, 11, 11')).toBeVisible();
   // They change the weight and reps of the first set.

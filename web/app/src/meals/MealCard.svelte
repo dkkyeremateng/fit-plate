@@ -1,0 +1,11 @@
+<script lang="ts">
+  import type { Meal, Size } from '../core/food.svelte';
+  import { fullName, leftWords, numbers, plateFor, problemsOf } from '../core/meals.svelte';
+  import Dish from '../parts/Dish.svelte';
+  import Icon from '../parts/Icon.svelte';
+  let { meal, size, on = false, go }: { meal: Meal; size?: Size; on?: boolean; go: () => void } = $props();
+  const plate = $derived(plateFor(meal, size));
+</script>
+
+<button type="button" onclick={go} aria-pressed={on} class="meal-card"><Dish id={meal.id} later />
+  <span class="grow"><span class="b">{fullName(meal, plate?.side)}</span><br /><span class="sm muted">{plate && numbers() ? `${plate.kcal} kcal, ${plate.protein_g} g protein, ` : ''}{leftWords(meal.minutes)}</span>{#each problemsOf(meal.id) as words (words)}<br /><span class="sm warn">{words}</span>{/each}</span>{#if on}<span class="tock"><Icon name="check" heavy={3.2} /></span>{/if}</button>

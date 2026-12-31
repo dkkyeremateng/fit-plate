@@ -1,0 +1,61 @@
+# Meals, calories and fasting
+
+What the app says about food, and what it is based on. This is reading, not a sign-off: no dietitian or doctor has checked it yet, and no cook has read the recipes.
+The sums are in `internal/meals`: `calories.go` (targets, check-in, fasting), `plate.go` (eating plans, portions) and `week.go` (the planner). `library.json` holds the foods and 68 meals.
+
+## Calories
+
+| | Rule | How sure |
+| :--- | :--- | :--- |
+| Resting calories | Mifflin-St Jeor [1] | The best simple formula [2]. It often reads high for Black adults [3, 4], and none was tested in Ghana |
+| How active | × 1.2, 1.375, 1.55 or 1.725 | Common values without a clear source. The UN puts even light days at 1.4 or more [5], so 1.2 may be low |
+| Lose slowly | 500 kcal less, or 25% less if that is smaller | Guidelines say 500 to 750 [6] |
+| Gain slowly | 250 kcal more, 300 when underweight | A judgement |
+| Never under | 1,200 kcal, or 1,500 for men | The bottom of the guideline ranges [6] |
+| No weight loss | Under a BMI of 20, or from 65 | Under 18.5 is underweight [7]. 20 is a judgement. For 65 and over, European advice is to avoid restriction [8] |
+| Kg a week | 7,700 kcal for each kg, for the first weeks only | Loss slows down as someone gets lighter [9] |
+| Protein | 1.2 g for each kg, 1.4 for active people, 1.8 on High protein | 1.4 to 2.0 suits people who train [10]. The rest is a judgement |
+| Fat | Up to 30% of calories | World Health Organization [11]. Low carb and keto go over it |
+
+An answer of yes to the health question means no figures, no low carb, keto, High protein or fasting, and no suggestions. Only the yes or no is kept.
+Nobody starts on a made-up target: without one, meals are standard portions for about 2,000 kcal a day.
+
+**The weekly check-in** compares two weekly averages with three weigh-ins each, and suggests 100 or 200 kcal. Nobody has tested those steps. It never cuts to more than 750 kcal under what someone uses.
+It asks people to see a clinician after losing over 1 kg a week twice running, or 5% in half a year without wanting to.
+
+**Low carb** is up to 100 g and **keto** up to 30 g a day, within what British dietitians call by those names [12]. Keto doesn't follow Ghana's guidelines [13], and the app says so.
+
+**Fasting** for 12, 14 or 16 hours works about as well as eating less in other ways [14]. 20 hours did no better than 18 in one trial [15], so it carries a warning and doesn't go with losing weight, low carb or keto.
+
+**No pressure.** Diet apps are linked with eating disorder symptoms, though not shown to cause them [16]. So there are no streaks or praise for eating less, figures can be hidden, and very low logs get a kind word instead of a well done.
+
+## Food
+
+- Food figures come from the FAO/INFOODS table [17] and, for a few foods, the US food database and published studies. They are estimates, and depend on how someone cooks.
+- Portion weights were compared with a [photo atlas from Accra](https://cgspace.cgiar.org/server/api/core/bitstreams/c66d3362-e758-4fcd-bd83-7cb42e917410/content). A ball of banku from a chop bar is about two of the app's small balls.
+- The recipes were checked for safety: beans, cassava, rice, chicken, eggs, liver, raw salad and leftovers.
+- The foods to avoid follow the main allergens [18, 19] and what is common in Ghana. The list can't promise a meal is free from traces.
+
+**The licence of the FAO table** allows non-commercial use when FAO is named as the source, as the app does under Your account. Ask copyright@fao.org before charging money for anything.
+
+## Sources
+
+1. [Mifflin 1990](https://doi.org/10.1093/ajcn/51.2.241) (abstract)
+2. [Frankenfield 2005](https://doi.org/10.1016/j.jada.2005.02.005), a review (abstract)
+3. [Reneau 2019](https://doi.org/10.1038/s41387-019-0087-8) (abstract)
+4. [Vander Weg 2004](https://doi.org/10.1038/sj.ejcn.1601833) (abstract)
+5. [FAO, WHO and UNU energy requirements](https://www.fao.org/4/Y5686E/y5686e07.htm)
+6. [AHA/ACC/TOS obesity guideline 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC5819889) (search extract only)
+7. [NHS, malnutrition](https://www.nhs.uk/conditions/malnutrition/symptoms/)
+8. [ESPEN 2022](https://doi.org/10.1016/j.clnu.2022.01.024), nutrition for older people (abstract)
+9. [Hall and Chow 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3859816)
+10. [ISSN 2017](https://doi.org/10.1186/s12970-017-0177-8), protein and exercise (abstract)
+11. [WHO, healthy diet](https://www.who.int/news-room/fact-sheets/detail/healthy-diet)
+12. [British Dietetic Association](https://www.bda.uk.com/static/015e7600-28a8-4fc6-8758567f538dfc29/lowcarbdietsfoodfactsheet.pdf), low carb diets
+13. [Ghana Food-Based Dietary Guidelines 2023](https://globalfoodlaws.georgetown.edu/wp-content/uploads/2026/03/Ghana-Food-Based-Dietary-Guidelines-2023.pdf)
+14. [Chen 2024](https://doi.org/10.1186/s12916-024-03716-1), a review of reviews (abstract)
+15. [Cienfuegos 2020](https://doi.org/10.1016/j.cmet.2020.06.018), 4 and 6 eating hours (abstract)
+16. [Anderberg 2025](https://pubmed.ncbi.nlm.nih.gov/39671845/), diet and fitness apps (search extract only)
+17. Vincent, A. et al. 2020. [FAO/INFOODS Food Composition Table for Western Africa (2019)](https://openknowledge.fao.org/handle/20.500.14283/ca7779b). Rome, FAO
+18. [FAO and WHO, priority allergens](https://openknowledge.fao.org/3/cb9070en/cb9070en.pdf)
+19. [UK government, 14 allergens](https://www.gov.uk/government/publications/food-allergy-and-intolerance-advice-for-consumers/food-allergy-and-intolerance-advice-for-consumers)

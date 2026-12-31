@@ -80,7 +80,7 @@ func isPicture(address string) bool {
 }
 
 // Everything comes from this address. Nothing on a page can run a script or send data anywhere else.
-const policy = "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; " +
+const policy = "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; " +
 	"connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // Serve answers with a file of the web app. It returns false when there is none at this address.

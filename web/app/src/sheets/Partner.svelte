@@ -3,21 +3,23 @@
   import { acceptInvite, cancelInvite, checkInvite, chosen, codeNow, copyInvite, linking, makeInvite, partnerStep, saveShares, SHARES, toggleShare, unlinkPartner } from '../core/partner.svelte';
   import { shortDay } from '../core/progress.svelte';
   import { listWords } from '../core/words';
+  import Kitchen from '../meals/Kitchen.svelte';
   import Avatar from '../parts/Avatar.svelte';
   import SwitchRow from '../parts/SwitchRow.svelte';
   const partner = $derived(data.partner), name = $derived(partner?.name || linking.from?.name), code = $derived(codeNow());
   const theirs = $derived(SHARES.filter(([key]) => linking.from?.shares[key] && key !== 'log_for_me').map(x => x[1].toLowerCase()));
-  const seen = $derived(partner ? [partner.shares?.workouts && 'workouts and walks', partner.shares?.weight && 'weight'].filter(Boolean) as string[] : []);
+  const seen = $derived(partner ? [partner.shares?.workouts && 'workouts and walks', partner.shares?.weight && 'weight', partner.shares?.meals && 'planned meals'].filter(Boolean) as string[] : []);
 </script>
 
 {#snippet switches()}<div class="rule">{#each SHARES as [key, title, about] (key)}<SwitchRow name={title} {about} on={!!chosen()[key]} toggle={() => toggleShare(key)} />{/each}</div>
-  <p class="sm muted">Your reminders, notes, hidden exercises and how hard a set felt are never shared. You can change this at any time, and your choices don't have to match.</p>{/snippet}
+  <p class="sm muted">Your calories, health answer, logged meals, pictures, reminders, notes, hidden exercises and how hard a set felt are never shared. You can change this at any time, and your choices don't have to match.</p>{/snippet}
 {#snippet trouble()}<p role="alert" class="err">{linking.error}</p>{/snippet}
 
 {#if partner}
   <div class="linked"><span class="faces"><Avatar name={data.me!.name} size="" /><Avatar {name} theirs size="" /></span><div><h3>Linked with {name}</h3><p class="sm">Since {shortDay(partner.linked_on)}</p></div></div>
   <section class="slab"><h3>What {name} can see</h3>{#if !data.sharing}<p class="note">You haven't chosen yet, so {name} can't see anything.</p>{/if}{@render switches()}{@render trouble()}{#if !data.sharing}<button type="button" onclick={saveShares} disabled={linking.busy} class="btn">Save</button>{/if}</section>
   <section class="slab"><h3>What you can see of {name}</h3><p class="muted">{seen.length ? `Their ${listWords(seen)}.` : `Nothing yet. ${name} chooses this in their own app.`}</p></section>
+  <Kitchen />
   <button type="button" onclick={unlinkPartner} class="btn danger">Unlink from {name}</button>
 {:else if data.invite}
   <section class="slab"><h3>{code ? 'Send this code to your partner' : 'Your invite is open'}</h3>

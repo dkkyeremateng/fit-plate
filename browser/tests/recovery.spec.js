@@ -1,5 +1,5 @@
 // Recovery: the check-in, advice that is the same on every page, gentle sessions and rest days.
-import { back, dock, expect, leavePlayer, next, says, setsDone, tab, tap, test } from '../fitplate.js';
+import { back, dock, expect, leavePlayer, next, openWorkout, says, setsDone, tab, tap, test } from '../fitplate.js';
 
 const legs = { goblet_squat: [20, 12, 10], rdl: [20, 12, 10] }, rests = 'An easier day suits you';
 const today = async who => (await who.api('GET', '/v1/recovery')).days.at(-1);
@@ -7,7 +7,7 @@ const choose = (page, group, name) => page.getByRole('group', { name: group }).g
 
 test('the check-in is saved, and Today, Train and Recovery say the same', async ({ ama, open }) => {
   const page = await open(ama), advice = page.getByText('Keep it light today');
-  await expect(page.locator('.now-block')).toHaveCount(0);
+  await expect(advice).toHaveCount(0);
   await tab(page, 'Train');
   await tap(page, 'The muscles it uses are rested');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ready to train');
@@ -124,6 +124,7 @@ test('easy moves left waiting make way for a workout', async ({ ama, open }) => 
 
 test('a rest day by hand, and training after all', async ({ ama, open }) => {
   const page = await open(ama);
+  await openWorkout(page);
   await tap(page, 'Not today');
   await expect(page.getByText('Your rest day')).toBeVisible();
   await expect.poll(async () => (await today(ama))?.rest_day).toBe(true);

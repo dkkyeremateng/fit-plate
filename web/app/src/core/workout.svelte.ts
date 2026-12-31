@@ -3,7 +3,7 @@ import { call, why } from './api';
 import { keep, recoveryOn } from './recovery.svelte';
 import { data, save, today } from './store.svelte';
 import { sync } from './sync.svelte';
-import { ask, bring, toast, toTop, ui } from './ui.svelte';
+import { ask, bring, closeSheet, isOpen, toast, toTop, ui } from './ui.svelte';
 import { plural } from './words';
 import { letSleep, openAudio, say, stayAwake } from './sound.svelte';
 import { breaks, restAfter, stretches } from './pace.svelte';
@@ -26,6 +26,7 @@ export function startWorkout() {
   stopTimers(); // stretches that were left waiting
   if (recoveryOn()?.rest_day) keep({ rest_day: false }); // training after all
   start();
+  if (isOpen('block')) closeSheet('block');
   ui.tab = 'workout';
   begin();
 }

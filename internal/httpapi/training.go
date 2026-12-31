@@ -69,6 +69,11 @@ var catalogueBody = sync.OnceValues(func() ([]byte, string) {
 
 func (s *server) getCatalogue(w http.ResponseWriter, r *http.Request, _ store.User) error {
 	raw, tag := catalogueBody()
+	return replyTagged(w, r, raw, tag)
+}
+
+// replyTagged sends what only changes with a release, unless they have it already.
+func replyTagged(w http.ResponseWriter, r *http.Request, raw []byte, tag string) error {
 	w.Header().Set("ETag", tag)
 	w.Header().Set("Cache-Control", "private, no-cache") // keep it, but ask if it is still the newest
 	if r.Header.Get("If-None-Match") == tag {

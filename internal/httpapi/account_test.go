@@ -196,7 +196,7 @@ func TestBadRequests(t *testing.T) {
 	ama.refused(400, "bad_request", "PATCH", "/v1/me", "")
 	ama.refused(422, "invalid", "PATCH", "/v1/me", `{"name": 5}`, "name")
 	ama.refused(413, "too_large", "PATCH", "/v1/me", `{"name": "`+strings.Repeat("a", maxBody)+`"}`)
-	ama.refused(404, "not_found", "GET", "/v1/meals", nil)
+	ama.refused(404, "not_found", "GET", "/v1/nothing", nil)
 	if got := ama.refused(405, "method_not_allowed", "DELETE", "/v1/me", nil); !strings.Contains(got.Header.Get("Allow"), "PATCH") {
 		t.Errorf("Allow: %q", got.Header.Get("Allow"))
 	}

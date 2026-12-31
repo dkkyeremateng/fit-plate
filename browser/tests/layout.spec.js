@@ -35,6 +35,17 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await fits('a sore muscle');
     await tab(page, 'Today');
     await fits('Today with advice');
+    await tab(page, 'Meals');
+    await fits('Meals');
+    for (const name of [/^Swap lunch|^Swap .* lunch/, /^Log lunch/, 'Log something else', /^Your food settings/]) await look(name);
+    if (width < 1100) for (const view of ['Plate', 'Cook']) {
+      await page.locator('.mrow-main').nth(1).click();
+      await page.getByRole('dialog').getByRole('button', { name: view, exact: true }).click();
+      await fits(view);
+      await close();
+    }
+    await tap(page, 'Next week');
+    await fits('Next week');
     await tab(page, 'Us');
     await fits('Us');
     for (const name of ['Just me', 'Kofi']) {

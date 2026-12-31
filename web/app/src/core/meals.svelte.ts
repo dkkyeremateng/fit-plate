@@ -1,0 +1,168 @@
+// Your meals: what is planned, what you had, and your eating hours. The API plans and sizes them, this only shows them.
+import { call, why } from './api';
+import { avoidOf, library, mealOf, nameOf, type Meal, type MealTime, type Size } from './food.svelte';
+import { dropPicture, keepPicture, pictureOf } from './photos';
+import { addDays, data, dayWords, niceDay, now, save, today, weekOf } from './store.svelte';
+import { DAY_NAMES, trend, myDays } from './progress.svelte';
+import { putLog, syncSoon, useMeals } from './sync.svelte';
+import { openTab, toast } from './ui.svelte';
+import type { MealLog, Meals, Misfit, Planned } from './types';
+import { listWords, lower } from './words';
+
+export const ready = () => !!data.meals && !!library();
+export const settings = () => data.meals!.settings;
+export const numbers = () => !!data.meals?.numbers;      // may calories, protein and carbs be shown?
+export const target = () => numbers() ? settings().kcal_target : null;
+export const shared = () => !!data.meals?.kitchen.shared; // one plan for the two of you
+export const myTimes = () => settings().meal_times;
+export const kitchenTimes = () => data.meals!.kitchen.times;
+
+/* ---- The week on show ---- It goes back to today by itself after midnight. */
+const at = $state<{ day: string; on: string }>({ day: '', on: '' });
+export const mealDay = () => at.on === today() ? at.day : today();
+export const seeMealDay = (day: string) => { Object.assign(at, { day, on: today() }); };
+export const nextWeek = () => mealDay() > weekOf(today())[6];
+export const seeWeek = (next: boolean) => seeMealDay(next ? addDays(weekOf(today())[0], 7) : today());
+export const weekShown = () => weekOf(mealDay());
+export const planOf = (day = mealDay()) => data.meals?.weeks.find(w => w.monday === weekOf(day)[0]);
+export const plannedOn = (day: string): Planned[] => planOf(day)?.days.find(d => d.date === day)?.meals || [];
+export const planned = (day: string, time: string) => plannedOn(day).find(m => m.time_id === time);
+export const platesOn = (day: string) => plannedOn(day).filter(m => m.plate && myTimes().some(t => t.id === m.time_id)).map(m => m.plate!);
+export const total = <T extends Record<string, any>>(list: T[], key: keyof T): number => list.reduce((sum, x) => sum + (x[key] || 0), 0);
+export const canSwap = (day: string) => day >= today();
+export const dayName = (day: string) => day === today() ? 'Today' : day === addDays(today(), 1) ? 'Tomorrow' : `${day > weekOf(today())[6] ? 'Next ' : ''}${DAY_NAMES[weekOf(day).indexOf(day)]}`;
+
+/* ---- What you had ---- */
+const logs = $derived.by((): MealLog[] => {
+  let list = data.meals?.logs || [];
+  for (const [id, log] of Object.entries(data.mealLogs)) list = putLog(list, id, log);
+  return list;
+});
+export const allLogs = () => logs;
+export const logged = (day: string, time: string) => logs.find(l => l.date === day && l.time_id === time);
+export const logsOn = (day: string) => logs.filter(l => l.date === day);
+export const extrasOn = (day: string) => logsOn(day).filter(l => !myTimes().some(t => t.id === l.time_id));
+export const loggedCount = (day: string) => myTimes().filter(t => logged(day, t.id)).length;
+export const AMOUNTS = { half: ['About half', 0.5], all: ['All of it', 1], more: ['Extra', 1.5] } as const;
+export const logTitle = (l: MealLog) => mealOf(l.meal_id)?.short_name || l.name;
+export const logWords = (l: MealLog) => [l.amount === 'all' ? '' : AMOUNTS[l.amount][0], numbers() && l.kcal !== null ? `${l.kcal} kcal` : ''].filter(Boolean).join(', ');
+
+const pictures = $state<Record<string, string>>({}); // of logs whose picture still waits on this phone
+export function pictureUrl(log: MealLog) {
+  if (data.mealPics[log.id] === 'remove') return '';
+  return pictures[log.id] || (log.photo ? `/v1/meals/logs/${log.id}/photo?v=${log.photo}` : '');
+}
+export async function readPictures() {
+  for (const [id, what] of Object.entries(data.mealPics)) {
+    if (what !== 'add' || pictures[id]) continue;
+    try { const picture = await pictureOf(id); if (picture) pictures[id] = URL.createObjectURL(picture); } catch (error) { console.warn('A picture could not be read', error); }
+  }
+}
+/* Older ones, a page at a time, while the list of everything you logged is open. */
+export const older = $state<{ logs: MealLog[]; next: string | null; busy: boolean; wrong: string }>({ logs: [], next: null, busy: false, wrong: '' });
+export async function readOlder(first = false) {
+  if (older.busy) return;
+  Object.assign(older, { busy: true, wrong: '' });
+  if (first) Object.assign(older, { logs: [], next: null });
+  const id = data.me?.id;
+  try {
+    const answer = await call('GET', `/v1/meals/logs${older.next ? `?before=${older.next}` : ''}`);
+    if (data.me?.id === id) Object.assign(older, { logs: [...answer.logs, ...older.logs], next: answer.next_before });
+  } catch (error) { older.wrong = why(error); }
+  older.busy = false;
+}
+// The two weeks that are always here, and the older ones under them.
+export const everyLog = () => { const here = new Set(logs.map(l => l.id)), from = addDays(today(), -13); return [...older.logs.filter(l => !here.has(l.id) && l.date < from && !(l.id in data.mealLogs)), ...logs]; };
+const inOlder = (id: string, log: MealLog | null) => { if (older.logs.some(l => l.id === id)) older.logs = putLog(older.logs, id, log); };
+
+// `picture`: a new one, null to take it away, or nothing to leave it.
+export async function saveLog(log: MealLog, picture?: Blob | null) {
+  if (picture) await keepPicture(log.id, picture);
+  if (picture !== undefined) {
+    if (pictures[log.id]) { URL.revokeObjectURL(pictures[log.id]); delete pictures[log.id]; }
+    if (picture) pictures[log.id] = URL.createObjectURL(picture); else await dropPicture(log.id);
+    data.mealPics[log.id] = picture ? 'add' : 'remove';
+  }
+  data.mealLogs[log.id] = log;
+  inOlder(log.id, picture === null ? { ...log, photo: null } : log);
+  save();
+  syncSoon(400);
+}
+export function removeLog(id: string) {
+  data.mealLogs[id] = null;
+  inOlder(id, null);
+  if (data.mealPics[id]) { delete data.mealPics[id]; dropPicture(id).catch(error => console.warn(error)); }
+  save();
+  syncSoon(400);
+}
+
+/* ---- Why a meal doesn't suit someone ---- */
+export const planNames = (ids = settings().eating_plans) => ids.length ? lower(listWords(ids.map(id => lower(library()!.eating_plans.find(p => p.id === id)?.name || id)))) : 'balanced';
+export function misfitWords(m: Misfit) {
+  if (m.why === 'avoided') return `Not for you. It has ${listWords((m.foods || []).map(id => avoidOf(id)?.words || id))}.`;
+  const about = m.why === 'meat' ? 'It has meat or fish.' : m.why === 'starch' ? 'It is built around its starch.'
+    : m.why === 'protein' ? numbers() ? `It has only ${m.grams} g of protein before the starch.` : 'It has too little protein.'
+      : numbers() ? `Even a small portion goes over ${m.grams} g of carbs.` : 'It has too many carbs.';
+  return `Doesn't fit your ${planNames()} plan. ${about}`;
+}
+export function problemsOf(id: string) {
+  const size = data.meals?.sizes[id];
+  return size ? [size.misfit && misfitWords(size.misfit), size.suits_partner === false && data.partner && `Doesn't suit ${data.partner.name}.`].filter(Boolean) as string[] : [];
+}
+export const plateFor = (meal: Meal, size?: Size) => { const plates = data.meals?.sizes[meal.id]?.plates; return plates && (plates[size || meal.suits[0]] || plates[meal.suits[0]]); };
+export const fullName = (meal: Meal, side?: string | null) => nameOf(meal, side);
+
+/* ---- The hours of the day ---- In minutes after midnight. */
+export const clock = (minute: number) => { const m = ((Math.round(minute) % 1440) + 1440) % 1440, h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+export const clockWords = (minute: number) => minute === 720 ? '12 noon' : minute === 1440 ? 'midnight' : clock(minute);
+export const minuteNow = () => { const [h, m] = now().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: data.me?.timezone }).split(':').map(Number); return h % 24 * 60 + m; };
+export function eatingHours() {
+  if (!ready()) return null;
+  const { fast_hours, eating_from } = settings(), fast = library()?.fasts.find(f => f.hours === fast_hours);
+  return fast && eating_from !== null ? { from: eating_from, to: Math.min(1440, eating_from + fast.eating_hours * 60) } : null;
+}
+export const leftWords = (m: number) => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
+const USUAL: Record<string, number> = { breakfast: 450, snack_am: 630, lunch: 780, snack_pm: 960, dinner: 1140, snack_eve: 1230 };
+const usualAt = (t: MealTime) => USUAL[t.id] ?? (t.order < 10 ? 390 : t.order < 30 ? 690 : t.order < 50 ? 1050 : 1260);
+// Everything stays inside the eating hours, with room between meals.
+export function mealHours(): Record<string, number> {
+  const eat = eatingHours(), lo = eat ? eat.from : 300, hi = eat ? eat.to - 30 : 1380, times = myTimes(), own = settings().hours;
+  const list = times.map(t => ({ id: t.id, at: Math.min(hi, Math.max(lo, own[t.id] ?? usualAt(t))) })).sort((a, b) => a.at - b.at), gap = Math.min(60, (hi - lo) / Math.max(1, times.length - 1));
+  list.forEach((x, i) => { if (i) x.at = Math.max(x.at, list[i - 1].at + gap); });
+  for (let i = list.length - 1; i >= 0; i--) list[i].at = Math.min(list[i].at, i === list.length - 1 ? hi : list[i + 1].at - gap);
+  return Object.fromEntries(list.map(x => [x.id, Math.round(x.at / 15) * 15]));
+}
+export function lowWeight() {
+  const cm = data.meals && settings().height_cm, kg = trend(myDays()?.weight || []).kg;
+  return !!cm && !!kg && kg / (cm / 100) ** 2 < 18.5;
+}
+
+/* ---- Changes ---- Each answer has everything, so the page follows by itself. */
+export const changing = $state({ busy: false });
+export async function change(method: string, path: string, body?: unknown, words = ''): Promise<boolean> {
+  if (changing.busy) return false;
+  changing.busy = true;
+  const id = data.me?.id;
+  try {
+    const answer: Meals = await call(method, path, body);
+    if (data.me?.id === id) useMeals(answer);
+    if (words) toast(words);
+    return true;
+  } catch (error) {
+    toast(why(error));
+    return false;
+  } finally { changing.busy = false; }
+}
+export const setMeals = (patch: Record<string, unknown>, words = '') => change('PATCH', '/v1/meals/settings', patch, words);
+export const pickMeal = (day: string, time: string, meal: string | null, words = 'Meal changed') => change('PUT', `/v1/meals/plan/${day}/${time}`, { meal_id: meal }, words);
+export const planWeek = (monday: string, how: 'again' | 'fix' | 'copy', words: string) => change('POST', '/v1/meals/plan', { monday, how }, words);
+// Someone who never answered the questions about food, and didn't say "not now".
+export const unasked = () => ready() && settings().health_condition === null && !data.mealsAsked;
+export const doneAsking = () => { data.mealsAsked = true; save(); };
+
+/* ---- Your partner's week ---- */
+export const canSeeTheirs = () => !!data.partner && !shared() && !!data.partner.shares?.meals && !!data.theirMeals;
+export const whose = $state<{ meals: 'me' | 'partner' }>({ meals: 'me' });
+export const dayTitle = (day: string) => dayWords(day, { weekday: 'long', day: 'numeric', month: 'long' });
+export const whichDay = (day: string) => day > today() ? dayTitle(day) : niceDay(day);
+export const goMeals = () => { seeMealDay(today()); whose.meals = 'me'; openTab('meals'); };

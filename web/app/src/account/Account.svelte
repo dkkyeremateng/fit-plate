@@ -10,6 +10,8 @@
   import { changeMe, unsentWords } from '../core/sync.svelte';
   import { setLook, theme } from '../core/theme.svelte';
   import { openSheet } from '../core/ui.svelte';
+  import { ready } from '../core/meals.svelte';
+  import { openFood } from '../meals/food.svelte';
   import Avatar from '../parts/Avatar.svelte';
   import Choice from '../parts/Choice.svelte';
   import GoRow from '../parts/GoRow.svelte';
@@ -23,9 +25,9 @@
   {#if !window.isSecureContext}<p class="note">This address isn't secure (https), so FitPlate can't open without a connection or keep your screen on. Your sets are still saved on this phone while the page is open.</p>{/if}</section>
 <form onsubmit={event => { event.preventDefault(); saveName(name); }} class="slab"><label class="field-l">Your name<input maxlength="40" required autocomplete="given-name" bind:value={name} class="input" /></label>
   <button type="submit" class="btn">Save name</button></form>
-<section class="slab"><h3>Your training</h3>
+<section class="slab"><h3>Your training and food</h3>
   <div class="stack" style="gap:8px"><p class="b">Lifting experience</p><Choice label="Lifting experience" options={LEVELS} value={me.experience} pick={experience => changeMe({ experience })} /></div>
-  <div class="go-rows"><GoRow name="Your plan" about="Goal, time and exercises" icon="flag" go={() => openPlan()} />
+  <div class="go-rows">{#if ready()}<GoRow name="Your food" about="Calories, meal times, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/if}<GoRow name="Your plan" about="Goal, time and exercises" icon="flag" go={() => openPlan()} />
     <GoRow name="Your equipment" about="What your workouts can use" icon="train" colour="var(--lime)" go={openGear} />
     <GoRow name="Partner and sharing" about={data.partner ? `Linked with ${data.partner.name}` : 'Train and keep a streak together'} icon="heart" colour="var(--berry-soft)" go={openPartner} /></div></section>
 <Reminders />
@@ -40,3 +42,4 @@
 <section class="slab"><button type="button" onclick={() => signOut(false)} class="btn quiet">Sign out</button><button type="button" onclick={() => signOut(true)} class="btn quiet">Sign out on every device</button>
   <button type="button" onclick={() => openSheet('remove', { title: 'Delete your account', close: 'Cancel', pop: true })} class="link danger-link">Delete your account</button></section>
 <p class="sm muted">Exercise pictures changed from the <a href="https://github.com/laurentwu/open-exercises-dataset" target="_blank" rel="noreferrer">Open Exercises Dataset</a> by Laurent Wu, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
+<p class="sm muted">Food values from Vincent, A. et al. 2020. <a href="https://openknowledge.fao.org/handle/20.500.14283/ca7779b" target="_blank" rel="noreferrer">FAO/INFOODS Food Composition Table for Western Africa (2019)</a>. Rome, FAO.</p>

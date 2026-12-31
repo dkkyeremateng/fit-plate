@@ -8,16 +8,31 @@
   import { openPast } from '../core/history.svelte';
   import { inWeek, myDays, toggleWalk, walkedOn, weighedToday } from '../core/progress.svelte';
   import { closeSheet } from '../core/ui.svelte';
+  import { logged, myTimes, planned, ready } from '../core/meals.svelte';
+  import { mealOf } from '../core/food.svelte';
+  import { openTab, bring } from '../core/ui.svelte';
+  import Dish from '../parts/Dish.svelte';
+  import LogPic from '../parts/LogPic.svelte';
+  import { show } from '../us/whose.svelte';
+  import { openLog } from './Log.svelte';
   import GoRow from '../parts/GoRow.svelte';
   import Icon from '../parts/Icon.svelte';
   import WeighIn from '../parts/WeighIn.svelte';
-  const days = $derived(myDays()), kg = $derived(weighedToday());
+  const days = $derived(myDays()), kg = $derived(weighedToday()), day = $derived(today());
+  const CHECK = { ready: 'Ready for you', waiting: 'Done for now', data: 'Needs a few more weights', care: 'With your clinician', none: 'Work out your calories first', low: 'Something to read' };
+  function log(time: string | null) { closeSheet('plus'); openLog(day, time); }
+  function checkIn() { closeSheet('plus'); show('me'); openTab('progress'); bring('#check-in', 'start'); }
 </script>
 
+{#if ready()}<section class="slab"><h3>A meal from today</h3>
+  <div class="plus-meals">{#each myTimes() as t (t.id)}{const had = $derived(logged(day, t.id))}{const meal = $derived(mealOf(planned(day, t.id)?.meal_id))}
+    <button type="button" onclick={() => log(t.id)} class={['plus-meal', { done: had }]}>{#if had}<LogPic log={had} /><span class="tock"><Icon name="check" heavy={3.2} /></span>{:else}<Dish id={meal?.id} />{/if}<span class="b">{t.name}</span><span class="sm">{had ? 'Logged' : meal?.short_name || 'Nothing planned'}</span></button>{/each}</div>
+  <GoRow name="Something else you had" about="Name it, and add a picture if you like" icon="camera" colour="var(--tang)" go={() => log(null)} /></section>{/if}
 {#if days}
   <section class="slab"><h3>Weight</h3>{#if kg}<p class="muted">{kg.toFixed(1)} kg saved today. A new one takes its place.</p>{/if}<WeighIn done={() => closeSheet('plus')} /></section>
   <section class="slab"><h3>Moving</h3><div class="go-rows">
     <button type="button" role="switch" aria-checked={walkedOn(today())} onclick={() => toggleWalk(today())} class="go-row" style="--c:var(--lime)"><span class="go-pic"><Icon name="walk" /></span><span class="grow"><span class="b">A walk today</span><br /><span class="sm muted">{inWeek(days.walks)} of {days.goals.walks} this week</span></span><span class="switch"><i></i></span></button>
     {#if data.training.solo}<GoRow name="A workout from another day" about="Add what you did, set by set" icon="train" go={() => { closeSheet('plus'); openPast(); }} />{/if}
+    {#if ready()}<GoRow name="Weekly check-in" about={CHECK[data.meals!.check_in.state]} icon="trend" colour="var(--lime-soft)" go={checkIn} />{/if}
   </div></section>
 {:else}<p>Go online once to get your progress. After that, you can log without a connection.</p>{/if}

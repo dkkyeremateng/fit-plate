@@ -1,7 +1,7 @@
 # FitPlate
 
 One program that serves the JSON API under `/v1` and the web app at `/`. A later Android app uses the same API.
-It covers accounts, partners, equipment, workouts, workout plans and progress. Meals and the market list come later (see `../plan.md`).
+It covers accounts, partners, equipment, workouts, workout plans, recovery, meals and progress. The market list comes later (see `../plan.md`).
 
 The contract is [`api/openapi.yaml`](api/openapi.yaml), also served at `/openapi.yaml`.
 
@@ -101,6 +101,15 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 2. How rested each muscle is comes from the finished workouts and the soreness answers, worked out on the phone. `web/app/src/core/rested.ts` has the sums, `internal/training/testdata/recovery.json` the examples to pass, and [`docs/recovery.md`](docs/recovery.md) the studies behind it.
 3. It is only advice. Always leave a way to train. The hours are health advice too, so have someone qualified check any change to them.
 
+**Meals:** `GET /v1/food` has the foods, sides, recipes, eating plans and fasts, the same for everyone. Keep it on the phone. `GET /v1/meals` has someone's own part: settings, this week and next week with their portions, what they logged, and the weekly check-in.
+
+1. When `numbers` is false, show no calories, protein or carbs anywhere, also not from a log. That is the case after a yes to the health question, or when they chose to hide them.
+2. Ask the health question first, with the whole list of conditions. `POST /v1/meals/calories/check` and `/v1/meals/settings/check` say what a change would do, and save nothing. Every request that changes the plan or the settings answers with all of `GET /v1/meals` again.
+3. Make a UUID for each meal logged, and `PUT /v1/meals/logs/{id}`. It keeps the name and figures of that day, so changing a recipe later changes no history. Offline, keep it and send it later. Sending twice is harmless.
+4. Then `PUT /v1/meals/logs/{id}/photo`, if there is a picture. Make it small on the phone first. The server makes it again from its pixels, so nothing about where or when it was taken is kept. Only the person themselves can get it.
+5. Two linked people can share a kitchen: one asks, the other joins. They then have one plan, a portion each, and never see each other's figures. `GET /v1/partner/meals` has only the names of planned meals, for partners who live apart.
+6. The app only suggests, and never praises eating less. The rules and limits are health advice, in `internal/meals/calories.go`, and [`docs/meals.md`](docs/meals.md) has what they are based on. Have someone qualified check any change to them.
+
 **Partners** link in the app, or from the command line as above. All of it needs a connection:
 
 1. `POST /v1/partner/invite` makes a code that works once, for 7 days. Keep it on the phone, because the API only stores a hash. The other person sends it to `/v1/partner/invite/check` to see who it is from, then to `/v1/partner/invite/accept`. Both send what they want to share.
@@ -129,6 +138,7 @@ Ignore fields you don't know, because new ones can appear.
 | `api` | The contract |
 | `cmd/fitplate` | The program: server, accounts, backups |
 | `internal/httpapi` | Requests, sign-in, checks |
+| `internal/meals` | Food: the recipes in `library.json`, portions, calories, the weekly planner and the check-in |
 | `internal/training` | The rules: plans, targets, plates, swaps, sharing, bests, weight averages, the streak |
 | `internal/push` | Reminders: who is due, and sending them |
 | `internal/store` | SQLite and its migrations. Every table with something about a person must go with their account (`TestDeletingAnAccount`) |
@@ -162,6 +172,9 @@ A new exercise needs a drawing, and a picture only if a good one exists.
 Stretches have `once: true`: the figure eases in and stays there, instead of starting again.
 In `moves.ts`, `main` lists the muscles a move is for (painted red) and `helps` the ones that help (orange). Keep them the same as in the picture.
 The source has no band row, one-kettlebell row, single-leg squat to a chair or lunge to knee drive, so `compose.py` puts those together from other moves.
+
+**Meals.** Correct foods and recipes in `internal/meals/library.json`. Never rename or remove an ID: plans and logs use them. The tests there check every recipe, and that no plan ever has a food someone avoids.
+The pictures of the meals are drawn by `web/static/food/dishes.js` and `foods.js`. The food figures come from FAO, so keep the credit in Your account.
 
 ## Check it
 

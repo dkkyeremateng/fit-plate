@@ -3,6 +3,9 @@ import { call, Failed, why } from './api';
 import { data, sub, justDone, notMine, save, saveCopies, signedInAs } from './store.svelte';
 import { listWords, plural } from './words';
 import { toast } from './ui.svelte';
+import { fetchFood } from './food.svelte';
+import { dropPicture, pictureOf } from './photos';
+import type { MealLog, Meals } from './types';
 import type { RecoveryDay } from './recovery.svelte';
 
 let after = () => {};
@@ -13,7 +16,7 @@ export const waiting = () => Object.values(data.outbox).filter(x => !x.refused);
 // What is only on this phone, in words. Empty when everything is sent.
 export function unsentWords() {
   const days = (kind: string) => Object.keys(data.days).filter(k => k.startsWith(kind)).length;
-  return listWords(([[Object.values(data.outbox).filter(x => !x.remove).length, 'workout'], [days('weights'), 'weight'], [days('walks'), 'walk'], [days('recovery'), 'check-in']] as [number, string][]).filter(x => x[0]).map(x => plural(...x)));
+  return listWords(([[Object.values(data.outbox).filter(x => !x.remove).length, 'workout'], [days('weights'), 'weight'], [days('walks'), 'walk'], [days('recovery'), 'check-in'], [Object.keys(data.mealLogs).length, 'meal'], [Object.keys(data.mealPics).length, 'picture']] as [number, string][]).filter(x => x[0]).map(x => plural(...x)));
 }
 
 export function syncSoon(ms = 1200) {
@@ -40,6 +43,8 @@ async function run() {
     for (const key of Object.keys(data.outbox)) if (still()) await send(key, still);
     const days = Object.keys(data.days);
     for (const key of days) if (still()) await sendDay(key, still);
+    for (const id of Object.keys(data.mealLogs)) if (still()) await sendLog(id, still);
+    for (const id of Object.keys(data.mealPics)) if (still()) await sendPicture(id, still);
     if (still() && !data.stale && data.partner && days.some(k => k.includes('walks'))) await fetchTheirs(); // the streak may have changed
     if (still() && data.stale) await fetchTraining();
     Object.assign(sub, { online: true, trouble: false });
@@ -167,16 +172,62 @@ async function sendDay(key: string, still: () => boolean) {
   saveCopies();
 }
 
+/* ---- Meals ---- What someone had is kept here first, like their sets. Everything else about meals needs the API, which works it out. */
+export const byTime = (a: MealLog, b: MealLog) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id);
+// A meal time has one log a day, so a new one takes the place of the old.
+export const putLog = (list: MealLog[], id: string, log: MealLog | null) => {
+  const left = list.filter(l => l.id !== id && !(log?.time_id && l.date === log.date && l.time_id === log.time_id));
+  return (log ? [...left, log] : left).sort(byTime);
+};
+async function sendLog(id: string, still: () => boolean) {
+  const log = data.mealLogs[id];
+  try {
+    if (log) { const { id: _, photo, ...body } = $state.snapshot(log); await call('PUT', `/v1/meals/logs/${id}`, body); } else await call('DELETE', `/v1/meals/logs/${id}`);
+    if (still() && data.meals) data.meals.logs = putLog(data.meals.logs, id, log && { ...log, photo: data.meals.logs.find(l => l.id === id)?.photo ?? null });
+  } catch (error: any) {
+    if (error.later || error.status === 401 || !still()) throw error;
+    toast(why(error));
+    delete data.mealPics[id];
+  }
+  if (!still()) return;
+  if (data.mealLogs[id] === log) delete data.mealLogs[id]; // changed again meanwhile: that goes next
+  save();
+  saveCopies();
+}
+async function sendPicture(id: string, still: () => boolean) {
+  const what = data.mealPics[id], path = `/v1/meals/logs/${id}/photo`, picture = what === 'add' ? await pictureOf(id) : null;
+  let photo: string | null = null;
+  try {
+    if (picture) ({ photo } = await call('PUT', path, picture)); else if (what === 'remove') await call('DELETE', path);
+    if (!still()) return;
+    const log = data.meals?.logs.find(l => l.id === id);
+    if (log) log.photo = photo;
+  } catch (error: any) {
+    if (error.later || error.status === 401 || !still()) throw error;
+    toast(why(error));
+  }
+  if (what === 'add') await dropPicture(id).catch(error => console.warn('A sent picture is still on this phone', error));
+  if (!still()) return;
+  if (data.mealPics[id] === what) delete data.mealPics[id];
+  save();
+  saveCopies();
+}
+export function useMeals(answer: Meals) {
+  data.meals = answer;
+  saveCopies();
+}
+
 /* ---- Fetching ---- */
 export async function fetchTraining() {
   const id = data.me!.id, modes = ['solo', ...(data.partner?.can_log_for_them ? ['shared', 'separate'] : [])];
   const unsent = () => waiting().some(x => x.remove || x.body.status === 'finished');
-  const [bests, progress, recovery, past, plan, ...answers] = await Promise.all([call('GET', '/v1/bests'), call('GET', '/v1/progress'), call('GET', '/v1/recovery'), call('GET', '/v1/workouts?limit=20'), call('GET', '/v1/training/plan'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
+  const [meals, bests, progress, recovery, past, plan, ...answers] = await Promise.all([call('GET', '/v1/meals'), call('GET', '/v1/bests'), call('GET', '/v1/progress'), call('GET', '/v1/recovery'), call('GET', '/v1/workouts?limit=20'), call('GET', '/v1/training/plan'), ...modes.map(mode => call('GET', `/v1/training?mode=${mode}`))]);
   if (data.me?.id !== id) return;
   await fetchTheirs();
   if (data.me?.id !== id) return;
   data.training = Object.fromEntries(modes.map((mode, i) => [mode, answers[i]]));
   data.plan = plan;
+  data.meals = meals;
   data.bests = bests.bests;
   data.progress = progress;
   data.recovery = recovery;
@@ -189,23 +240,24 @@ export async function fetchTraining() {
 // What your partner lets you see. Anything they stop sharing leaves this phone here.
 async function fetchTheirs() {
   const id = data.me!.id, before = data.partner?.user_id;
-  let theirs: any = null;
+  let theirs: any = null, meals: any = null;
   if (before) {
     try {
-      const [progress, list] = await Promise.all([call('GET', '/v1/partner/progress'), data.partner.shares?.workouts ? call('GET', '/v1/partner/workouts?limit=20') : null]);
+      const [progress, list, plan] = await Promise.all([call('GET', '/v1/partner/progress'), data.partner.shares?.workouts ? call('GET', '/v1/partner/workouts?limit=20') : null, data.partner.shares?.meals ? call('GET', '/v1/partner/meals') : null]);
+      meals = plan;
       theirs = { progress, workouts: list && { list: list.workouts, next: list.next_cursor } };
     } catch (error: any) {
       if (error.status !== 403 && error.status !== 404) throw error; // they changed their mind a moment ago
     }
   }
   if (data.me?.id !== id || data.partner?.user_id !== before) return;
-  data.theirs = theirs;
+  Object.assign(data, { theirs, theirMeals: meals });
   if (before) try { data.notes = await call('GET', '/v1/partner/notes'); } catch (error: any) { if (error.status !== 404) throw error; }
   saveCopies();
 }
 // The answer to /v1/partner.
 export function usePartner({ partner, sharing, invite }: { partner: any; sharing: any; invite: any }) {
-  if (partner?.user_id !== data.partner?.user_id) data.theirs = data.notes = null;
+  if (partner?.user_id !== data.partner?.user_id) data.theirs = data.theirMeals = data.notes = null;
   Object.assign(data, { partner, sharing, invite });
   if (!invite) data.inviteCode = null;
   if (!partner?.can_log_for_them && !data.draft) data.choices.together = false;
@@ -221,7 +273,7 @@ export async function refresh(force?: boolean): Promise<void> {
   try {
     const me = await call('GET', '/v1/me');
     signedInAs(me);
-    const [partner, gear, catalogue, said] = await Promise.all([call('GET', '/v1/partner'), call('GET', '/v1/me/equipment'), call('GET', '/v1/catalogue'), call('GET', '/v1/me/exercises')]);
+    const [partner, gear, catalogue, said] = await Promise.all([call('GET', '/v1/partner'), call('GET', '/v1/me/equipment'), call('GET', '/v1/catalogue'), call('GET', '/v1/me/exercises'), fetchFood()]);
     if (data.me?.id !== me.id) return;
     usePartner(partner);
     Object.assign(data, { gear, catalogue, said: said.exercises, stale: true });

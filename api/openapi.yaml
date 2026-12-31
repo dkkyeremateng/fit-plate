@@ -3,7 +3,7 @@ info:
   title: FitPlate API
   version: 1.0.0
   description: |
-    The API behind the FitPlate web app and any later Android app. This version covers accounts, workouts and progress.
+    The API behind the FitPlate web app and any later Android app. This version covers accounts, workouts, progress and meals.
 
     **Signing in.** `POST /v1/auth/login` returns a token. Send it as `Authorization: Bearer <token>`.
     A website on the same address can ask for a cookie instead, so its scripts never hold the token.
@@ -28,6 +28,7 @@ tags:
   - name: Training
   - name: Workouts
   - name: Progress
+  - name: Meals
   - name: Partner
   - name: Service
 paths:
@@ -1200,6 +1201,354 @@ paths:
       responses:
         '204': { description: Saved }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/food:
+    get:
+      tags: [Meals]
+      operationId: getFood
+      summary: Every food, side, recipe, eating plan and fast
+      description: |
+        Changes only with a new release. Send `If-None-Match` to skip the download. Recipes are for two servings.
+        Figures come from the FAO/INFOODS table for Western Africa and a few studies, so they are a guide.
+        Show the `avoid` notes, and say that a list of foods can't promise a meal is free from traces.
+      responses:
+        '200':
+          description: The library
+          headers:
+            ETag: { schema: { type: string } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Food' } } }
+        '304': { description: You already have the newest one }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals:
+    get:
+      tags: [Meals]
+      operationId: getMeals
+      summary: Your settings, two weeks of meals sized for you, and what you had lately
+      description: |
+        Meal times without a meal are planned when you ask, so this always has this week and the next. Every change below answers with the same thing.
+        Portions are for a standard 2,000 kcal day until there is a target. Say so, and don't show that as a target.
+        When `numbers` is false, show no calories, protein or carbs anywhere.
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/settings:
+    patch:
+      tags: [Meals]
+      operationId: setMeals
+      summary: Change your eating plan, foods to avoid, meal times, fast or health answer
+      description: |
+        Send only what changes. A list takes the place of the old one. Planned meals that no longer suit you change, the others stay.
+        A yes to the health question takes away a worked out target, high protein, low carb, keto and any fast.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MealSettingsChange' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/settings/check:
+    post:
+      tags: [Meals]
+      operationId: checkMeals
+      summary: See what new settings would do, without saving them
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MealSettingsChange' } } } }
+      responses:
+        '200':
+          description: What would happen
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fits, changes, day]
+                properties:
+                  fits:
+                    type: object
+                    description: How many meals suit you, all together and for each size.
+                    required: [all, breakfast, main, snack]
+                    properties:
+                      all: { type: integer }
+                      breakfast: { type: integer }
+                      main: { type: integer }
+                      snack: { type: integer }
+                  changes: { type: integer, description: Planned meals that would change. }
+                  day: { $ref: '#/components/schemas/DayFigures' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/calories/check:
+    post:
+      tags: [Meals]
+      operationId: checkCalories
+      summary: Work out a daily target, without saving it
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Body' } } } }
+      responses:
+        '200':
+          description: The target, or why there is none
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answer, why]
+                properties:
+                  answer:
+                    type: object
+                    nullable: true
+                    required: [need_kcal, kcal, floor_kcal, weekly_kg, day]
+                    properties:
+                      need_kcal: { type: integer, description: 'What you use in a day. An estimate, often 10% out or more.' }
+                      kcal: { type: integer }
+                      floor_kcal: { type: integer, description: A target never goes below this. }
+                      weekly_kg: { type: number, description: 'The change to expect in the first weeks. It slows down, so never add it up over months.' }
+                      day: { $ref: '#/components/schemas/Figures' }
+                  why: { type: string, nullable: true, enum: [low_weight, near_low_weight, over_65, null], description: Why the app doesn't help you lose weight. }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/calories:
+    put:
+      tags: [Meals]
+      operationId: setCalories
+      summary: Set your daily target, worked out or by hand
+      description: |
+        Send only `kcal` for a target of your own, or everything else to have it worked out. That also saves the weight for today.
+        Working it out needs a no to the health question.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/Body'
+                - type: object
+                  required: [kcal]
+                  additionalProperties: false
+                  properties:
+                    kcal: { type: integer, minimum: 1200, maximum: 4500 }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Meals]
+      operationId: dropCalories
+      summary: Go back to no target
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/check-in:
+    post:
+      tags: [Meals]
+      operationId: answerCheckIn
+      summary: Take what the weekly check-in suggests, or keep your target
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kcal]
+              additionalProperties: false
+              properties:
+                kcal: { type: integer, description: '`to_kcal` to take it, `from_kcal` to keep what you have.' }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/plan:
+    post:
+      tags: [Meals]
+      operationId: planWeek
+      summary: Plan a week again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [monday, how]
+              additionalProperties: false
+              properties:
+                monday: { type: string, format: date, description: This week or the next. }
+                how: { type: string, enum: [again, fix, copy], description: '`again` picks other meals from today on, `fix` only changes meals that don''t suit you, and `copy` gives next week the meals of this one.' }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/plan/{date}/{time_id}:
+    parameters:
+      - { name: date, in: path, required: true, description: Today to the end of next week., schema: { type: string, format: date } }
+      - { name: time_id, in: path, required: true, schema: { type: string, maxLength: 20 }, example: dinner }
+    put:
+      tags: [Meals]
+      operationId: pickMeal
+      summary: Choose another meal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [meal_id]
+              additionalProperties: false
+              properties:
+                meal_id: { type: string, nullable: true, description: Null picks something else that suits everyone who eats it. }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/logs:
+    get:
+      tags: [Meals]
+      operationId: listMealLogs
+      summary: What you had, a month at a time
+      description: Private. A partner never gets any of it.
+      parameters:
+        - { name: before, in: query, description: '`next_before` from the page before.', schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Newest day first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [logs, next_before]
+                properties:
+                  logs: { type: array, items: { $ref: '#/components/schemas/MealLog' } }
+                  next_before: { type: string, format: date, nullable: true, description: Null when there is nothing older. }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/logs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/LogID'
+    put:
+      tags: [Meals]
+      operationId: saveMealLog
+      summary: Save what you had
+      description: |
+        Make the ID on the phone, so sending twice is harmless. Send the figures you showed. They stay as they are when a recipe changes later.
+        There is one log for each meal time of a day, so a new one takes the place of the old.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g]
+              additionalProperties: false
+              properties:
+                date: { type: string, format: date }
+                time_id: { type: string, nullable: true, description: Null for something extra. }
+                time_name: { type: string, minLength: 1, maxLength: 24 }
+                planned: { type: boolean, description: It was the planned meal. }
+                meal_id: { type: string, nullable: true, maxLength: 60, description: Null for something you typed in. }
+                name: { type: string, minLength: 1, maxLength: 120 }
+                amount: { type: string, enum: [half, all, more] }
+                kcal: { type: integer, nullable: true, minimum: 0, maximum: 5000 }
+                protein_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
+                carbs_g: { type: integer, nullable: true, minimum: 0, maximum: 1000 }
+      responses:
+        '204': { description: Saved }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Meals]
+      operationId: removeMealLog
+      summary: Remove a log and its picture
+      responses:
+        '204': { description: 'Removed, or there was none' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/logs/{id}/photo:
+    parameters:
+      - $ref: '#/components/parameters/LogID'
+    get:
+      tags: [Meals]
+      operationId: getMealPhoto
+      summary: The picture of a meal you had
+      description: Private. Send `If-None-Match` to skip the download.
+      responses:
+        '200': { description: The picture, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '304': { description: You already have it }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Meals]
+      operationId: setMealPhoto
+      summary: Add a picture to a log
+      description: |
+        A JPEG of at most 1200 by 1200 and 256 KB, so make it smaller on the phone. It is drawn again before it is kept, which takes out the place and time.
+        Each person can keep 500.
+      requestBody: { required: true, content: { image/jpeg: { schema: { type: string, format: binary } } } }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photo]
+                properties:
+                  photo: { type: string, description: Changes with every new picture. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Meals]
+      operationId: removeMealPhoto
+      summary: Remove a picture
+      responses:
+        '204': { description: 'Removed, or there was none' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/ask:
+    put:
+      tags: [Meals]
+      operationId: askKitchen
+      summary: Ask your partner to share a kitchen
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Meals]
+      operationId: unaskKitchen
+      summary: Take back what you asked, or say no to your partner
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/join:
+    post:
+      tags: [Meals]
+      operationId: joinKitchen
+      summary: Share the kitchen of your partner, who asked
+      description: |
+        Their plan becomes the plan for both, and yours goes. Say before they join what the other can see: the planned meals, how much of each
+        side the other one gets, and whether a meal suits them. Never calories, targets, health answers or logs.
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/leave:
+    post:
+      tags: [Meals]
+      operationId: leaveKitchen
+      summary: Plan on your own again
+      description: Both keep a copy of the plan.
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/partner/meals:
+    get:
+      tags: [Partner]
+      operationId: getPartnerMeals
+      summary: The meals your partner planned for this week and the next
+      description: Only the names, and only when they share their meals.
+      responses:
+        '200':
+          description: Their plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [today, days]
+                properties:
+                  today: { type: string, format: date, description: Where they are. }
+                  days:
+                    type: array
+                    description: Empty when they haven't opened their meals yet.
+                    items:
+                      type: object
+                      required: [date, meals]
+                      properties:
+                        date: { type: string, format: date }
+                        meals:
+                          type: array
+                          items:
+                            type: object
+                            required: [time_name, meal_id]
+                            properties:
+                              time_name: { type: string }
+                              meal_id: { type: string }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
@@ -1208,8 +1557,10 @@ components:
     Date: { name: date, in: path, required: true, description: 'Today or a day in the last two years, in your own time zone.', schema: { type: string, format: date } }
     Label: { name: label, in: path, required: true, schema: { $ref: '#/components/schemas/Label' } }
     ExerciseID: { name: exercise_id, in: path, required: true, schema: { type: string, maxLength: 60 }, example: goblet_squat }
+    LogID: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/ID' } }
     WorkoutID: { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/ID' } }
   responses:
+    Meals: { description: Your meals, content: { application/json: { schema: { $ref: '#/components/schemas/Meals' } } } }
     PartnerNotes:
       description: The newest 40 each way, newest first. Notes about a deleted workout are left out
       content:
@@ -1268,10 +1619,11 @@ components:
                   shares:
                     type: object
                     description: What they let you see.
-                    required: [workouts, weight]
+                    required: [workouts, weight, meals]
                     properties:
                       workouts: { type: boolean }
                       weight: { type: boolean }
+                      meals: { type: boolean }
               sharing:
                 description: What you share. Null when you aren't linked, or haven't chosen yet. Then your partner sees nothing, so ask.
                 nullable: true
@@ -1317,6 +1669,7 @@ components:
       properties:
         workouts: { type: boolean, description: 'Finished workouts, bests, walks and weekly goals, including earlier ones.' }
         weight: { type: boolean, description: 'Every weight, the average and the change, including earlier ones.' }
+        meals: { type: boolean, default: false, description: 'The names of the meals planned for this week and the next. Never portions, targets or what you had. Always in answers.' }
         log_for_me: { type: boolean, description: Your partner can record your sets when you train on one phone. }
     Sore:
       type: object
@@ -1391,7 +1744,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, already_shared, id_taken, too_many_pictures, server_error]
         title: { type: string }
         fields:
           type: array
@@ -1894,3 +2247,318 @@ components:
         weight_kg: { type: number, nullable: true }
         reps: { type: integer }
         performed_on: { type: string, format: date }
+    Figures:
+      type: object
+      required: [kcal, protein_g, fat_g, carbs_g]
+      properties:
+        kcal: { type: integer }
+        protein_g: { type: integer }
+        fat_g: { type: integer }
+        carbs_g: { type: integer, description: Without fibre. }
+    DayFigures:
+      type: object
+      nullable: true
+      description: What a day comes to. Null without a target, a height or a weight, and after a yes to the health question.
+      required: [kcal, protein_g, fat_g, carbs_g]
+      properties:
+        kcal: { type: integer }
+        protein_g: { type: integer }
+        fat_g: { type: integer }
+        carbs_g: { type: integer }
+    Per:
+      type: object
+      description: The grams you eat of one unit, and what each 100 g has.
+      required: [grams, kcal, protein, fat, carbs]
+      properties:
+        grams: { type: number }
+        kcal: { type: number }
+        protein: { type: number }
+        fat: { type: number }
+        carbs: { type: number }
+    FoodAmount:
+      type: object
+      required: [food, amount]
+      properties:
+        food: { type: string }
+        amount: { type: number, description: How many units. }
+    Unit: { type: array, nullable: true, items: { type: string }, minItems: 2, maxItems: 2, description: 'One and many, such as finger and fingers. Null means it is simply counted.' }
+    MealSize: { type: string, enum: [breakfast, main, snack] }
+    MealTime:
+      type: object
+      required: [id, name, size, order]
+      additionalProperties: false
+      properties:
+        id: { type: string, description: 'A usual time, or `own_` and up to 12 small letters or numbers.' }
+        name: { type: string, maxLength: 24 }
+        size: { $ref: '#/components/schemas/MealSize' }
+        order: { type: integer, minimum: 1, maximum: 99, description: Its place in the day. }
+    EatingPlanIDs: { type: array, maxItems: 5, items: { type: string }, description: Empty is Balanced. }
+    AvoidIDs: { type: array, maxItems: 40, items: { type: string } }
+    Hours: { type: object, additionalProperties: { type: integer, minimum: 0, maximum: 1439 }, description: 'By meal time or `workout`, in minutes after midnight. Only what someone moved.', example: { dinner: 1170 } }
+    Food:
+      type: object
+      required: [foods, sides, avoid, meals, eating_plans, usual_times, fasts]
+      properties:
+        foods:
+          type: array
+          items:
+            type: object
+            required: [id, name, category, unit, keeps]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              category: { type: string }
+              unit: { $ref: '#/components/schemas/Unit' }
+              per: { $ref: '#/components/schemas/Per' }
+              keeps: { type: string, enum: [cupboard, two_weeks, week, few_days, raw], description: 'How long it lasts. `raw` is meat and fish, for a day or two in the fridge.' }
+        sides:
+          type: array
+          description: The cooked part of a plate that each person gets their own amount of.
+          items:
+            type: object
+            required: [id, name, title, short, unit, per, takes, most, how]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              title: { type: string, description: 'Takes the place of `{side}` in the name of a meal.' }
+              short: { type: string }
+              unit: { $ref: '#/components/schemas/Unit' }
+              per: { $ref: '#/components/schemas/Per' }
+              takes: { type: array, items: { $ref: '#/components/schemas/FoodAmount' }, description: From the market for one unit. }
+              most: { type: number }
+              how: { type: string }
+        avoid:
+          type: array
+          items:
+            type: object
+            required: [id, name, words, foods]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              words: { type: string, description: Fits after "It has". }
+              foods: { type: array, items: { type: string } }
+              note: { type: string, description: What else can cause the same reaction. }
+        meals: { type: array, items: { $ref: '#/components/schemas/Meal' } }
+        eating_plans:
+          type: array
+          items:
+            type: object
+            required: [id, name, about, protein_g_per_kg, meal_protein_g, carbs_g, meal_carbs_g, vegetarian, health_check, under_65]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              about: { type: string }
+              protein_g_per_kg: { type: number, description: 0 means it goes by how active someone is. }
+              meal_protein_g: { type: number }
+              carbs_g: { type: number, description: The most in a day. 0 is no limit. }
+              meal_carbs_g: { type: number }
+              vegetarian: { type: boolean }
+              health_check: { type: boolean, description: Only after a no to the health question. }
+              under_65: { type: boolean, description: And only from 18 to 64. }
+        usual_times: { type: array, items: { $ref: '#/components/schemas/MealTime' } }
+        fasts:
+          type: array
+          items:
+            type: object
+            required: [hours, about, eating_hours, from_minute, meals_that_fit, strict]
+            properties:
+              hours: { type: integer }
+              about: { type: string }
+              eating_hours: { type: integer }
+              from_minute: { type: integer }
+              meals_that_fit: { type: integer }
+              strict: { type: boolean, description: 'Not with low carb or keto, or to lose weight.' }
+    Meal:
+      type: object
+      description: A recipe for two servings.
+      required: [id, name, short_name, suits, side, minutes, oil, tip, veg, protein, ingredients, steps, base]
+      properties:
+        id: { type: string }
+        name: { type: string, description: '`{side}` is where the title of the side goes.' }
+        short_name: { type: string }
+        suits: { type: array, items: { $ref: '#/components/schemas/MealSize' }, description: The best one first. }
+        side: { type: string, description: Empty when the whole portion gets bigger or smaller. }
+        starch_first: { type: boolean }
+        vegetarian: { type: boolean }
+        only_chosen: { type: boolean, description: Never planned by itself. Not everyone eats it. }
+        minutes: { type: integer }
+        oil: { type: string }
+        tip: { type: string }
+        veg: { type: string }
+        protein: { type: string }
+        ingredients: { type: array, items: { $ref: '#/components/schemas/FoodAmount' } }
+        steps: { type: array, items: { type: string } }
+        base: { $ref: '#/components/schemas/Figures' }
+    Body:
+      type: object
+      required: [sex, birth_year, height_cm, weight_kg, activity, weight_goal]
+      additionalProperties: false
+      properties:
+        sex: { type: string, enum: [female, male], description: For the formula. }
+        birth_year: { type: integer }
+        height_cm: { type: integer, minimum: 120, maximum: 220 }
+        weight_kg: { type: number, minimum: 35, maximum: 250 }
+        activity: { type: string, enum: [low, light, medium, high], description: 'Work, walking and housework count, not only exercise.' }
+        weight_goal: { type: string, enum: [lose, hold, gain] }
+    MealSettingsChange:
+      type: object
+      additionalProperties: false
+      properties:
+        health_condition:
+          type: boolean
+          description: |
+            Ask it like this: "Do any of these apply to you? Pregnant or breastfeeding. An eating disorder, now or in the past. Diabetes. High blood pressure.
+            A kidney, liver or heart condition. Sickle cell disease. Gout. Weight-loss surgery at any time, or any operation in the last 3 months.
+            Losing weight without trying. Any other long-term illness. Regular medicine. If you are not sure, choose yes."
+        birth_year: { type: integer }
+        hide_kcal: { type: boolean }
+        eating_plans: { $ref: '#/components/schemas/EatingPlanIDs' }
+        avoid: { $ref: '#/components/schemas/AvoidIDs' }
+        meal_times: { type: array, minItems: 1, maxItems: 8, items: { $ref: '#/components/schemas/MealTime' }, description: At least one full meal. }
+        hours: { $ref: '#/components/schemas/Hours' }
+        fast_hours: { type: integer, enum: [0, 12, 14, 16, 20], description: 0 stops it. }
+        eating_from: { type: integer, minimum: 240, maximum: 1200, description: Minutes after midnight. }
+    Plate:
+      type: object
+      nullable: true
+      required: [side, amount, scale, kcal, protein_g, fat_g, carbs_g]
+      properties:
+        side: { type: string, nullable: true }
+        amount: { type: number }
+        scale: { type: number }
+        kcal: { type: integer }
+        protein_g: { type: integer }
+        fat_g: { type: integer }
+        carbs_g: { type: integer }
+    Misfit:
+      type: object
+      nullable: true
+      description: Why a meal doesn't suit you. Null means it does.
+      required: [why]
+      properties:
+        why: { type: string, enum: [avoided, meat, starch, protein, carbs] }
+        foods: { type: array, items: { type: string }, description: Which of your foods to avoid it has. }
+        grams: { type: integer, description: 'The protein it has, or the most carbs it may have.' }
+    MealLog:
+      type: object
+      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, photo]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        date: { type: string, format: date }
+        time_id: { type: string, nullable: true }
+        time_name: { type: string }
+        planned: { type: boolean }
+        meal_id: { type: string, nullable: true }
+        name: { type: string }
+        amount: { type: string, enum: [half, all, more] }
+        kcal: { type: integer, nullable: true }
+        protein_g: { type: integer, nullable: true }
+        carbs_g: { type: integer, nullable: true }
+        photo: { type: string, nullable: true, description: Changes with every new picture. }
+    Meals:
+      type: object
+      required: [today, settings, numbers, day, carb_limit_g, check_in, kitchen, weeks, sizes, logs]
+      properties:
+        today: { type: string, format: date }
+        settings:
+          type: object
+          required: [health_condition, sex, birth_year, height_cm, activity, weight_goal, kcal_target, kcal_by_hand, kcal_floor, hide_kcal, eating_plans, avoid, meal_times, hours, fast_hours, eating_from]
+          properties:
+            health_condition: { type: boolean, nullable: true, description: Null until they answer. }
+            sex: { type: string, nullable: true }
+            birth_year: { type: integer, nullable: true }
+            height_cm: { type: integer, nullable: true }
+            activity: { type: string, nullable: true }
+            weight_goal: { type: string, enum: [lose, hold, gain] }
+            kcal_target: { type: integer, nullable: true }
+            kcal_by_hand: { type: boolean }
+            kcal_floor: { type: integer }
+            hide_kcal: { type: boolean }
+            eating_plans: { $ref: '#/components/schemas/EatingPlanIDs' }
+            avoid: { $ref: '#/components/schemas/AvoidIDs' }
+            meal_times: { type: array, items: { $ref: '#/components/schemas/MealTime' } }
+            hours: { $ref: '#/components/schemas/Hours' }
+            fast_hours: { type: integer, nullable: true }
+            eating_from: { type: integer, nullable: true }
+        numbers: { type: boolean, description: 'False after a yes to the health question, or when they chose to hide calories.' }
+        day: { $ref: '#/components/schemas/DayFigures' }
+        carb_limit_g: { type: integer, nullable: true }
+        check_in:
+          type: object
+          required: [state, due_on, recent_days, earlier_days, weekly_kg, from_kcal, to_kcal, why, see]
+          properties:
+            state: { type: string, enum: [care, none, low, waiting, data, ready], description: '`care`: only a clinician sets a target. `low`: they want to lose weight and shouldn''t be helped to, and `why` says the reason. `data`: weigh in on three days in the last week and two weeks ago.' }
+            due_on: { type: string, format: date, nullable: true }
+            recent_days: { type: integer }
+            earlier_days: { type: integer }
+            weekly_kg: { type: number }
+            from_kcal: { type: integer }
+            to_kcal: { type: integer }
+            why: { type: string, nullable: true, enum: [low_weight, near_low_weight, over_65, null] }
+            see: { type: string, nullable: true, enum: [fast_loss, unplanned_loss, null], description: Something a clinician should look at. Show it in every state. }
+        kitchen:
+          type: object
+          required: [shared, ask, times]
+          properties:
+            shared: { type: boolean, description: You plan together with your partner. }
+            ask: { type: string, nullable: true, enum: [me, partner, null], description: Who asked to share a kitchen. }
+            times:
+              type: array
+              description: Everyone's meal times in the order of the day.
+              items:
+                type: object
+                required: [id, name, size, order, me, partner]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  size: { $ref: '#/components/schemas/MealSize' }
+                  order: { type: integer }
+                  me: { type: boolean }
+                  partner: { type: boolean }
+        weeks:
+          type: array
+          description: This week and the next.
+          items:
+            type: object
+            required: [monday, days, misfits]
+            properties:
+              monday: { type: string, format: date }
+              misfits: { type: integer, description: Meals from today on that don't suit you. }
+              days:
+                type: array
+                items:
+                  type: object
+                  required: [date, meals]
+                  properties:
+                    date: { type: string, format: date }
+                    meals:
+                      type: array
+                      description: Nothing for days before the first plan.
+                      items:
+                        type: object
+                        required: [time_id, meal_id, plate, partner_plate, misfit]
+                        properties:
+                          time_id: { type: string }
+                          meal_id: { type: string, nullable: true, description: Null when nothing in the app fits. }
+                          plate: { $ref: '#/components/schemas/Plate' }
+                          partner_plate:
+                            type: object
+                            nullable: true
+                            description: What to dish up for the other one in your kitchen.
+                            required: [side, amount, scale]
+                            properties:
+                              side: { type: string, nullable: true }
+                              amount: { type: number }
+                              scale: { type: number }
+                          misfit: { $ref: '#/components/schemas/Misfit' }
+        sizes:
+          type: object
+          description: 'Every meal in the library, sized for each kind of meal time it suits.'
+          additionalProperties:
+            type: object
+            required: [plates, misfit, suits_partner]
+            properties:
+              plates: { type: object, additionalProperties: { $ref: '#/components/schemas/Plate' } }
+              misfit: { $ref: '#/components/schemas/Misfit' }
+              suits_partner: { type: boolean, nullable: true, description: Null when you plan on your own. }
+        logs: { type: array, items: { $ref: '#/components/schemas/MealLog' }, description: The last two weeks. }

@@ -1,0 +1,183 @@
+// Package meals works out what someone eats: the calories for a day, the size of every plate and the meals of a week.
+// Only the sums. It saves nothing, so every app gets the same answers from the API.
+package meals
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sync"
+)
+
+//go:embed library.json
+var libraryJSON []byte
+
+// Per is what one unit of a food gives: the grams you eat, and kcal and grams in each 100 g. Carbs leave out fibre.
+type Per struct {
+	Grams   float64 `json:"grams"`
+	Kcal    float64 `json:"kcal"`
+	Protein float64 `json:"protein"`
+	Fat     float64 `json:"fat"`
+	Carbs   float64 `json:"carbs"`
+}
+
+// Food is one thing to buy. Per is nil for basics such as salt, which count for nothing.
+type Food struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Category string   `json:"category"`
+	Unit     []string `json:"unit"` // one and many. Nil means it is simply counted
+	Per      *Per     `json:"per,omitempty"`
+	Keeps    string   `json:"keeps"` // cupboard, two_weeks, week, few_days or raw
+}
+
+// Amount is how many units of a food.
+type Amount struct {
+	Food   string  `json:"food"`
+	Amount float64 `json:"amount"`
+}
+
+// Side is the cooked part of a plate that each person gets their own amount of.
+type Side struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Title string   `json:"title"`
+	Short string   `json:"short"`
+	Unit  []string `json:"unit"`
+	Per   Per      `json:"per"`
+	Takes []Amount `json:"takes"` // from the market, for one unit
+	Most  float64  `json:"most"`  // the biggest portion
+	How   string   `json:"how"`
+}
+
+// AvoidFood is something people can say they don't eat, with every food that has it or may have it.
+type AvoidFood struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Words string   `json:"words"` // "It has ..."
+	Foods []string `json:"foods"`
+	Note  string   `json:"note,omitempty"` // what else can cause the same reaction
+}
+
+// Meal is a recipe for two servings. Without a side, the whole portion gets bigger or smaller.
+type Meal struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"` // {side} is where the side's title goes
+	ShortName   string   `json:"short_name"`
+	Suits       []string `json:"suits"` // breakfast, main or snack, the best one first
+	Side        string   `json:"side"`
+	StarchFirst bool     `json:"starch_first,omitempty"` // makes no sense without its starch
+	Vegetarian  bool     `json:"vegetarian,omitempty"`
+	OnlyChosen  bool     `json:"only_chosen,omitempty"` // never planned by itself: not everyone eats it or can find it
+	Minutes     int      `json:"minutes"`
+	Oil         string   `json:"oil"`
+	Tip         string   `json:"tip"`
+	Veg         string   `json:"veg"`     // the veg half of the plate, in words
+	Protein     string   `json:"protein"` // and the protein quarter
+	Ingredients []Amount `json:"ingredients"`
+	Steps       []string `json:"steps"`
+}
+
+type library struct {
+	Foods []Food      `json:"foods"`
+	Sides []Side      `json:"sides"`
+	Avoid []AvoidFood `json:"avoid"`
+	Meals []Meal      `json:"meals"`
+
+	food  map[string]Food
+	side  map[string]Side
+	meal  map[string]Meal
+	base  map[string]Nutrition
+	avoid map[string]AvoidFood
+}
+
+// The file comes with each release, so a mistake in it is a mistake in the program.
+var read = sync.OnceValue(func() *library {
+	l := &library{food: map[string]Food{}, side: map[string]Side{}, meal: map[string]Meal{}, base: map[string]Nutrition{}, avoid: map[string]AvoidFood{}}
+	if err := json.Unmarshal(libraryJSON, l); err != nil {
+		panic(fmt.Errorf("library.json: %w", err))
+	}
+	for _, f := range l.Foods {
+		l.food[f.ID] = f
+	}
+	for _, s := range l.Sides {
+		l.side[s.ID] = s
+	}
+	for _, a := range l.Avoid {
+		l.avoid[a.ID] = a
+	}
+	for _, m := range l.Meals {
+		var sum Nutrition
+		for _, i := range m.Ingredients {
+			if per := l.food[i.Food].Per; per != nil {
+				sum = sum.plus(per.times(i.Amount / 2))
+			}
+		}
+		l.meal[m.ID], l.base[m.ID] = m, sum
+	}
+	return l
+})
+
+// Foods lists every food. The caller must not change it. So for the other lists.
+func Foods() []Food { return read().Foods }
+
+// Sides lists the cooked starches, and the avocado that takes their place on keto.
+func Sides() []Side { return read().Sides }
+
+// AvoidFoods lists what people can say they don't eat.
+func AvoidFoods() []AvoidFood { return read().Avoid }
+
+// Library lists every meal.
+func Library() []Meal { return read().Meals }
+
+// Find finds a meal.
+func Find(id string) (Meal, bool) { m, ok := read().meal[id]; return m, ok }
+
+// CanAvoid says if a food to avoid exists.
+func CanAvoid(id string) bool { _, ok := read().avoid[id]; return ok }
+
+// Nutrition is kcal, and grams of protein, fat and carbs.
+type Nutrition struct{ Kcal, Protein, Fat, Carbs float64 }
+
+func (p Per) times(units float64) Nutrition {
+	by := p.Grams * units / 100
+	return Nutrition{p.Kcal * by, p.Protein * by, p.Fat * by, p.Carbs * by}
+}
+
+func (n Nutrition) plus(o Nutrition) Nutrition {
+	return Nutrition{n.Kcal + o.Kcal, n.Protein + o.Protein, n.Fat + o.Fat, n.Carbs + o.Carbs}
+}
+
+func (n Nutrition) by(x float64) Nutrition {
+	return Nutrition{n.Kcal * x, n.Protein * x, n.Fat * x, n.Carbs * x}
+}
+
+// Base is one serving without its side, worked out from the recipe.
+func (m Meal) Base() Nutrition { return read().base[m.ID] }
+
+func (m Meal) suits(size string) bool { return slices.Contains(m.Suits, size) }
+
+// allFoods is everything a meal takes from the market with a side.
+func (m Meal) allFoods(side *Side) []string {
+	var list []string
+	for _, i := range m.Ingredients {
+		list = append(list, i.Food)
+	}
+	if side != nil {
+		for _, i := range side.Takes {
+			list = append(list, i.Food)
+		}
+	}
+	return list
+}
+
+// mainFood is what a meal is about, so one day doesn't have the same thing twice.
+func (m Meal) mainFood() string {
+	for _, i := range m.Ingredients {
+		if read().food[i.Food].Category == "Proteins" {
+			return i.Food
+		}
+	}
+	return m.Ingredients[0].Food
+}

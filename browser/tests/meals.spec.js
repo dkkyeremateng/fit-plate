@@ -1,0 +1,218 @@
+// Meals: making them fit, logging, pictures, swapping, two people, and what is never shown.
+import { account, back, expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
+
+const today = page => page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+const plan = async who => (await who.api('GET', '/v1/meals')).weeks.flatMap(w => w.days);
+const logs = async who => (await who.api('GET', '/v1/meals/logs')).logs;
+const day = async (who, page) => { const date = await today(page); return (await plan(who)).find(d => d.date === date); };
+const adult = { sex: 'female', birth_year: 1992, height_cm: 165, weight_kg: 70, activity: 'light', weight_goal: 'lose' };
+const target = async who => { await who.api('PATCH', '/v1/meals/settings', { health_condition: false }); await who.api('PUT', '/v1/meals/calories', adult); };
+const sheet = page => page.getByRole('dialog').last();
+const DOT = { name: 'lunch.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVR4nGO4eUkBK2KglwTU0gBlWCQBhzQyOQAAAABJRU5ErkJggg==', 'base64') };
+
+test('the first time: health, calories, foods and fasting, step by step', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await expect(page.getByText(/These are standard portions/)).toBeVisible();
+  await tap(page, 'Start');
+  await tap(page, 'No');
+  await page.getByLabel('Born in').fill('1992');
+  await page.getByLabel('Height, cm').fill('165');
+  await page.getByLabel('Weight, kg').fill('70');
+  await tap(page, 'Female');
+  await page.getByRole('radio', { name: /^Some moving/ }).click();
+  await tap(page, 'Lose slowly');
+  await tap(page, 'Work out my calories');
+  await page.getByRole('button', { name: /^Use \d+ kcal$/ }).click();
+  await says(page, /Calories saved/);
+  await tap(page, 'Continue');
+  await page.getByRole('button', { name: 'Fish', exact: true }).click();
+  await page.getByRole('button', { name: 'Groundnuts', exact: true }).click();
+  await expect(page.getByText(/of the 68 meals suit you/)).toBeVisible();
+  await tap(page, 'Continue');
+  await page.getByRole('radio', { name: /^Fast 14/ }).click();
+  await tap(page, 'Finish');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByText('Make the meals fit you')).toHaveCount(0);
+  const { settings } = await ama.api('GET', '/v1/meals');
+  expect(settings).toMatchObject({ health_condition: false, avoid: ['fish', 'groundnuts'], fast_hours: 14, weight_goal: 'lose' });
+  // Nothing they avoid is planned.
+  const food = await ama.api('GET', '/v1/food'), never = food.avoid.filter(a => ['fish', 'groundnuts'].includes(a.id)).flatMap(a => a.foods), made = new Map(food.meals.map(m => [m.id, m]));
+  for (const d of await plan(ama)) for (const m of d.meals) if (m.meal_id) expect(made.get(m.meal_id).ingredients.map(i => i.food).filter(f => never.includes(f)), m.meal_id).toEqual([]);
+});
+
+test('with a health condition there are no figures anywhere, and no fasting', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await openRow(page, 'Your food settings');
+  await tap(page, 'Yes');
+  await expect(page.getByText(/Then the app doesn't show calories/)).toBeVisible();
+  await page.getByRole('radio', { name: /^Fast 16/ }).click();
+  await expect(sheet(page).getByRole('button', { name: 'Use these hours' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  const figures = /\d+ kcal|\d+ g (of )?protein/;
+  for (const name of ['Meals', 'Today', 'Recovery', 'You']) {
+    await tab(page, name);
+    await expect(page.locator('#app'), name).not.toContainText(figures);
+  }
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await expect(sheet(page)).not.toContainText(/kcal|Calories/);
+  await tap(page, 'Save');
+  await says(page, 'Lunch logged');
+  await expect.poll(async () => (await logs(ama)).map(l => [l.kcal, l.protein_g, l.carbs_g])).toEqual([[null, null, null]]);
+});
+
+test('logging lunch from Today, changing it and deleting it', async ({ ama, open }) => {
+  const page = await open(ama), lunch = (await day(ama, page)).meals.find(m => m.time_id === 'lunch');
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await tap(page, 'About half');
+  await tap(page, 'Save');
+  await says(page, 'Lunch logged');
+  await expect.poll(() => logs(ama)).toMatchObject([{ time_id: 'lunch', planned: true, meal_id: lunch.meal_id, amount: 'half', kcal: Math.round(lunch.plate.kcal / 20) * 10 }]);
+  const row = page.locator('.tl.meal.done .tl-main');
+  await row.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: /Logged|Change|Edit/ }).first().click();
+  await page.getByRole('radio', { name: /^Something else/ }).click();
+  await page.getByLabel('What was it?').fill('Jollof at a wedding');
+  await tap(page, 'Save changes');
+  await expect.poll(() => logs(ama)).toMatchObject([{ planned: false, meal_id: null, name: 'Jollof at a wedding', kcal: null }]);
+  await page.keyboard.press('Escape');
+  await tab(page, 'Meals');
+  await tap(page, 'Meals you logged');
+  await page.getByRole('button', { name: /^Edit lunch: Jollof/ }).click();
+  await tap(page, 'Delete this entry');
+  await question(page).getByRole('button', { name: 'Delete' }).click();
+  await expect.poll(() => logs(ama)).toEqual([]);
+});
+
+test('a picture is kept without a connection, sent later, and seen on another phone', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await sheet(page).locator('input[type=file]').setInputFiles(DOT);
+  await expect(sheet(page).getByAltText('What you had')).toBeVisible();
+  await tap(page, 'Save');
+  await says(page, 'Lunch logged');
+  expect(await logs(ama)).toEqual([]);
+  await page.context().setOffline(false);
+  await expect.poll(async () => !!(await logs(ama))[0]?.photo).toBe(true);
+  const other = await open(ama);
+  await tab(other, 'Meals');
+  await tap(other, 'Meals you logged');
+  const seen = sheet(other).locator('img').first();
+  await expect(seen).toBeVisible();
+  await expect.poll(() => seen.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  // Signing out takes the pictures off the phone.
+  await other.keyboard.press('Escape');
+  await tab(other, 'Today');
+  await account(other);
+  await tap(other, 'Sign out');
+  await expect(other.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('swapping a meal, by choice and by the app', async ({ ama, open }) => {
+  const page = await open(ama), now = async () => (await day(ama, page)).meals.find(m => m.time_id === 'lunch').meal_id, was = await now();
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Swap lunch' }).click();
+  await sheet(page).getByLabel('Find a meal or a food').fill('waakye');
+  await sheet(page).locator('.pick-list button').first().click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect.poll(now).toContain('waakye');
+  await page.getByRole('button', { name: 'Swap lunch' }).click();
+  await tap(page, 'Pick one for me');
+  await expect.poll(now).not.toContain('waakye');
+  expect(await now()).toBeTruthy();
+  expect(was).toBeTruthy();
+});
+
+test('next week: other meals, or the same as this week', async ({ ama, open }) => {
+  const page = await open(ama), weeks = async () => (await ama.api('GET', '/v1/meals')).weeks.map(w => w.days.map(d => d.meals.map(m => m.meal_id)));
+  await tab(page, 'Meals');
+  await tap(page, 'Next week');
+  const before = await weeks();
+  await tap(page, 'Pick other meals');
+  await question(page).getByRole('button', { name: 'Pick new meals' }).click();
+  await says(page, 'New meals planned');
+  const after = await weeks();
+  expect(after[0]).toEqual(before[0]);
+  expect(after[1]).not.toEqual(before[1]);
+  await tap(page, 'Copy this week');
+  await question(page).getByRole('button', { name: 'Copy this week' }).click();
+  await says(page, 'Next week is a copy of this week');
+  const copied = await weeks(), last = copied[0].length - 1;
+  expect(copied[1][last]).toEqual(copied[0][last]);
+});
+
+test('sharing planned meals, and nothing more', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  await target(kofi);
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await expect(page.getByRole('button', { name: "Kofi's meals" })).toHaveCount(0);
+  const his = await open(kofi);
+  await account(his);
+  await openRow(his, 'Partner and sharing');
+  await his.getByRole('switch', { name: /^Planned meals/ }).click();
+  await tap(his, 'Save');
+  await expect.poll(async () => (await kofi.api('GET', '/v1/partner')).sharing?.meals).toBe(true);
+  await page.reload();
+  await tab(page, 'Meals');
+  await tap(page, "Kofi's meals");
+  await expect(page.locator('#app')).not.toContainText(/\d+ kcal/);
+  expect(JSON.stringify(await ama.api('GET', '/v1/partner/meals'))).not.toMatch(/kcal|protein|carbs|plate|fast_|eating|health/);
+});
+
+test('sharing a kitchen, and going back to your own', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  await target(ama);
+  const page = await open(ama), names = async who => (await plan(who)).map(d => d.meals.map(m => m.meal_id));
+  await account(page);
+  await openRow(page, 'Partner and sharing');
+  await tap(page, 'Ask to share a kitchen');
+  await says(page, 'Kofi will see it on their Meals page');
+  const his = await open(kofi);
+  await tab(his, 'Meals');
+  await tap(his, 'See what that means');
+  await tap(his, 'Share a kitchen');
+  await question(his).getByRole('button', { name: 'Share a kitchen' }).click();
+  await says(his, 'You share a kitchen now');
+  expect(await names(kofi)).toEqual(await names(ama));
+  // He sees how much of the side she gets, and none of her figures.
+  const seen = await kofi.api('GET', '/v1/meals'), mine = (await ama.api('GET', '/v1/meals')).settings.kcal_target;
+  expect(seen.settings.kcal_target).not.toBe(mine);
+  expect(JSON.stringify(seen)).not.toContain(`:${mine}`);
+  await his.reload();
+  await account(his);
+  await openRow(his, 'Partner and sharing');
+  await tap(his, 'Go back to own kitchens');
+  await question(his).getByRole('button', { name: 'Own kitchens' }).click();
+  await says(his, 'You each have your own meals now');
+  expect((await ama.api('GET', '/v1/meals')).kitchen.shared).toBe(false);
+});
+
+test('the weekly check-in and the last 7 days of food', async ({ ama, open }) => {
+  await target(ama);
+  const page = await open(ama), date = await today(page), lunch = (await day(ama, page)).meals.find(m => m.time_id === 'lunch');
+  await ama.api('PUT', `/v1/weights/${date}`, { weight_kg: 70 });
+  await ama.api('PUT', `/v1/meals/logs/${crypto.randomUUID()}`, { date, time_id: 'lunch', time_name: 'Lunch', planned: true, meal_id: lunch.meal_id, name: 'Lunch', amount: 'all', kcal: lunch.plate.kcal, protein_g: lunch.plate.protein_g, carbs_g: lunch.plate.carbs_g });
+  await page.reload();
+  await tap(page, 'Log something');
+  await openRow(page, 'Weekly check-in');
+  await expect(page.getByText(/The next check-in is on/)).toBeInViewport();
+  await expect(page.getByRole('img', { name: `Today so far: ${lunch.plate.kcal} kcal` })).toBeVisible();
+});
+
+test('the back button closes a recipe, not the app', async ({ ama, open }) => {
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await page.locator('.mrow-main').first().click();
+  await tap(page, 'Cook');
+  await expect(sheet(page).getByText('How to make it')).toBeVisible();
+  await back(page);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1, name: "This week's meals" })).toBeVisible();
+});

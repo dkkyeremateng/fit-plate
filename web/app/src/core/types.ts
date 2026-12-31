@@ -1,3 +1,4 @@
+import type { MealTime } from './food.svelte';
 import type { RecoveryDay } from './recovery.svelte';
 
 // The shapes that come from the API or are kept on the phone. Fields nobody reads are left out.
@@ -34,7 +35,27 @@ export interface Choices {
 export interface SentWorkout { workout_id: string; name: string; performed_on: string; sets: number; new_bests: { exercise_id: string; weight_kg: number | null; reps: number }[] }
 // cheered: workouts of theirs you cheered. shared: yours that you sent. cheers: the ones they cheered. workouts: theirs, sent to you and not looked at yet.
 export interface Notes { cheered: string[]; shared: string[]; cheers: { workout_id: string; name: string; performed_on: string; seen: boolean }[]; workouts: SentWorkout[] }
+// A plate has a side in units, or a share of the whole portion when there is no side. Figures are missing on a partner's.
+export interface Plate { side: string | null; amount: number; scale: number; kcal: number; protein_g: number; fat_g: number; carbs_g: number }
+export type Dished = Pick<Plate, 'side' | 'amount' | 'scale'>;
+export interface Misfit { why: 'avoided' | 'meat' | 'starch' | 'protein' | 'carbs'; foods?: string[]; grams?: number }
+export interface Planned { time_id: string; meal_id: string | null; plate: Plate | null; partner_plate: Dished | null; misfit: Misfit | null }
+export interface MealLog { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null }
+export interface MealSettings {
+  health_condition: boolean | null; sex: string | null; birth_year: number | null; height_cm: number | null; activity: string | null; weight_goal: string; kcal_target: number | null; kcal_by_hand: boolean; kcal_floor: number;
+  hide_kcal: boolean; eating_plans: string[]; avoid: string[]; meal_times: MealTime[]; hours: Record<string, number>; fast_hours: number | null; eating_from: number | null;
+}
+export interface Figures { kcal: number; protein_g: number; fat_g: number; carbs_g: number }
+export interface CheckIn { state: 'care' | 'none' | 'low' | 'waiting' | 'data' | 'ready'; due_on: string | null; recent_days: number; earlier_days: number; weekly_kg: number; from_kcal: number; to_kcal: number; why: string | null; see: string | null }
+export interface Meals {
+  today: string; settings: MealSettings; numbers: boolean; day: Figures | null; carb_limit_g: number | null; check_in: CheckIn;
+  kitchen: { shared: boolean; ask: 'me' | 'partner' | null; times: (MealTime & { me: boolean; partner: boolean })[] };
+  weeks: { monday: string; misfits: number; days: { date: string; meals: Planned[] }[] }[];
+  sizes: Record<string, { plates: Record<string, Plate>; misfit: Misfit | null; suits_partner: boolean | null }>; logs: MealLog[];
+}
+export interface TheirMeals { today: string; days: { date: string; meals: { time_name: string; meal_id: string }[] }[] }
 export interface Data {
+  meals: Meals | null; theirMeals: TheirMeals | null; mealLogs: Record<string, MealLog | null>; mealPics: Record<string, 'add' | 'remove'>; mealsAsked: boolean;
   me: Me | null; partner: any; gear: any; catalogue: any; plan: any; said: any[]; training: Record<string, any>; bests: any[];
   history: { list: any[]; next: string | null }; progress: any; recovery: { joined_on?: string; days: RecoveryDay[] } | null; sharing: any; invite: any; theirs: any; notes: Notes | null; inviteCode: string | null; linkCodes: Record<string, string>;
   draft: Draft | null; outbox: Record<string, any>; done: Done | null; earlier: Done[]; mePatch: any; days: Record<string, any>; stale: boolean; choices: Choices;

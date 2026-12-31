@@ -7,10 +7,11 @@ import { ask, closeSheet, isOpen, openSheet, toast } from './ui.svelte';
 export const SHARES: [string, string, string][] = [
   ['workouts', 'Workouts and walks', 'Finished workouts, bests, walks and weekly goals, including earlier ones. The shared streak needs this on for both of you.'],
   ['weight', 'Weight', 'Your weight chart, average and change, including earlier weights.'],
+  ['meals', 'Planned meals', 'The names of the meals you plan, this week and next. Never your calories, targets, eating plan or what you really had.'],
   ['log_for_me', 'Log for me', 'They can record your sets when you train on one phone, and your walks together.']
 ];
 type Shares = Record<string, boolean>;
-const USUAL: Shares = { workouts: true, weight: false, log_for_me: false };
+const USUAL: Shares = { workouts: true, weight: false, meals: false, log_for_me: false };
 // from: who the code is from. wanted: your choices before there is anyone to share with.
 export const linking = $state<{ step: 'start' | 'invite' | 'join'; wanted: Shares; from: any; typed: string; error: string; busy: boolean }>({ step: 'start', wanted: USUAL, from: null, typed: '', error: '', busy: false });
 let timer: any = 0;
@@ -73,7 +74,7 @@ export function unlinkPartner() {
   const { name } = data.partner;
   ask({
     title: `Unlink from ${name}?`, yes: 'Unlink', no: 'Stay linked', danger: true,
-    body: 'Sharing stops right away and your streak together ends. You each keep your own workouts, walks and weights.',
+    body: `Sharing stops right away and your streak together ends. You each keep your own workouts, walks, weights and logged meals.${data.meals?.kitchen.shared ? ' You each get a copy of the planned meals.' : ''}`,
     onYes: () => send(() => call('DELETE', '/v1/partner'), () => {
       usePartner({ partner: null, sharing: null, invite: null });
       closeSheet('partner');

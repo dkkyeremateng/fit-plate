@@ -1,18 +1,18 @@
 // The words at the top of each page.
-import { MediaQuery } from 'svelte/reactivity';
 import { joining } from '../core/account.svelte';
 import { adviceNow } from '../core/advice.svelte';
 import { led } from '../core/follow.svelte';
 import { current, doneToday, isDone, underWay, view, workout } from '../core/session.svelte';
 import { inSetup, setupAt, TITLES } from '../core/setup.svelte';
 import { data, dayWords, hourNow, sub, today, weekOf } from '../core/store.svelte';
+import { nextWeek, weekShown } from '../core/meals.svelte';
 import { ui } from '../core/ui.svelte';
+import { wide } from '../core/wide.svelte';
 import { shortName } from '../core/words';
 import { liftingNow, restCovers } from '../player/cover.svelte';
 import { viewed } from '../today/day.svelte';
 import { whose } from '../us/whose.svelte';
 
-export const wide = new MediaQuery('(min-width: 1100px)');
 // Signed in and set up, but nothing has been fetched on this phone yet.
 export const slow = () => !!data.me && !inSetup() && !(data.training.solo && data.catalogue && data.gear);
 export const outside = () => !data.me;
@@ -26,7 +26,7 @@ export function mode() {
 }
 
 const short = (day: string) => dayWords(day, { day: 'numeric', month: 'long' });
-const span = () => { const week = weekOf(today()); return `${short(week[0])} to ${short(week[6])}`; };
+const span = (week = weekOf(today())) => `${short(week[0])} to ${short(week[6])}`;
 const hello = () => { const hour = hourNow(); return `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${shortName(data.me!.name)}`; };
 export function head(): [sub: string, title: string] {
   if (outside()) return joining.code ? [joining.from ? `${joining.from.name} invited you` : 'Welcome to FitPlate', 'Make your account'] : ['Welcome back', 'Sign in'];
@@ -39,5 +39,6 @@ export function head(): [sub: string, title: string] {
   }
   if (ui.tab === 'workout') return doneToday() && !view.again ? ['Today', 'Done for today'] : wide.current ? ["Today's workout, one step at a time", 'Train'] : ["Today's workout", workout().name];
   if (ui.tab === 'recovery') return wide.current ? ['How rested you are, and what helps', 'Recovery'] : ['Recovery', adviceNow().title];
+  if (ui.tab === 'meals') return [span(weekShown()), nextWeek() ? "Next week's meals" : "This week's meals"];
   return [span(), !data.partner || whose() === 'me' ? 'Your progress' : whose() === 'us' ? 'The two of you' : `${shortName(data.partner.name)}'s progress`];
 }

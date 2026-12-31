@@ -1,5 +1,63 @@
-// The day on show on Today. It goes back to today by itself after midnight.
-import { today } from '../core/store.svelte';
+// The day on show on Today, and everything on it in the order it happens. It goes back to today by itself after midnight.
+import { adviceToday } from '../core/advice.svelte';
+import { mealOf } from '../core/food.svelte';
+import { extrasOn, logged, mealHours, minuteNow, myTimes, planned, ready, settings } from '../core/meals.svelte';
+import { myReminders } from '../core/reminders.svelte';
+import { doneToday, underWay, workout } from '../core/session.svelte';
+import { data, justDone, today, weekOf } from '../core/store.svelte';
+import type { Done, MealLog } from '../core/types';
+import type { Meal } from '../core/food.svelte';
+import { goal, trainedOn } from '../train/week.svelte';
+
 const at = $state<{ day: string; on: string }>({ day: '', on: '' });
 export const viewed = () => at.on === today() ? at.day : today();
 export const seeDay = (day: string) => { Object.assign(at, { day, on: today() }); };
+
+export type Lift = 'done' | 'rest' | 'under' | 'todo' | 'plan';
+export type Item = { id: string; at: number; done: boolean } & ({ kind: 'meal'; name: string; meal?: Meal; log?: MealLog } | { kind: 'extra'; log: MealLog } | { kind: 'workout'; state: Lift; name: string; label: string; did?: Done });
+// The hour you usually train, in minutes after midnight: where you put it, else the time of your reminder.
+export function workoutAt() {
+  const own = data.meals?.settings.hours.workout;
+  if (own !== undefined) return own;
+  const info = myReminders();
+  if (!info?.this_device) return 1020;
+  const [h, m] = info.time.split(':').map(Number);
+  return h * 60 + m;
+}
+const minuteOf = (when: string) => { const [h, m] = new Date(when).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: data.me?.timezone }).split(':').map(Number); return h % 24 * 60 + m; };
+// Later this week: the workouts still to do for the goal, on the days of the reminders. Without reminders nobody said when they train.
+const ahead = $derived.by((): Record<string, string> => {
+  const info = myReminders(), week = weekOf(today()), out: Record<string, string> = {};
+  if (!info?.this_device || !data.training.solo) return out;
+  const trained = trainedOn(), here = week.indexOf(today()), turn = (l: string) => l === 'A' ? 'B' : 'A';
+  let left = goal() - week.filter(d => trained.includes(d)).length, last = week.findLastIndex(d => trained.includes(d)), next = workout().label;
+  if (!doneToday() && adviceToday()?.wait !== 'chosen') { left--; last = here; next = turn(next); }
+  week.forEach((day, i) => { if (i > here && left > 0 && info.days.includes(i + 1) && i - last > 1) { out[day] = next; next = turn(next); last = i; left--; } });
+  return out;
+});
+export function dayItems(day: string): Item[] {
+  const items: Item[] = [], now = today(), usual = workoutAt();
+  if (ready()) {
+    const hours = mealHours();
+    for (const t of myTimes()) {
+      const log = logged(day, t.id), plan = planned(day, t.id);
+      if (day < now && !log && !plan) continue; // from before there was a plan
+      items.push({ kind: 'meal', id: t.id, at: hours[t.id], name: t.name, meal: mealOf(plan?.meal_id), log, done: !!log });
+    }
+    // Nobody said when they had something extra, so it comes after the last meal they logged.
+    const last = Math.max(540, ...items.filter(x => x.done).map(x => x.at));
+    extrasOn(day).forEach((log, i) => items.push({ kind: 'extra', id: log.id, at: last + 20 + i * 10, log, done: true }));
+  }
+  const did = day === now ? !underWay() && doneToday() : [...justDone(), ...data.history.list].find(w => w.performed_on === day), lift = { kind: 'workout' as const, id: 'workout' };
+  if (did) items.push({ ...lift, at: did.finished_at ? Math.max(300, minuteOf(did.finished_at) - 30) : usual, done: true, state: 'done', name: did.name, label: did.label, did });
+  else if (day < now) { if (trainedOn().includes(day)) items.push({ ...lift, at: usual, done: true, state: 'done', name: 'Workout', label: '' }); }
+  else if (day === now) items.push({ ...lift, at: usual, done: false, state: underWay() ? 'under' : adviceToday()?.wait === 'chosen' ? 'rest' : 'todo', name: workout().name, label: workout().label });
+  else if (ahead[day]) items.push({ ...lift, at: usual, done: false, state: 'plan', name: data.training.solo.workouts.find((x: any) => x.label === ahead[day])?.name || 'Workout', label: ahead[day] });
+  return items.sort((a, b) => a.at - b.at);
+}
+// What to do now: a workout under way, else what has just come up, else what is next.
+export function nowItem(items: Item[]): Item | null {
+  const now = minuteNow(), open = items.filter(x => !x.done && !(x.kind === 'workout' && x.state === 'rest'));
+  return open.find(x => x.kind === 'workout' && x.state === 'under') || open.findLast(x => x.at <= now + 15 && now - x.at < 180) || open.find(x => x.at > now) || null;
+}
+export const titleOf = (x: Item) => x.kind === 'workout' ? x.state === 'rest' ? 'Rest day' : x.name : x.log ? mealOf(x.log.meal_id)?.short_name || x.log.name : x.kind === 'meal' && x.meal ? x.meal.short_name : 'Nothing planned';

@@ -112,6 +112,28 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("GET /v1/recovery", s.getRecovery)
 	mine("PATCH /v1/recovery/{date}", s.changeRecovery)
 
+	mine("GET /v1/food", s.getFood)
+	mine("GET /v1/meals", s.getMeals)
+	mine("PATCH /v1/meals/settings", s.setMeals)
+	mine("POST /v1/meals/settings/check", s.checkMeals)
+	mine("POST /v1/meals/calories/check", s.checkCalories)
+	mine("PUT /v1/meals/calories", s.setCalories)
+	mine("DELETE /v1/meals/calories", s.dropCalories)
+	mine("POST /v1/meals/check-in", s.answerCheckIn)
+	mine("POST /v1/meals/plan", s.planWeek)
+	mine("PUT /v1/meals/plan/{date}/{time_id}", s.pickMeal)
+	mine("GET /v1/meals/logs", s.listMealLogs)
+	mine("PUT /v1/meals/logs/{id}", s.saveMealLog)
+	mine("DELETE /v1/meals/logs/{id}", s.removeMealLog)
+	mine("GET /v1/meals/logs/{id}/photo", s.getMealPhoto)
+	mine("PUT /v1/meals/logs/{id}/photo", s.setMealPhoto)
+	mine("DELETE /v1/meals/logs/{id}/photo", s.removeMealPhoto)
+	mine("PUT /v1/kitchen/ask", s.askKitchen)
+	mine("DELETE /v1/kitchen/ask", s.unaskKitchen)
+	mine("POST /v1/kitchen/join", s.joinKitchen)
+	mine("POST /v1/kitchen/leave", s.leaveKitchen)
+	mine("GET /v1/partner/meals", s.partnerMeals)
+
 	// Stops other websites from using someone's cookie. Phone apps are not affected.
 	guard := http.NewCrossOriginProtection()
 	guard.SetDenyHandler(s.wrap(func(http.ResponseWriter, *http.Request) error {

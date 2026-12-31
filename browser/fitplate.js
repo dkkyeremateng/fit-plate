@@ -123,7 +123,7 @@ export async function signIn(page, who) {
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.locator('#top').getByText(new RegExp(`^Good (morning|afternoon), ${who.name}$`))).toBeVisible();
-  await expect(page.getByRole('button', { name: /^(Start workout|Train anyway|Carry on|See what comes next)/ })).toBeVisible();
+  await expect(page.locator('.tl.meal, .now-block.tang, .panel-card').first()).toBeVisible(); // the day and its meals
 }
 
 /* ---- What people tap ---- */
@@ -139,6 +139,8 @@ export async function session(page, name) {
   if (name) await page.getByRole('dialog', { name: 'This workout' }).getByRole('button', { name, exact: true }).click();
 }
 export const leavePlayer = page => page.getByRole('button', { name: /^Back to today/ }).click();
+// The workout on Today opens with its steps, and with the other choices for today.
+export const openWorkout = page => page.locator('.tl.lift .tl-main, .now-block.sky .now-top').first().click();
 // The app opens on Today. The steps, options and offers of a workout are under Train.
 export async function openTrain(open, who, more) {
   const page = await open(who, more);

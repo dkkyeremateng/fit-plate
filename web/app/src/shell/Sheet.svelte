@@ -10,24 +10,30 @@
   import SignIn from '../account/SignIn.svelte';
   import Add from '../sheets/Add.svelte';
   import Care from '../sheets/Care.svelte';
+  import Block from '../sheets/Block.svelte';
   import Breaks from '../sheets/Breaks.svelte';
+  import Diary from '../sheets/Diary.svelte';
   import Edit from '../sheets/Edit.svelte';
   import GearSheet from '../sheets/GearSheet.svelte';
+  import Log from '../sheets/Log.svelte';
   import More from '../sheets/More.svelte';
   import Muscles from '../sheets/Muscles.svelte';
   import Partner from '../sheets/Partner.svelte';
   import Past from '../sheets/Past.svelte';
+  import Picker from '../sheets/Picker.svelte';
   import Plan from '../sheets/Plan.svelte';
   import Plus from '../sheets/Plus.svelte';
   import Session from '../sheets/Session.svelte';
   import Swap from '../sheets/Swap.svelte';
   import Watch from '../sheets/Watch.svelte';
   import Weights from '../sheets/Weights.svelte';
+  import FoodSheet from '../meals/FoodSheet.svelte';
   import Options from '../train/Options.svelte';
   // What is inside, and the colour of the top.
   const INSIDE: Record<string, [Component, string?]> = {
     account: [Account, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
     add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
+    block: [Block], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], log: [Log, 'tang'], picker: [Picker, 'tang'],
     partner: [Partner, 'berry'], plus: [Plus], weights: [Weights]
   };
 </script>
@@ -40,6 +46,6 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-<div id={sheet.id} role="dialog" aria-modal="true" aria-labelledby="{sheet.id}-title" class={['sheet', { pop: sheet.pop }]} data-tone={tone} onclick={event => { if (event.target === event.currentTarget) closeTopSheet(); }} {@attach holdFocus('.sheet-head .link')}><div class="sheet-panel">
+<div id={sheet.id} role="dialog" aria-modal="true" aria-labelledby="{sheet.id}-title" class={['sheet', { pop: sheet.pop, bare: sheet.id === 'block' }]} data-tone={sheet.tone || tone} onclick={event => { if (event.target === event.currentTarget) closeTopSheet(); }} {@attach holdFocus('.sheet-head .link')}><div class="sheet-panel">
   <div class="sheet-head"><h2 id="{sheet.id}-title">{sheet.title}</h2><button type="button" onclick={() => closeSheet(sheet.id)} class="link">{sheet.close}</button></div>
   <div class="sheet-body"><Inside /></div></div></div>

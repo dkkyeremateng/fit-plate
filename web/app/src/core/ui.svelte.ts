@@ -3,8 +3,8 @@ import { tick } from 'svelte';
 import { backChanged } from './back';
 import { reducedMotion } from './words';
 
-export type Tab = 'today' | 'workout' | 'recovery' | 'progress';
-export interface Sheet { id: string; title: string; close: string; pop: boolean; onClose?: () => void }
+export type Tab = 'today' | 'workout' | 'recovery' | 'meals' | 'progress';
+export interface Sheet { id: string; title: string; close: string; pop: boolean; tone?: string; onClose?: () => void }
 export interface Question { title: string; body: string; yes?: string; no: string; danger?: boolean; onYes?: () => void; onNo?: () => void }
 
 export const ui = $state<{ tab: Tab; toast: string; sheets: Sheet[]; question: Question | null }>({ tab: 'today', toast: '', sheets: [], question: null });
@@ -14,6 +14,7 @@ export function bring(find: string, where: ScrollLogicalPosition = 'nearest') {
   tick().then(() => document.querySelector(find)?.scrollIntoView({ block: where, behavior: reducedMotion ? 'auto' : 'smooth' }));
 }
 export function openTab(tab: Tab) {
+  if (isOpen('block')) closeSheet('block'); // it belongs to the page under it
   ui.tab = tab;
   backChanged();
   toTop();
@@ -31,8 +32,8 @@ export function toast(words: string) {
 export const sheetOpen = () => ui.sheets.length > 0 || !!ui.question;
 export const sheetCount = () => ui.sheets.length + (ui.question ? 1 : 0);
 export const isOpen = (id: string) => ui.sheets.some(s => s.id === id);
-export function openSheet(id: string, { title, close = 'Close', pop = false, onClose }: { title: string; close?: string; pop?: boolean; onClose?: () => void }) {
-  ui.sheets = [...ui.sheets.filter(s => s.id !== id), { id, title, close, pop, onClose }];
+export function openSheet(id: string, { title, close = 'Close', pop = false, tone, onClose }: { title: string; close?: string; pop?: boolean; tone?: string; onClose?: () => void }) {
+  ui.sheets = [...ui.sheets.filter(s => s.id !== id), { id, title, close, pop, tone, onClose }];
   backChanged();
 }
 export function nameSheet(id: string, title: string) {

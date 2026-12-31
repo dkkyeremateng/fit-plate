@@ -20,7 +20,7 @@ export async function call(method: string, path: string, body?: unknown): Promis
   try {
     answer = await fetch(path, {
       method, signal: AbortSignal.timeout(20000),
-      ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      ...(body instanceof Blob ? { headers: { 'Content-Type': body.type }, body } : body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     });
     if (answer.headers.get('Content-Type')?.includes('json')) data = await answer.json();
   } catch {

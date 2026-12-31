@@ -22,13 +22,15 @@
   import Setup from './account/Setup.svelte';
   import SignIn from './account/SignIn.svelte';
   import { openPlus } from './sheets/Plus.svelte';
+  import Meals from './meals/Meals.svelte';
   import Recovery from './recovery/Recovery.svelte';
   import Today from './today/Today.svelte';
   import Train from './train/Train.svelte';
   import Us from './us/Us.svelte';
   import { show, whose, type Whose } from './us/whose.svelte';
   import Dock from './shell/Dock.svelte';
-  import { focused, head, mode, outside, slow, wide } from './shell/head.svelte';
+  import { wide } from './core/wide.svelte';
+  import { focused, head, mode, outside, slow } from './shell/head.svelte';
   import Question from './shell/Question.svelte';
   import Sheet from './shell/Sheet.svelte';
   import Strips from './shell/Strips.svelte';
@@ -48,7 +50,7 @@
   // The pictures of the next workout come ahead, so they are there without a connection too.
   const ahead = $derived(setup || late ? [] : [...exercises().map(e => moveOf(e.id)), ...moves().map(m => m.move), ...(data.me!.cool_down ? stretches().map(m => m.move) : [])]);
   $effect(() => { const list = ahead; untrack(() => list.forEach(move => wantSheet(move))); });
-  const TABS: [Tab, IconName, string][] = [['today', 'day', 'Today'], ['workout', 'train', 'Train']];
+  const TABS: [Tab, IconName, string][] = [['today', 'day', 'Today'], ['workout', 'train', 'Train'], ['recovery', 'recovery', 'Recovery']];
   const WHOSE = $derived([['us', 'Together'], ['me', 'Just me'], ['partner', shortName(them || '')]] as [Whose, string][]);
 </script>
 
@@ -63,7 +65,7 @@
     <nav id="tabs" aria-label="Main">
       {#each TABS as [id, icon, words] (id)}{@render tabButton(id, icon, words)}{/each}
       <button type="button" id="btn-plus" onclick={openPlus} aria-label="Log something" class="plus"><Icon name="plus" /><span class="word">Log</span></button>
-      {@render tabButton('recovery', 'recovery', 'Recovery')}
+      {@render tabButton('meals', 'meals', 'Meals')}
       {@render tabButton('progress', 'us', them ? 'Us' : 'You')}
     </nav>
     {#if data.me}<button type="button" onclick={openAccount} aria-label="Your account" class="bar-me only-wide"><Avatar name={data.me.name} /></button>{/if}
@@ -82,7 +84,10 @@
       {:else if late}
         {#if sub.online && !sub.trouble}<div class="page-in skel" role="status"><span class="sr">Getting your workouts, weights and plan</span><i class="tall"></i><i></i><i></i><i class="short"></i></div>
         {:else}<div class="page-in"><div role="alert" class="empty"><p>{#if sub.trouble}<b>Something went wrong on our side.</b><br />Nothing is lost. Try again in a moment.{:else}Go online once to get your workouts. After that, they work without a connection.{/if}</p><button type="button" onclick={() => refresh(true)} class="btn">Try again</button></div></div>{/if}
-      {:else if ui.tab === 'today'}<Today />{:else if ui.tab === 'workout'}<Train />{:else if ui.tab === 'recovery'}<Recovery />{:else}<Us />{/if}
+      {:else}{#key ui.tab}<svelte:boundary onerror={error => console.error('A page could not be shown', error)}>
+        {#if ui.tab === 'today'}<Today />{:else if ui.tab === 'workout'}<Train />{:else if ui.tab === 'recovery'}<Recovery />{:else if ui.tab === 'meals'}<Meals />{:else}<Us />{/if}
+        {#snippet failed(_, again)}<div class="page-in"><div role="alert" class="empty"><p><b>This page couldn't be shown.</b><br />Nothing is lost, and the other pages still work.</p><button type="button" onclick={() => refresh(true).then(again)} class="btn">Try again</button></div></div>{/snippet}
+      </svelte:boundary>{/key}{/if}
     </main>
     {#if !setup && !late}<Dock />{/if}
   </div>

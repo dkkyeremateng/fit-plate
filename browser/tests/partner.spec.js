@@ -75,6 +75,6 @@ test('sending one workout, and a cheer back', async ({ ama, kofi, server, open }
   await tap(his, 'Thanks');
   await expect(his.getByText('Ama cheered you')).toBeHidden();
   await his.reload();
-  await expect(his.getByRole('button', { name: 'See what comes next' })).toBeVisible();
+  await expect(his.locator('.tl.lift.done')).toBeVisible();
   await expect(his.getByText('Ama cheered you')).toBeHidden();
 });

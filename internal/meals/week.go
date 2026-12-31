@@ -1,0 +1,437 @@
+package meals
+
+import (
+	"cmp"
+	"hash/fnv"
+	"math"
+	"slices"
+	"strconv"
+
+	"fitplate/internal/training"
+)
+
+// Days is a plan: the day, then the meal time, then the meal. An empty meal means nothing fits.
+type Days map[string]map[string]string
+
+// Keep says how much of a plan stays.
+type Keep int
+
+const (
+	KeepAll     Keep = iota // only fill what has nothing
+	KeepFitting             // also change meals that don't suit someone
+	KeepNone                // start again
+)
+
+// Order is a week to plan.
+type Order struct {
+	Monday string
+	Today  string // days before it never change
+	Now    Days   // what is planned already
+	Before Days   // the week before, so next week isn't the same again
+	Eaters []Eater
+	Leads  string // when no meal suits everyone, it suits this person
+	Keep   Keep
+	Turn   int    // goes up with every new plan, so other meals get their turn
+	Seed   string // so two kitchens don't get the same week
+}
+
+// KitchenTime is a meal time in a kitchen, with everyone who eats then.
+type KitchenTime struct {
+	Time
+	Who []Eater
+}
+
+// KitchenTimes puts everyone's meal times together, in the order of the day.
+func KitchenTimes(eaters []Eater) []KitchenTime {
+	var list []KitchenTime
+	for _, e := range eaters {
+		for _, t := range e.Times {
+			i := slices.IndexFunc(list, func(k KitchenTime) bool { return k.ID == t.ID })
+			if i < 0 {
+				i, list = len(list), append(list, KitchenTime{Time: t})
+			}
+			list[i].Who = append(list[i].Who, e)
+		}
+	}
+	slices.SortStableFunc(list, func(a, b KitchenTime) int { return a.Order - b.Order })
+	return list
+}
+
+// Week lists the seven days from a Monday.
+func Week(monday string) []string {
+	list := make([]string, 7)
+	for i := range list {
+		list[i] = training.AddDays(monday, i)
+	}
+	return list
+}
+
+// How much each thing counts against a meal when the week is planned.
+const (
+	costUsed      = 3.0  // each time it is in the week already
+	costThird     = 12.0 // more for a third time, and again for a fourth
+	costNear      = 10.0 // the day before or after has it
+	costSameDay   = 100.0
+	costSameFood  = 2.0  // the day has that fish, meat or beans already
+	costAgain     = 12.0 // it was planned here before
+	costNewFood   = 1.2  // one more thing to buy
+	costOffBy     = 60.0 // this many kcal away from the share of the day counts as one
+	costMood      = 14.0 // how far one week's favourites differ from the next
+	costChance    = 4.0
+	mostTries     = 2000
+	keepWhatIsNow = -1000.0
+)
+
+// chance gives the same number from 0 to 1 for the same words.
+func chance(words ...string) float64 {
+	h := fnv.New64a()
+	for _, w := range words {
+		_, _ = h.Write([]byte(w + "\x00")) // never fails
+	}
+	x := h.Sum64()
+	x ^= x >> 33
+	x *= 0xff51afd7ed558ccd
+	x ^= x >> 33
+	return float64(x>>11) / (1 << 53)
+}
+
+// slot is one meal time of the week being planned, with what may go there.
+type slot struct {
+	KitchenTime
+	pool []Meal
+}
+
+type planner struct {
+	Order
+	plans  map[string]EatingPlan
+	slots  []slot // in the order of the day
+	uses   map[string]int
+	basket map[string]bool
+	offBy  map[string]float64
+	turn   string
+}
+
+// Plan plans a week with fixed rules. It never uses a food that someone eating the meal avoids.
+func Plan(o Order) Days {
+	p := &planner{Order: o, plans: map[string]EatingPlan{}, uses: map[string]int{}, basket: map[string]bool{}, offBy: map[string]float64{}, turn: o.Seed + strconv.Itoa(o.Turn)}
+	for _, e := range o.Eaters {
+		p.plans[e.ID] = Combine(e.Plans)
+	}
+	for _, t := range KitchenTimes(o.Eaters) {
+		p.slots = append(p.slots, slot{t, p.pool(t)})
+	}
+	days := Week(o.Monday)
+	for _, day := range days {
+		for _, s := range p.slots {
+			if m, ok := p.stays(day, s); ok {
+				p.uses[m.ID]++
+				p.buy(m)
+			}
+		}
+	}
+	out := Days{}
+	for i, day := range days {
+		out[day] = map[string]string{}
+		if day < o.Today {
+			for time, meal := range o.Now[day] {
+				out[day][time] = meal
+			}
+			continue
+		}
+		near := map[string]bool{}
+		for _, d := range []int{i - 1, i + 1} {
+			switch {
+			case d < 0:
+				for _, id := range o.Before[training.AddDays(day, -1)] {
+					near[id] = true
+				}
+			case d < 7:
+				for _, id := range out[days[d]] {
+					near[id] = true
+				}
+				for _, s := range p.slots {
+					if m, ok := p.stays(days[d], s); ok {
+						near[m.ID] = true
+					}
+				}
+			}
+		}
+		delete(near, "")
+		out[day] = p.day(day, near)
+		for _, s := range p.slots {
+			id := out[day][s.ID]
+			if was, ok := p.stays(day, s); id != "" && (!ok || was.ID != id) {
+				p.uses[id]++
+				p.buy(read().meal[id])
+			}
+		}
+	}
+	return out
+}
+
+// pool is what may go in a meal time: what suits everyone, else what suits the person who leads and nobody has to avoid.
+func (p *planner) pool(t KitchenTime) []Meal {
+	lead := t.Who
+	if i := slices.IndexFunc(t.Who, func(e Eater) bool { return e.ID == p.Leads }); i >= 0 {
+		lead = t.Who[i : i+1]
+	}
+	groups := []string{t.Size}
+	if t.Size == Breakfast {
+		groups = append(groups, Main) // when no breakfast fits
+	}
+	for _, size := range groups {
+		for _, strict := range []bool{true, false} {
+			var list []Meal
+			for _, m := range Library() {
+				if !m.OnlyChosen && m.suits(size) && (strict && p.suitsAll(m, t.Who) || !strict && p.suitsAll(m, lead) && !p.isAvoided(m, t.Who)) {
+					list = append(list, m)
+				}
+			}
+			if len(list) > 0 {
+				return list
+			}
+		}
+	}
+	return nil
+}
+
+func (p *planner) suitsAll(m Meal, who []Eater) bool {
+	return !slices.ContainsFunc(who, func(e Eater) bool { return e.misfit(m, p.plans[e.ID]).Why != "" })
+}
+
+func (p *planner) isAvoided(m Meal, who []Eater) bool {
+	return slices.ContainsFunc(who, func(e Eater) bool { return len(e.avoided(m, p.plans[e.ID])) > 0 })
+}
+
+func has(list []Meal, id string) bool {
+	return slices.ContainsFunc(list, func(m Meal) bool { return m.ID == id })
+}
+
+// stays is the meal that keeps its place.
+func (p *planner) stays(day string, s slot) (Meal, bool) {
+	m, ok := Find(p.Now[day][s.ID])
+	if !ok || p.Keep == KeepNone && day >= p.Today {
+		return Meal{}, false
+	}
+	return m, p.Keep == KeepAll || day < p.Today || has(s.pool, m.ID) || p.suitsAll(m, s.Who)
+}
+
+func (p *planner) buy(m Meal) {
+	for _, f := range m.allFoods(p.plans[p.Eaters[0].ID].sideFor(m)) {
+		p.basket[f] = true
+	}
+}
+
+// extra is what a meal adds to the market list. What keeps for weeks hardly counts.
+func (p *planner) extra(m Meal) float64 {
+	var sum float64
+	for _, f := range m.allFoods(p.plans[p.Eaters[0].ID].sideFor(m)) {
+		switch {
+		case p.basket[f]:
+		case read().food[f].Keeps == "cupboard" || read().food[f].Keeps == "two_weeks":
+			sum += 0.5
+		default:
+			sum++
+		}
+	}
+	return sum
+}
+
+// off is how far a meal is from the calories for that time.
+func (p *planner) off(m Meal, t KitchenTime) float64 {
+	key := m.ID + " " + t.ID
+	if x, ok := p.offBy[key]; ok {
+		return x
+	}
+	var sum float64
+	for _, e := range t.Who {
+		sum += math.Abs(float64(e.plateFor(m, t.Time, p.plans[e.ID]).Kcal) - e.kcal()*e.share(t.Time))
+	}
+	p.offBy[key] = sum / float64(len(t.Who)) / costOffBy
+	return p.offBy[key]
+}
+
+type choice struct {
+	meal Meal
+	cost float64
+}
+
+// day picks the meals of one day. Full meals first, so the snacks fit around them.
+func (p *planner) day(day string, near map[string]bool) map[string]string {
+	order := slices.Clone(p.slots)
+	slices.SortStableFunc(order, func(a, b slot) int {
+		return cmp.Compare(btoi(a.Size == Snack), btoi(b.Size == Snack))
+	})
+	options := make([][]Meal, len(order))
+	for i, s := range order {
+		m, ok := p.stays(day, s)
+		switch {
+		case ok && p.Keep == KeepAll:
+			options[i] = []Meal{m}
+		case ok && !has(s.pool, m.ID):
+			options[i] = append([]Meal{m}, s.pool...)
+		default:
+			options[i] = s.pool
+		}
+	}
+	// Everyone with a carb limit, and the least that the meals still to pick can add to it.
+	type limit struct {
+		who   Eater
+		most  float64
+		after []float64
+	}
+	var limits []limit
+	for _, e := range p.Eaters {
+		plan := p.plans[e.ID]
+		if plan.Carbs == 0 {
+			continue
+		}
+		l, sum := limit{who: e, after: make([]float64, len(order)+1)}, 0.0
+		for i := len(order) - 1; i >= 0; i-- {
+			l.after[i+1] = sum
+			if e.has(order[i].ID) && len(options[i]) > 0 {
+				least := math.Inf(1)
+				for _, m := range options[i] {
+					least = min(least, plan.leastCarbs(m))
+				}
+				sum += least
+			}
+		}
+		l.most = max(plan.Carbs, sum) + 0.01
+		limits = append(limits, l)
+	}
+	tries := 0
+	var pick func(n int, chosen map[string]string, today []Meal, used []float64, repeat bool) map[string]string
+	pick = func(n int, chosen map[string]string, today []Meal, used []float64, repeat bool) map[string]string {
+		if n == len(order) {
+			return chosen
+		}
+		if tries++; !repeat && tries > mostTries {
+			return nil
+		}
+		s := order[n]
+		with := func(id string) map[string]string {
+			next := map[string]string{s.ID: id}
+			for k, v := range chosen {
+				next[k] = v
+			}
+			return next
+		}
+		if len(options[n]) == 0 {
+			return pick(n+1, with(""), today, used, repeat)
+		}
+		now, keepIt := p.stays(day, s)
+		var list []choice
+		for _, m := range options[n] {
+			cost := float64(p.uses[m.ID])*costUsed + float64(max(0, p.uses[m.ID]-1))*costThird + p.off(m, s.KitchenTime) + p.extra(m)*costNewFood + chance("mood", p.turn, m.ID)*costMood + chance(p.turn, m.ID, day, s.ID)*costChance
+			if keepIt && now.ID == m.ID {
+				cost += keepWhatIsNow
+			}
+			if near[m.ID] {
+				cost += costNear
+			}
+			if has(today, m.ID) {
+				cost += costSameDay
+			}
+			if slices.ContainsFunc(today, func(x Meal) bool { return x.mainFood() == m.mainFood() }) {
+				cost += costSameFood
+			}
+			if p.Keep == KeepNone && p.Now[day][s.ID] == m.ID || p.Before[training.AddDays(day, -7)][s.ID] == m.ID {
+				cost += costAgain
+			}
+			list = append(list, choice{m, cost})
+		}
+		slices.SortStableFunc(list, func(a, b choice) int { return cmp.Compare(a.cost, b.cost) })
+		for _, c := range list {
+			if !repeat && (!keepIt || now.ID != c.meal.ID) && has(today, c.meal.ID) {
+				continue
+			}
+			next, over := slices.Clone(used), false
+			for i, l := range limits {
+				if l.who.has(s.ID) {
+					next[i] += p.plans[l.who.ID].leastCarbs(c.meal)
+				}
+				over = over || next[i]+l.after[n+1] > l.most
+			}
+			if over {
+				continue // a meal that stays is in the limit already, so something always fits
+			}
+			if done := pick(n+1, with(c.meal.ID), append(slices.Clone(today), c.meal), next, repeat); done != nil {
+				return done
+			}
+		}
+		return nil
+	}
+	// The same meal twice in a day only when nothing else works.
+	for _, repeat := range []bool{false, true} {
+		if out := pick(0, map[string]string{}, nil, make([]float64, len(limits)), repeat); out != nil {
+			return out
+		}
+	}
+	out := map[string]string{}
+	for i, s := range order {
+		out[s.ID] = ""
+		if len(options[i]) > 0 {
+			out[s.ID] = options[i][0].ID
+		}
+	}
+	return out
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// Pick chooses a meal for one time: one that suits everyone, isn't there now and isn't used much. Empty when nothing else fits.
+func Pick(o Order, day, time string, roll int) string {
+	p := &planner{Order: o, plans: map[string]EatingPlan{}}
+	for _, e := range o.Eaters {
+		p.plans[e.ID] = Combine(e.Plans)
+	}
+	times := KitchenTimes(o.Eaters)
+	i := slices.IndexFunc(times, func(t KitchenTime) bool { return t.ID == time })
+	if i < 0 {
+		return ""
+	}
+	planned := func(id string) (n int) {
+		for d, all := range o.Now {
+			for _, m := range all {
+				if m == id && d == day {
+					n += 10
+				} else if m == id {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	least, fits := math.MaxInt, []Meal{}
+	for _, m := range Library() {
+		if m.ID != o.Now[day][time] && !m.OnlyChosen && m.suits(times[i].Size) && p.suitsAll(m, times[i].Who) {
+			fits, least = append(fits, m), min(least, planned(m.ID))
+		}
+	}
+	fits = slices.DeleteFunc(fits, func(m Meal) bool { return planned(m.ID) > least+1 })
+	if len(fits) == 0 {
+		return ""
+	}
+	return fits[roll%len(fits)].ID
+}
+
+// Fits counts the meals that suit someone, by size.
+func (e Eater) Fits() (all int, bySize map[string]int) {
+	bySize, plan := map[string]int{Breakfast: 0, Main: 0, Snack: 0}, Combine(e.Plans)
+	for _, m := range Library() {
+		if e.misfit(m, plan).Why != "" {
+			continue
+		}
+		all++
+		for _, size := range m.Suits {
+			bySize[size]++
+		}
+	}
+	return all, bySize
+}

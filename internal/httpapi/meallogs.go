@@ -1,0 +1,222 @@
+package httpapi
+
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/jpeg"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"fitplate/internal/meals"
+	"fitplate/internal/store"
+	"fitplate/internal/training"
+
+	"github.com/google/uuid"
+)
+
+const (
+	logPage     = 30 // days of logs in one page
+	photoSide   = 1200
+	mostPhotos  = 500
+	photoGrade  = 80
+	mostLogKcal = 5000
+)
+
+var amounts = []string{"half", "all", "more"}
+
+type mealLogReply struct {
+	ID       string  `json:"id"`
+	Date     string  `json:"date"`
+	TimeID   *string `json:"time_id"`
+	TimeName string  `json:"time_name"`
+	Planned  bool    `json:"planned"`
+	MealID   *string `json:"meal_id"`
+	Name     string  `json:"name"`
+	Amount   string  `json:"amount"`
+	Kcal     *int    `json:"kcal"`
+	Protein  *int    `json:"protein_g"`
+	Carbs    *int    `json:"carbs_g"`
+	Photo    *string `json:"photo"`
+}
+
+func replyLogs(list []store.MealLog) []mealLogReply {
+	out := []mealLogReply{}
+	for _, l := range list {
+		out = append(out, mealLogReply(l))
+	}
+	return out
+}
+
+// listMealLogs reads what someone ate, a month at a time. Nobody else can ever ask for it.
+func (s *server) listMealLogs(w http.ResponseWriter, r *http.Request, u store.User) error {
+	before := r.URL.Query().Get("before")
+	if before == "" {
+		before = training.AddDays(s.today(u), 2)
+	} else if training.AddDays(before, 0) != before {
+		return invalid(fieldError{"before", "Use a day, such as 2026-03-02."})
+	}
+	from := training.AddDays(before, -logPage)
+	list, err := s.store.MealLogs(r.Context(), u.ID, from, before)
+	if err != nil {
+		return err
+	}
+	last, err := s.store.LastLogBefore(r.Context(), u.ID, from)
+	if err != nil {
+		return err
+	}
+	var next *string
+	if last != "" {
+		next = orNil(training.AddDays(last, 1))
+	}
+	return reply(w, map[string]any{"logs": replyLogs(list), "next_before": next})
+}
+
+func logID(r *http.Request) (string, error) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || len(r.PathValue("id")) != 36 {
+		return "", invalid(fieldError{"id", "Use a UUID."})
+	}
+	return id.String(), nil
+}
+
+func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.User) error {
+	id, err := logID(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Date     string  `json:"date"`
+		TimeID   *string `json:"time_id"`
+		TimeName string  `json:"time_name"`
+		Planned  bool    `json:"planned"`
+		MealID   *string `json:"meal_id"`
+		Name     string  `json:"name"`
+		Amount   string  `json:"amount"`
+		Kcal     *int    `json:"kcal"`
+		Protein  *int    `json:"protein_g"`
+		Carbs    *int    `json:"carbs_g"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	var wrong []fieldError
+	check := func(ok bool, field, why string) {
+		if !ok {
+			wrong = append(wrong, fieldError{field, why})
+		}
+	}
+	words := func(text string, most int) bool {
+		return strings.TrimSpace(text) != "" && utf8.RuneCountInString(text) <= most
+	}
+	between := func(n *int, most int) bool { return n == nil || *n >= 0 && *n <= most }
+	today := s.today(u)
+	check(training.AddDays(in.Date, 0) == in.Date && in.Date <= training.AddDays(today, 1) && in.Date >= training.AddDays(today, -2*365), "date", "Choose today or a day in the last two years.") // a phone that travels may be a day ahead
+	usual := in.TimeID == nil || ownTime.MatchString(*in.TimeID) || slices.ContainsFunc(meals.UsualTimes(), func(t meals.Time) bool { return t.ID == *in.TimeID })
+	check(usual, "time_id", "Use one of your meal times, or null for something extra.")
+	check(words(in.TimeName, 24), "time_name", "Use 1 to 24 letters.")
+	check(words(in.Name, 120), "name", "Use 1 to 120 letters.")
+	check(in.MealID == nil || words(*in.MealID, 60), "meal_id", "Use a meal from the library, or null.") // it may be gone in a newer release
+	check(slices.Contains(amounts, in.Amount), "amount", "Use half, all or more.")
+	check(between(in.Kcal, mostLogKcal), "kcal", "Use 0 to 5,000 kcal.")
+	check(between(in.Protein, 500), "protein_g", "Use 0 to 500 g.")
+	check(between(in.Carbs, 1000), "carbs_g", "Use 0 to 1,000 g.")
+	if len(wrong) > 0 {
+		return invalid(wrong...)
+	}
+	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs})
+	if errors.Is(err, store.ErrTaken) {
+		return problem{Status: http.StatusConflict, Code: "id_taken", Title: "That ID is in use. Make a new one."}
+	} else if err != nil {
+		return err
+	}
+	return noContent(w)
+}
+
+func (s *server) removeMealLog(w http.ResponseWriter, r *http.Request, u store.User) error {
+	id, err := logID(r)
+	if err != nil {
+		return err
+	}
+	if err := s.store.RemoveMealLog(r.Context(), u.ID, id); err != nil {
+		return err
+	}
+	return noContent(w)
+}
+
+/* ---- Pictures ---- */
+
+var noPhoto = notFound("There is no picture of that meal.")
+
+func (s *server) getMealPhoto(w http.ResponseWriter, r *http.Request, u store.User) error {
+	id, err := logID(r)
+	if err != nil {
+		return err
+	}
+	raw, tag, err := s.store.MealPhoto(r.Context(), u.ID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return noPhoto
+	} else if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", `"`+tag+`"`)
+	if r.Header.Get("If-None-Match") == `"`+tag+`"` {
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
+	_, _ = w.Write(raw)
+	return nil
+}
+
+// setMealPhoto draws the picture again before keeping it. That leaves out everything a phone hides in one, such as the place and time.
+func (s *server) setMealPhoto(w http.ResponseWriter, r *http.Request, u store.User) error {
+	id, err := logID(r)
+	if err != nil {
+		return err
+	}
+	raw, err := io.ReadAll(r.Body)
+	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
+		return problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Title: "Make the picture smaller first."}
+	} else if err != nil {
+		return badRequest("The picture didn't arrive in one piece.")
+	}
+	bad := invalid(fieldError{"picture", "Send a JPEG of at most 1200 by 1200."})
+	size, kind, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || kind != "jpeg" || size.Width < 1 || size.Height < 1 || size.Width > photoSide || size.Height > photoSide {
+		return bad
+	}
+	picture, err := jpeg.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return bad
+	}
+	var clean bytes.Buffer
+	if err := jpeg.Encode(&clean, picture, &jpeg.Options{Quality: photoGrade}); err != nil {
+		return err
+	}
+	tag, err := s.store.SetMealPhoto(r.Context(), u.ID, id, clean.Bytes(), mostPhotos)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return notFound("Save the meal before its picture.")
+	case errors.Is(err, store.ErrTaken):
+		return problem{Status: http.StatusConflict, Code: "too_many_pictures", Title: "You have 500 pictures, which is the most. Remove an old one first."}
+	case err != nil:
+		return err
+	}
+	return reply(w, map[string]string{"photo": tag})
+}
+
+func (s *server) removeMealPhoto(w http.ResponseWriter, r *http.Request, u store.User) error {
+	id, err := logID(r)
+	if err != nil {
+		return err
+	}
+	if err := s.store.RemoveMealPhoto(r.Context(), u.ID, id); err != nil {
+		return err
+	}
+	return noContent(w)
+}

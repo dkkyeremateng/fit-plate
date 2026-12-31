@@ -4,7 +4,7 @@ import { lengthsToday } from './pace.svelte';
 import { areOrIs, keep, muscles, recoveryOn, restingToday, suitsToday, theseMuscles, whenWords } from './recovery.svelte';
 import { doneToday, shortToday, underWay, workout } from './session.svelte';
 import { SHORT_NIGHT } from './rested';
-import { openTab } from './ui.svelte';
+import { closeSheet, isOpen, openTab } from './ui.svelte';
 import { setShort, startWorkout } from './workout.svelte';
 
 export interface Do { words: string; act: () => void }
@@ -13,7 +13,10 @@ export interface Advice { title: string; text: string; brief?: string; wait?: 'r
 
 const goTrain = (words: string): Do => ({ words, act: () => openTab('workout') });
 const stretch = (): Do => ({ words: gentleDone('stretch') ? 'Stretch again' : `Stretch for ${stretching.minutes} min`, act: () => begin('stretch') });
-export const restToday = () => keep({ rest_day: true });
+export function restToday() {
+  keep({ rest_day: true });
+  if (isOpen('block')) closeSheet('block');
+}
 export const trainWords = (wait?: Advice['wait']) => wait === 'chosen' ? 'Train after all' : wait ? 'Train anyway' : 'Start workout';
 // 20 minutes, or the longest there is under that.
 function shorter() {

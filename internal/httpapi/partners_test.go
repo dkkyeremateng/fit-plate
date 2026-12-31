@@ -11,7 +11,7 @@ import (
 )
 
 func share(workouts, weight, log bool) obj {
-	return obj{"workouts": workouts, "weight": weight, "log_for_me": log}
+	return obj{"workouts": workouts, "weight": weight, "meals": false, "log_for_me": log}
 }
 
 func (p person) shares(workouts, weight, log bool) {
@@ -148,12 +148,12 @@ func TestInvites(t *testing.T) {
 		return p.call("POST", "/v1/partner/invite/accept", obj{"code": code, "sharing": x})
 	}
 	same(t, "accepting your own", accept(ama, code, share(true, true, true)).str("code"), "invite_not_found")
-	kofis := invite(kofi, share(true, true, true))
+	kofis := invite(kofi, obj{"workouts": true, "weight": true, "log_for_me": true}) // as phones from before Meals send it
 	got = accept(kofi, code, share(false, true, true))
 	same(t, "status", got.Status, 200)
 	same(t, "Kofi's partner", got.get("partner", "name"), "Ama")
 	same(t, "Kofi's choices", got.get("sharing"), share(false, true, true))
-	same(t, "what Kofi can see", got.get("partner", "shares"), obj{"workouts": true, "weight": false})
+	same(t, "what Kofi can see", got.get("partner", "shares"), obj{"workouts": true, "weight": false, "meals": false})
 	same(t, "Ama's choices", ama.partner().get("sharing"), share(true, false, false))
 	same(t, "Ama can log for Kofi", ama.partner().get("partner", "can_log_for_them"), true)
 	same(t, "Kofi can't log for Ama", got.get("partner", "can_log_for_them"), false)

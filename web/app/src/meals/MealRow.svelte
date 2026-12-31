@@ -1,0 +1,24 @@
+<script lang="ts">
+  // One meal of the chosen day: tap it for the plate and the recipe, or log and swap right here.
+  import { mealOf } from '../core/food.svelte';
+  import { canSwap, leftWords, logged, logTitle, logWords, numbers, planned, shared } from '../core/meals.svelte';
+  import { data, today } from '../core/store.svelte';
+  import { lower } from '../core/words';
+  import Dish from '../parts/Dish.svelte';
+  import Icon from '../parts/Icon.svelte';
+  import LogPic from '../parts/LogPic.svelte';
+  import { openLog } from '../sheets/Log.svelte';
+  import { openPicker } from '../sheets/Picker.svelte';
+  import { openBlock } from './picked.svelte';
+  let { day, time }: { day: string; time: { id: string; name: string; me: boolean; partner: boolean } } = $props();
+  const plan = $derived(planned(day, time.id)), meal = $derived(mealOf(plan?.meal_id)), log = $derived(time.me ? logged(day, time.id) : undefined);
+  const who = $derived(!time.me ? `, just ${data.partner?.name}` : shared() && !time.partner ? ', just you' : '');
+  const line = $derived(log ? [log.planned ? 'Logged' : 'You had this instead', lower(logWords(log))].filter(Boolean).join(', ') : meal ? `${plan?.plate && numbers() ? `${plan.plate.kcal} kcal, ` : ''}${leftWords(meal.minutes)}` : '');
+</script>
+
+<li class={['mrow', { done: !!log }]}>
+  <button type="button" onclick={() => openBlock({ kind: 'meal', day, time: time.id }, time.name)} class="mrow-main">{#if log}<LogPic {log} />{:else}<Dish id={meal?.id} />{/if}<span class="grow"><span class="at">{time.name}{who}</span><b>{log ? logTitle(log) : meal?.short_name || 'Nothing planned'}</b>{#if line}<span class="sm">{line}</span>{/if}</span></button>
+  <span class="mrow-do">{#if log}<button type="button" onclick={() => openLog(day, time.id)} aria-label="Edit your {lower(time.name)} log" class="tock big"><Icon name="check" heavy={3.2} /></button>{:else}
+    {#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time.id)} aria-label="Swap {lower(time.name)}" class="chip round"><Icon name="swap" /></button>{/if}
+    {#if time.me && day <= today()}<button type="button" onclick={() => openLog(day, time.id)} aria-label="Log {lower(time.name)}" class="chip strong">Log</button>{/if}{/if}</span>
+</li>

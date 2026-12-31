@@ -12,6 +12,30 @@ async function wholeWorkout(page) {
   await next(page, 'Finish workout');
 }
 
+test('a phone with data from before there were meals opens as usual', async ({ ama, open }) => {
+  const page = await open(ama);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await page.evaluate(() => {
+    localStorage.removeItem('fitplate:food');
+    for (const key of Object.keys(localStorage).filter(k => /:(own|copies)$/.test(k))) {
+      const kept = JSON.parse(localStorage.getItem(key));
+      for (const name of ['meals', 'theirMeals', 'mealLogs', 'mealPics', 'mealsAsked']) delete kept[name];
+      localStorage.setItem(key, JSON.stringify(kept));
+    }
+  });
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+  for (const name of ['Train', 'Recovery', 'You']) {
+    await tab(page, name);
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  }
+  await tab(page, 'Meals');
+  await expect(page.getByText(/^Go online once to get your meals/)).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.locator('.mrow-main').first()).toBeVisible({ timeout: 15_000 });
+});
+
 test('two workouts without a connection are both sent later', async ({ ama, open }) => {
   test.setTimeout(60_000);
   const page = await open(ama);

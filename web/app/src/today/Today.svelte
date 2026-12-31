@@ -1,18 +1,42 @@
 <script lang="ts">
   import { adviceToday } from '../core/advice.svelte';
+  import { eatingHours, lowWeight, ready } from '../core/meals.svelte';
   import { today } from '../core/store.svelte';
+  import { wide } from '../core/wide.svelte';
+  import Detail from '../meals/Detail.svelte';
+  import FastBlock from '../meals/FastBlock.svelte';
+  import FastCard from '../meals/FastCard.svelte';
+  import { picked, toneOf, type Picked } from '../meals/picked.svelte';
   import PartnerLine from '../us/PartnerLine.svelte';
   import AnyTime from './AnyTime.svelte';
-  import { seeDay, viewed } from './day.svelte';
+  import Calendar from './Calendar.svelte';
+  import { dayItems, nowItem, seeDay, viewed } from './day.svelte';
+  import DayDone from './DayDone.svelte';
+  import Line from './Line.svelte';
   import Strip from './Strip.svelte';
   import Suits from './Suits.svelte';
-  import Workout from './Workout.svelte';
-  const now = $derived(viewed() === today()), advice = $derived(now && adviceToday());
+  import WorkoutBlock from './WorkoutBlock.svelte';
+  const day = $derived(viewed()), here = $derived(day === today()), items = $derived(dayItems(day)), next = $derived(here ? nowItem(items) : null), advice = $derived(here && adviceToday()), low = $derived(ready() && !!eatingHours() && lowWeight());
+  // On a computer: what was tapped, else what is on now, else the first thing of that day.
+  const sel = $derived.by((): Exclude<Picked, { kind: 'library' }> => {
+    const now = picked.now;
+    if (now && now.kind !== 'library' && now.day === day) return now;
+    const x = next || items.find(x => !x.done && x.kind !== 'extra') || items.find(x => x.kind !== 'extra');
+    return x?.kind === 'meal' ? { kind: 'meal', day, time: x.id } : { kind: 'workout', day };
+  });
 </script>
 
-<div class="zone forest"><Strip /></div>
-<div class="day-view small-day">
-  <div class="day-line">{#if advice}<Suits {advice} />{/if}{#key viewed()}<section class="panel-card" data-tone="sky"><Workout /></section>{/key}
-    {#if !now}<button type="button" onclick={() => seeDay(today())} class="btn quiet">Back to today</button>{/if}</div>
-  <div class="day-side">{#if now}<AnyTime />{/if}<PartnerLine /></div>
-</div>
+{#if wide.current}
+  <div class="week-view"><Calendar now={next} {sel} />
+    <aside class="side-panel" aria-label="Details">{#if advice}<Suits {advice} />{/if}
+      <section class="panel-card" data-tone={toneOf(sel.kind)}>{#key JSON.stringify(sel)}{#if sel.kind === 'meal'}<Detail day={sel.day} time={sel.time} />{:else if sel.kind === 'fast' && eatingHours()}<FastBlock />{:else}<WorkoutBlock />{/if}{/key}</section>
+      <AnyTime /><PartnerLine /></aside></div>
+{:else}
+  <div class="zone forest"><Strip /></div>
+  <div class="day-view">
+    <div class="day-line">{#if advice}<Suits {advice} />{/if}{#if here && low}<FastCard />{/if}{#if here && !next && ready()}<DayDone {items} />{/if}
+      {#key day}<Line {day} />{/key}
+      {#if !here}<button type="button" onclick={() => seeDay(today())} class="btn quiet">Back to today</button>{/if}</div>
+    <div class="day-side">{#if here}<AnyTime />{/if}<PartnerLine /></div>
+  </div>
+{/if}
