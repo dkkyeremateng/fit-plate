@@ -1464,6 +1464,7 @@ paths:
                 fat_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
                 with_partner: { type: boolean, description: You had it together. Leave it out to keep what was there. }
                 share_photo: { type: boolean, description: Your partner may see the picture of a meal you had together. Leave it out to keep what was there. }
+                plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
                 offer: { type: string, nullable: true, description: The ID from the partner's notes that this log answers. They aren't asked again. }
       responses:
         '204': { description: Saved }
@@ -2035,10 +2036,10 @@ components:
                     new_bests: { type: array, items: { $ref: '#/components/schemas/BestSet' } }
               meals:
                 type: array
-                description: Meals of the last 7 days your partner says you had together, and you haven't added or said no to. Never how much they had, or any figures.
+                description: Meals of the last 7 days your partner says you had together, and you haven't added or said no to. No figures, apart from your part of a plate you shared.
                 items:
                   type: object
-                  required: [id, date, time_id, time_name, meal_id, name, photo]
+                  required: [id, date, time_id, time_name, meal_id, name, photo, figures]
                   properties:
                     id: { $ref: '#/components/schemas/ID' }
                     date: { type: string, format: date }
@@ -2047,6 +2048,16 @@ components:
                     meal_id: { type: string, nullable: true, description: It may be a meal of their own that you can't see. Use the name then. }
                     name: { type: string }
                     photo: { type: string, nullable: true, description: Null unless they chose to show the picture. }
+                    figures:
+                      type: object
+                      nullable: true
+                      description: Your part of a plate you shared. Null when you had a plate each, or when you see no figures.
+                      required: [kcal, protein_g, carbs_g, fat_g]
+                      properties:
+                        kcal: { type: integer, nullable: true }
+                        protein_g: { type: integer, nullable: true }
+                        carbs_g: { type: integer, nullable: true }
+                        fat_g: { type: integer, nullable: true }
     Problem:
       description: Something was wrong. `code` is fixed, so apps can rely on it; the text may change.
       content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
@@ -3065,9 +3076,22 @@ components:
         why: { type: string, enum: [avoided, meat, starch, protein, carbs, unknown], description: '`unknown`: some food values aren''t known, so nobody can say if it fits your plan.' }
         foods: { type: array, items: { type: string }, description: Which of your foods to avoid it has. }
         grams: { type: integer, description: 'The protein it has, or the most carbs it may have.' }
+    SharedPlate:
+      type: object
+      description: |
+        One plate two people ate from, for a meal that was typed in. It has the figures of all of it, and the log has the figures of the part this person had.
+        With `with_partner`, the partner sees what is left as their own part.
+      required: [part, kcal, protein_g, carbs_g, fat_g]
+      additionalProperties: false
+      properties:
+        part: { type: string, enum: [third, half, two_thirds] }
+        kcal: { type: integer, nullable: true, minimum: 0, maximum: 5000 }
+        protein_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
+        carbs_g: { type: integer, nullable: true, minimum: 0, maximum: 1000 }
+        fat_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
     MealLog:
       type: object
-      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, with, share_photo, partner_first]
+      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, plate, with, share_photo, partner_first]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         date: { type: string, format: date }
@@ -3082,6 +3106,7 @@ components:
         carbs_g: { type: integer, nullable: true }
         fat_g: { type: integer, nullable: true }
         photo: { type: string, nullable: true, description: Changes with every new picture. }
+        plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
         with: { type: string, nullable: true, description: The name of the partner you had it with. }
         share_photo: { type: boolean, description: That partner may see the picture. }
         partner_first: { type: boolean, description: "It answered your partner's `offer`, so they aren't asked about it." }

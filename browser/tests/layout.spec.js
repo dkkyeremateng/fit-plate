@@ -34,6 +34,10 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await page.locator(width < 1100 ? '.mrow.done .mrow-main' : '.b-col.today .b-cell.done .b-main').click();
     await expect(page.getByRole('heading', { name: long })).toBeVisible();
     await fits('what they had');
+    await tap(page, 'Edit log');
+    for (const name of [/^Kofi had it too/, /^We shared one plate/]) await page.getByRole('switch', { name }).click();
+    await expect(page.getByText('50 g protein, 500 g carbs and 50 g fat go in your day.')).toBeVisible();
+    await fits('one plate for two');
   });
 }
 

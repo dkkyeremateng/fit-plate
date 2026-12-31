@@ -24,15 +24,17 @@ type sentReply struct {
 	NewBests    []bestReply `json:"new_bests"`
 }
 
-// togetherReply is a meal the partner says you had together. It leaves out how much they had and every figure.
+// togetherReply is a meal the partner says you had together. It leaves out how much they had and every figure,
+// unless they ate from one plate. Then it has the part that was left for you.
 type togetherReply struct {
-	ID       string  `json:"id"`
-	Date     string  `json:"date"`
-	TimeID   *string `json:"time_id"`
-	TimeName string  `json:"time_name"`
-	MealID   *string `json:"meal_id"`
-	Name     string  `json:"name"`
-	Photo    *string `json:"photo"`
+	ID       string         `json:"id"`
+	Date     string         `json:"date"`
+	TimeID   *string        `json:"time_id"`
+	TimeName string         `json:"time_name"`
+	MealID   *string        `json:"meal_id"`
+	Name     string         `json:"name"`
+	Photo    *string        `json:"photo"`
+	Figures  *store.Figures `json:"figures"`
 }
 
 type notesReply struct {

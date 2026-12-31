@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -13,7 +14,51 @@ type Together struct {
 	Offer      string // the partner's log this one answers, or empty
 }
 
-// MealOffer is a meal the partner says you had together. It has no figures and no amount: those stay with the partner.
+// Figures are what a plate holds. Nil is not known.
+type Figures struct {
+	Kcal    *int `json:"kcal"`
+	Protein *int `json:"protein_g"`
+	Carbs   *int `json:"carbs_g"`
+	Fat     *int `json:"fat_g"`
+}
+
+// Plate is one plate two people ate from: all of it, and the part the person who logged it had.
+type Plate struct {
+	Part string `json:"part"` // third, half or two_thirds
+	Figures
+}
+
+func (p *Plate) keep() (*string, error) {
+	if p == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(p)
+	text := string(raw)
+	return &text, err
+}
+
+func readPlate(text *string) (*Plate, error) {
+	if text == nil {
+		return nil, nil
+	}
+	var p Plate
+	return &p, json.Unmarshal([]byte(*text), &p)
+}
+
+// left is what stays for the other person, so the two parts always add up to the plate.
+func (p Plate) left(had Figures) *Figures {
+	take := func(whole, part *int) *int {
+		if whole == nil || part == nil {
+			return nil
+		}
+		n := max(0, *whole-*part)
+		return &n
+	}
+	return &Figures{take(p.Kcal, had.Kcal), take(p.Protein, had.Protein), take(p.Carbs, had.Carbs), take(p.Fat, had.Fat)}
+}
+
+// MealOffer is a meal the partner says you had together. How much they had and their figures stay with them, unless you
+// ate from one plate. Then it has your part.
 type MealOffer struct {
 	ID       string // of the partner's log
 	Date     string
@@ -22,6 +67,7 @@ type MealOffer struct {
 	MealID   *string
 	Name     string
 	Photo    *string // its tag, only when they chose to show the picture
+	Figures  *Figures
 }
 
 const mostOffers = 10
@@ -39,13 +85,25 @@ func (s *Store) MealOffers(ctx context.Context, userID, from string) ([]MealOffe
 	if err != nil {
 		return nil, err
 	}
+	var hidden bool // they see no figures, so they get none
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) > 0 FROM food_profiles WHERE user_id = ? AND (health_condition = 1 OR hide_kcal = 1)", userID).Scan(&hidden); err != nil {
+		return nil, err
+	}
 	var list []MealOffer
 	return list, each(ctx, s.db, func(r *sql.Rows) error {
 		var o MealOffer
-		err := r.Scan(&o.ID, &o.Date, &o.TimeID, &o.TimeName, &o.MealID, &o.Name, &o.Photo)
+		var text *string
+		var had Figures
+		if err := r.Scan(&o.ID, &o.Date, &o.TimeID, &o.TimeName, &o.MealID, &o.Name, &o.Photo, &text, &had.Kcal, &had.Protein, &had.Carbs, &had.Fat); err != nil {
+			return err
+		}
+		plate, err := readPlate(text)
+		if plate != nil && !hidden {
+			o.Figures = plate.left(had)
+		}
 		list = append(list, o)
 		return err
-	}, "SELECT l.id, l.logged_on, l.time_id, l.time_name, l.meal_id, l.name, CASE WHEN l.share_photo = 1 THEN p.tag END"+openOffer+" ORDER BY l.logged_on DESC, l.updated_at DESC, l.id LIMIT ?5",
+	}, "SELECT l.id, l.logged_on, l.time_id, l.time_name, l.meal_id, l.name, CASE WHEN l.share_photo = 1 THEN p.tag END, l.plate, l.kcal, l.protein_g, l.carbs_g, l.fat_g"+openOffer+" ORDER BY l.logged_on DESC, l.updated_at DESC, l.id LIMIT ?5",
 		p.User.ID, p.link, userID, from, mostOffers)
 }
 

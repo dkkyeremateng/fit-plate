@@ -113,3 +113,63 @@ test('no figures with a health condition, and no question without a partner', as
   for (const name of ['Calories, if you know them', 'Protein', 'Carbs', 'Fat']) await expect(page.getByLabel(name)).toHaveCount(0);
   await expect(sheet(page).getByRole('switch')).toHaveCount(0);
 });
+
+test('one plate for two: each gets their part of its figures', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  const hers = await open(ama), box = name => sheet(hers).getByLabel(name, { exact: true });
+  await hers.getByRole('button', { name: 'Log lunch' }).click();
+  await hers.getByRole('radio', { name: /^Something else/ }).click();
+  const both = sheet(hers).getByRole('switch', { name: /^Kofi had it too/ }), one = sheet(hers).getByRole('switch', { name: /^We shared one plate/ });
+  await expect(one).toHaveCount(0);
+  await both.click();
+  await expect(one).toHaveAttribute('aria-checked', 'false');
+  await hers.getByLabel('A meal from the list').selectOption('jollof_chicken');
+  await expect(one).toHaveCount(0); // each has a portion of their own
+  await hers.getByLabel('A meal from the list').selectOption('');
+  await one.click();
+  await expect(sheet(hers).getByText('Fill in the calories or grams above to divide them.')).toBeVisible();
+  await box('What was it?').fill('Jollof with fried chicken');
+  await box('Calories on the whole plate').fill('1150');
+  await box('Protein').fill('50');
+  await box('Fat').fill('45');
+  await expect(sheet(hers).getByText('575 kcal, 25 g protein and 23 g fat go in your day. The rest is filled in for Kofi.')).toBeVisible();
+  await tap(hers, 'A third');
+  await expect(sheet(hers).getByText('383 kcal, 17 g protein and 15 g fat go in your day. The rest is filled in for Kofi.')).toBeVisible();
+  await tap(hers, 'Half');
+  await tap(hers, 'Save');
+  await says(hers, 'Lunch logged with Kofi');
+  await expect.poll(async () => (await logs(ama)).map(l => [l.kcal, l.protein_g, l.carbs_g, l.fat_g, l.plate])).toEqual([[575, 25, null, 23, { part: 'half', kcal: 1150, protein_g: 50, carbs_g: null, fat_g: 45 }]]);
+  await expect(hers.locator('.tl.meal.done')).toContainText('Lunch, 575 kcal, with Kofi');
+
+  // Opened again it is the whole plate, so saving it twice doesn't halve it twice.
+  await tab(hers, 'Meals');
+  await tap(hers, 'Edit your lunch log');
+  await expect(box('Calories on the whole plate')).toHaveValue('1150');
+  await tap(hers, 'Save changes');
+  await expect.poll(async () => (await logs(ama)).map(l => l.kcal)).toEqual([575]);
+
+  const his = await open(kofi), card = offer(his, 'Ama');
+  await expect(card).not.toContainText('kcal');
+  await tap(his, 'Add to my day');
+  await expect(sheet(his).getByText('Ama filled in your part of the plate. Change it if you had more or less.')).toBeVisible();
+  await expect(his.getByLabel('Calories, if you know them')).toHaveValue('575');
+  for (const [name, n] of [['Protein', '25'], ['Carbs', ''], ['Fat', '22']]) await expect(sheet(his).getByLabel(name, { exact: true })).toHaveValue(n);
+  await expect(sheet(his).getByRole('switch', { name: /^We shared one plate/ })).toHaveCount(0);
+  await his.getByLabel('Calories, if you know them').fill('600');
+  await tap(his, 'Save');
+  await expect.poll(async () => (await logs(kofi)).map(l => [l.kcal, l.protein_g, l.fat_g, l.with, l.plate])).toEqual([[600, 25, 22, 'Ama', null]]);
+  expect((await logs(ama)).map(l => l.kcal)).toEqual([575]); // hers stays as she had it
+});
+
+test('one plate for two: no figures for someone who hides them', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', ama.email, kofi.email);
+  await kofi.api('PATCH', '/v1/meals/settings', { hide_kcal: true });
+  const his = await open(kofi), date = await today(his);
+  await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, had(date, { fat_g: null, plate: { part: 'half', kcal: 1554, protein_g: 62, carbs_g: 180, fat_g: null } }));
+  await his.reload();
+  await tap(his, 'Add to my day');
+  await expect(his.getByLabel('What was it?')).toHaveValue('Banku and okro');
+  await expect(sheet(his)).not.toContainText('filled in');
+  await tap(his, 'Save');
+  await expect.poll(async () => (await logs(kofi)).map(l => [l.kcal, l.with])).toEqual([[null, 'Ama']]);
+});

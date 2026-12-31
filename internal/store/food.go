@@ -563,12 +563,13 @@ type MealLog struct {
 	Fat      *int
 	Photo    *string // its tag. Nil means there is none
 
+	Plate        *Plate  // they ate from one plate with that partner
 	With         *string // the name of the partner they had it with, or nil
 	SharePhoto   bool    // that partner may see the picture
 	PartnerFirst bool    // the partner logged it first, so they aren't asked about this one
 }
 
-const logColumns = `l.id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, p.tag, share_photo, with_answered = 2,
+const logColumns = `l.id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, p.tag, share_photo, with_answered = 2, plate,
 	(SELECT u.name FROM partnerships k JOIN users u ON u.id = CASE k.user_a_id WHEN l.user_id THEN k.user_b_id ELSE k.user_a_id END WHERE k.id = l.with_link)`
 
 // MealLogs reads what someone ate from one day up to another, newest day first. Only ever for the person themselves.
@@ -576,7 +577,11 @@ func (s *Store) MealLogs(ctx context.Context, userID, from, before string) ([]Me
 	list := []MealLog{}
 	return list, each(ctx, s.db, func(r *sql.Rows) error {
 		var l MealLog
-		err := r.Scan(&l.ID, &l.Date, &l.TimeID, &l.TimeName, &l.Planned, &l.MealID, &l.Name, &l.Amount, &l.Kcal, &l.Protein, &l.Carbs, &l.Fat, &l.Photo, &l.SharePhoto, &l.PartnerFirst, &l.With)
+		var plate *string
+		err := r.Scan(&l.ID, &l.Date, &l.TimeID, &l.TimeName, &l.Planned, &l.MealID, &l.Name, &l.Amount, &l.Kcal, &l.Protein, &l.Carbs, &l.Fat, &l.Photo, &l.SharePhoto, &l.PartnerFirst, &plate, &l.With)
+		if err == nil {
+			l.Plate, err = readPlate(plate)
+		}
 		list = append(list, l)
 		return err
 	}, "SELECT "+logColumns+" FROM meal_logs l LEFT JOIN meal_photos p ON p.log_id = l.id WHERE user_id = ? AND logged_on >= ? AND logged_on < ? ORDER BY logged_on DESC, updated_at, l.id", userID, from, before)
@@ -606,10 +611,14 @@ func (s *Store) SaveMealLog(ctx context.Context, userID string, l MealLog, t Tog
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO meal_logs (id, user_id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		plate, err := l.Plate.keep()
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO meal_logs (id, user_id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, plate, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET logged_on = excluded.logged_on, time_id = excluded.time_id, time_name = excluded.time_name, planned = excluded.planned, meal_id = excluded.meal_id, name = excluded.name,
-				amount = excluded.amount, kcal = excluded.kcal, protein_g = excluded.protein_g, carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, updated_at = excluded.updated_at`,
-			l.ID, userID, l.Date, l.TimeID, l.TimeName, l.Planned, l.MealID, l.Name, l.Amount, l.Kcal, l.Protein, l.Carbs, l.Fat, s.now())
+				amount = excluded.amount, kcal = excluded.kcal, protein_g = excluded.protein_g, carbs_g = excluded.carbs_g, fat_g = excluded.fat_g, plate = excluded.plate, updated_at = excluded.updated_at`,
+			l.ID, userID, l.Date, l.TimeID, l.TimeName, l.Planned, l.MealID, l.Name, l.Amount, l.Kcal, l.Protein, l.Carbs, l.Fat, plate, s.now())
 		if err != nil {
 			return err
 		}

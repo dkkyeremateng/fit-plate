@@ -132,3 +132,37 @@ func TestMealOffersGo(t *testing.T) {
 	a.later(7 * 24 * 3600e9)
 	same(t, "after a week it is too late", len(yaw.offers()), 0)
 }
+
+// Two people who ate from one plate each get their part of its figures.
+func TestSharedPlate(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, false)
+	log := func(n int) string { return "/v1/meals/logs/" + testID(n) }
+	plate := obj{"part": "third", "kcal": 1151, "protein_g": 50, "carbs_g": 140, "fat_g": nil}
+	hers := obj{"kcal": 384, "protein_g": 17, "carbs_g": 47, "fat_g": nil, "plate": plate}
+	ama.want(204, "PUT", log(1), both(ate("2026-03-02", "lunch", "Jollof"), hers))
+	same(t, "the whole plate is kept", ama.meals().get("logs", 0, "plate", "kcal"), 1151.0)
+	same(t, "and her part", ama.meals().get("logs", 0, "kcal"), 384.0)
+	his := kofi.want(200, "GET", "/v1/partner/notes", nil)
+	same(t, "what is left", his.get("meals", 0, "figures", "kcal"), 767.0)
+	same(t, "protein", his.get("meals", 0, "figures", "protein_g"), 33.0)
+	same(t, "carbs", his.get("meals", 0, "figures", "carbs_g"), 93.0)
+	same(t, "not known", his.get("meals", 0, "figures", "fat_g"), nil)
+
+	// Someone who sees no figures gets none.
+	kofi.sets(obj{"health_condition": true})
+	same(t, "with a health condition", kofi.want(200, "GET", "/v1/partner/notes", nil).get("meals", 0, "figures"), nil)
+	kofi.sets(obj{"health_condition": false, "hide_kcal": true})
+	same(t, "hidden by choice", kofi.want(200, "GET", "/v1/partner/notes", nil).get("meals", 0, "figures"), nil)
+	kofi.sets(obj{"hide_kcal": false})
+
+	// An older app leaves the plate out, and then there is nothing to divide.
+	ama.want(204, "PUT", log(1), ate("2026-03-02", "lunch", "Jollof"))
+	same(t, "no plate", ama.meals().get("logs", 0, "plate"), nil)
+	same(t, "no figures", kofi.want(200, "GET", "/v1/partner/notes", nil).get("meals", 0, "figures"), nil)
+
+	for _, wrong := range []obj{{"kcal": 1152}, {"fat_g": 3}, {"protein_g": 51}, {"carbs_g": nil}, {"meal_id": "jollof_chicken"}, {"plate": but(plate, obj{"part": "most"})}, {"plate": but(plate, obj{"kcal": 5001})}} {
+		ama.refused(422, "invalid", "PUT", log(1), both(ate("2026-03-02", "lunch", "Jollof"), but(hers, wrong)), "plate")
+	}
+}

@@ -26,7 +26,10 @@ const (
 	mostLogKcal = 5000
 )
 
-var amounts = []string{"half", "all", "more"}
+var (
+	amounts    = []string{"half", "all", "more"}
+	plateParts = []string{"third", "half", "two_thirds"}
+)
 
 type mealLogReply struct {
 	ID       string  `json:"id"`
@@ -43,9 +46,10 @@ type mealLogReply struct {
 	Fat      *int    `json:"fat_g"`
 	Photo    *string `json:"photo"`
 
-	With         *string `json:"with"`
-	SharePhoto   bool    `json:"share_photo"`
-	PartnerFirst bool    `json:"partner_first"`
+	Plate        *store.Plate `json:"plate"`
+	With         *string      `json:"with"`
+	SharePhoto   bool         `json:"share_photo"`
+	PartnerFirst bool         `json:"partner_first"`
 }
 
 func replyLogs(list []store.MealLog) []mealLogReply {
@@ -106,10 +110,11 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 		Protein  *int    `json:"protein_g"`
 		Carbs    *int    `json:"carbs_g"`
 		// The rest came later, so an older app leaves it out.
-		Fat         *int    `json:"fat_g"`
-		WithPartner *bool   `json:"with_partner"`
-		SharePhoto  *bool   `json:"share_photo"`
-		Offer       *string `json:"offer"`
+		Fat         *int         `json:"fat_g"`
+		WithPartner *bool        `json:"with_partner"`
+		SharePhoto  *bool        `json:"share_photo"`
+		Offer       *string      `json:"offer"`
+		Plate       *store.Plate `json:"plate"`
 	}
 	if err := read(r, &in); err != nil {
 		return err
@@ -136,6 +141,13 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 	check(between(in.Protein, 500), "protein_g", "Use 0 to 500 g.")
 	check(between(in.Carbs, 1000), "carbs_g", "Use 0 to 1,000 g.")
 	check(between(in.Fat, 500), "fat_g", "Use 0 to 500 g.")
+	if p := in.Plate; p != nil {
+		part := func(whole, had *int, most int) bool {
+			return between(whole, most) && (whole == nil) == (had == nil) && (whole == nil || *had <= *whole)
+		}
+		check(in.MealID == nil && slices.Contains(plateParts, p.Part) && part(p.Kcal, in.Kcal, mostLogKcal) && part(p.Protein, in.Protein, 500) && part(p.Carbs, in.Carbs, 1000) && part(p.Fat, in.Fat, 500),
+			"plate", "Send the figures of the whole plate and of the part they had. Only for a meal they typed in.")
+	}
 	together := store.Together{With: in.WithPartner, SharePhoto: in.SharePhoto}
 	if in.Offer != nil {
 		offer, err := uuid.Parse(*in.Offer)
@@ -145,7 +157,7 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 	if len(wrong) > 0 {
 		return invalid(wrong...)
 	}
-	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs, Fat: in.Fat}, together)
+	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs, Fat: in.Fat, Plate: in.Plate}, together)
 	if errors.Is(err, store.ErrTaken) {
 		return idTaken
 	} else if err != nil {

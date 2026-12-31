@@ -51,7 +51,7 @@ test('a phone with data from before meals were had together opens as usual', asy
     for (const key of Object.keys(localStorage).filter(k => /:(own|copies)$/.test(k))) {
       const kept = JSON.parse(localStorage.getItem(key));
       if (kept.notes) delete kept.notes.meals;
-      for (const l of kept.meals?.logs || []) for (const name of ['fat_g', 'with', 'share_photo', 'partner_first']) delete l[name];
+      for (const l of kept.meals?.logs || []) for (const name of ['fat_g', 'with', 'share_photo', 'partner_first', 'plate']) delete l[name];
       if (kept.mealLogs) kept.mealLogs[id] = { ...log, id, time_id: 'dinner', time_name: 'Dinner', name: 'Fufu', photo: null };
       localStorage.setItem(key, JSON.stringify(kept));
     }
