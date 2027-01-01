@@ -155,11 +155,14 @@ for (const mine of [false, true]) {
   test(`${mine ? 'the phone\'s owner' : 'a partner'} on body weight only, and equipment for the other`, async ({ ama, kofi, server, open }) => {
     server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
     await bodyOnly(mine ? ama : kofi);
-    const page = await open(ama), kit = mine ? kofi : ama, light = mine ? ama : kofi;
+    const page = await open(ama), kit = mine ? kofi : ama, light = mine ? ama : kofi, needs = page.locator('.need').filter({ visible: true });
+    await tab(page, 'Train');
+    await expect(needs).toHaveText([mine ? /^No equipment needed\s*$/ : /^You'll need\s+Dumbbells/]); // alone
     await trainTogether(page);
     await expect(page.getByRole('dialog').getByText(/so you each get your own version of an exercise/)).toBeVisible();
     await expect(page.getByRole('group', { name: 'Dumbbells' })).toHaveCount(0); // nothing to share
     await tap(page, 'Done');
+    await expect(needs).toHaveText(mine ? [/^You need no equipment\s*$/, /^Kofi will need\s+Dumbbells/] : [/^You'll need\s+Dumbbells/, /^Kofi needs no equipment\s*$/]);
     await tap(page, 'Start workout');
     await expect(page.getByRole('heading', { name: 'Dumbbell Goblet Squat' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Bodyweight Squat' })).toBeVisible();
