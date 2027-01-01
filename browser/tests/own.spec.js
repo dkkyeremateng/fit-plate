@@ -387,3 +387,30 @@ test('two people with a plate of the same meal each see how much is theirs', asy
   await expect(plate.locator('dd').filter({ hasText: 'Eggs' })).toContainText(/Each of you: \d|You: .*Kofi: /s);
   await expect(plate.locator('dd').filter({ hasText: 'koko' })).toContainText(/Each of you: .*cup|You: .*cup.*Kofi: .*cup/s);
 });
+
+test('what is on the plate can be said in their own words', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+  await ama.api('PUT', '/v1/kitchen/ask');
+  await kofi.api('POST', '/v1/kitchen/join');
+  const id = randomUUID();
+  await ama.api('PUT', `/v1/kitchen/meals/${id}`, { ...stew, planned: false });
+  const page = await open(ama), date = await page.evaluate(() => new Date().toLocaleDateString('en-CA')), plate = sheet(page).locator('.parts');
+  await ama.api('PUT', `/v1/meals/plan/${date}/lunch`, { meal_id: id });
+  await page.reload();
+  await tab(page, 'Meals');
+  await page.locator('.mrow').filter({ hasText: 'Lunch' }).locator('.mrow-main').click();
+  await tap(page, 'Say what is on the plate');
+  await sheet(page).getByLabel('Starch', { exact: true }).fill('A soft ball of banku');
+  await sheet(page).getByLabel('How much of the plate is starch').selectOption({ label: 'Three quarters' });
+  await sheet(page).getByLabel('Veg, fruit or sauce', { exact: true }).fill('Okro stew with smoked mackerel');
+  await sheet(page).getByLabel('How much of the plate is veg, fruit or sauce').selectOption({ label: 'Half' });
+  await tap(page, 'Save changes');
+  await expect(sheet(page).getByRole('alert')).toContainText('more than one plate');
+  await sheet(page).getByLabel('How much of the plate is veg, fruit or sauce').selectOption({ label: 'A quarter' });
+  await tap(page, 'Save changes');
+  await expect(plate.locator('dt')).toHaveText(['Three quarters starch, both of you', 'A quarter veg, both of you']);
+  await expect(plate).toContainText(/You\s*.*small balls?.*Kofi\s*.*small balls?/s);
+  // What they didn't describe is still there, food by food.
+  await expect(sheet(page).locator('.served')).toContainText(/Protein\s*Smoked mackerel/);
+  expect((await meals(kofi)).own.meals[0].typed.plate).toEqual([{ part: 'starch', words: 'A soft ball of banku', quarters: 3 }, { part: 'veg', words: 'Okro stew with smoked mackerel', quarters: 1 }]);
+});

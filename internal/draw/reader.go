@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"fitplate/internal/meals"
 )
@@ -26,13 +28,17 @@ var (
 	estimateWords string
 	//go:embed recipe.txt
 	recipeWords string
+	//go:embed plate.txt
+	plateWords string
+	//go:embed parts.txt
+	partsWords string // for the plate, and for the recipe that comes with one
 )
 
 // How often one person can ask about a picture in 24 hours, and everyone together in 30 days unless the server's owner says something else.
 const (
 	LooksADay        = 20
 	UsualLooksAMonth = 300
-	NamesForALook    = 2 // names cost about a third, so there can be this many for each of the above
+	NamesForALook    = 2 // names and the words for a plate cost about a third, so there can be this many for each of the above
 )
 
 // LookPatience is how long someone waits for an answer. Most take about 10 seconds.
@@ -100,14 +106,20 @@ type Names struct {
 
 // Recipe is a draft of an own meal, for the person to check.
 type Recipe struct {
-	Suits   string         `json:"suits"`
-	Serves  int            `json:"serves"`
-	Foods   []meals.Amount `json:"foods"`
-	Side    string         `json:"side"`
-	Steps   []string       `json:"steps"`
-	Minutes int            `json:"minutes"`
-	Missing []string       `json:"missing"` // what goes in it that the library doesn't have, in words
-	Unsure  []string       `json:"unsure"`  // what couldn't be told from the picture
+	Suits   string            `json:"suits"`
+	Serves  int               `json:"serves"`
+	Foods   []meals.Amount    `json:"foods"`
+	Side    string            `json:"side"`
+	Steps   []string          `json:"steps"`
+	Minutes int               `json:"minutes"`
+	Missing []string          `json:"missing"` // what goes in it that the library doesn't have, in words
+	Unsure  []string          `json:"unsure"`  // what couldn't be told from the picture
+	Plate   []meals.PlatePart `json:"plate"`   // what is on the plate in the picture
+}
+
+// Plate is what is on a plate, in words.
+type Plate struct {
+	Plate []meals.PlatePart `json:"plate"`
 }
 
 /* ---- What the service can choose from ---- */
@@ -180,7 +192,7 @@ var recipeSystem = sync.OnceValue(func() string {
 	for _, s := range ownSides() {
 		fmt.Fprintf(&sides, "%s = %s\n", s.ID, s.Name)
 	}
-	return strings.NewReplacer("%FOODS%", foods.String(), "%SIDES%", sides.String()).Replace(recipeWords)
+	return strings.NewReplacer("%FOODS%", foods.String(), "%SIDES%", sides.String(), "%PLATE%", strings.TrimSpace(partsWords)).Replace(recipeWords)
 })
 
 /* ---- The form of an answer ---- */
@@ -219,8 +231,16 @@ var recipeShape = sync.OnceValue(func() shape {
 	return object(shape{
 		"food_in_picture": kind("boolean"), "suits": oneOf([]string{"breakfast", "main", "snack"}), "minutes": kind("integer"),
 		"side":  oneOf(append([]string{"none"}, ids(ownSides(), func(s meals.Side) string { return s.ID })...)),
-		"foods": list(object(shape{"food": food, "amount": kind("number")})), "missing": list(kind("string")), "steps": list(kind("string")), "unsure": list(kind("string")),
+		"foods": list(object(shape{"food": food, "amount": kind("number")})), "missing": list(kind("string")), "steps": list(kind("string")), "unsure": list(kind("string")), "plate": partsShape(),
 	})
+})
+
+func partsShape() shape {
+	return list(object(shape{"part": oneOf(meals.PlateParts), "words": kind("string"), "quarters": kind("integer")}))
+}
+
+var plateShape = sync.OnceValue(func() shape {
+	return object(shape{"food_in_picture": kind("boolean"), "plate": partsShape()})
 })
 
 /* ---- Asking ---- */
@@ -308,22 +328,62 @@ func (r *Reader) Name(ctx context.Context, photo []byte) (Names, error) {
 	return out, nil
 }
 
+// Describe says what is on a plate, part by part. Like a name, it is for the person to check.
+func (r *Reader) Describe(ctx context.Context, photo []byte, name string) (Plate, error) {
+	var a struct {
+		Food  bool              `json:"food_in_picture"`
+		Plate []meals.PlatePart `json:"plate"`
+	}
+	if err := r.ask(ctx, "plate", strings.Replace(plateWords, "%PLATE%", strings.TrimSpace(partsWords), 1), plateShape(), fmt.Sprintf("They call it: %q.", plain(name)), photo, "medium", &a); err != nil {
+		return Plate{}, err
+	}
+	out := Plate{tidyPlate(a.Plate)}
+	if !a.Food || len(out.Plate) == 0 {
+		return Plate{}, ErrNoFood
+	}
+	return out, nil
+}
+
+// tidyPlate makes one line for each part. Without shares that come to a whole plate there are none.
+func tidyPlate(parts []meals.PlatePart) []meals.PlatePart {
+	out, sum := []meals.PlatePart{}, 0
+	for _, p := range parts {
+		if p.Words = cut(meals.Tidy(p.Words), meals.MostPlateWords); p.Words == "" || p.Quarters < 0 || !slices.Contains(meals.PlateParts, p.Part) {
+			continue
+		}
+		sum += p.Quarters
+		if i := slices.IndexFunc(out, func(x meals.PlatePart) bool { return x.Part == p.Part }); i < 0 {
+			out = append(out, p)
+		} else {
+			first, size := utf8.DecodeRuneInString(p.Words)
+			out[i].Words, out[i].Quarters = cut(out[i].Words+", and "+string(unicode.ToLower(first))+p.Words[size:], meals.MostPlateWords), out[i].Quarters+p.Quarters
+		}
+	}
+	if sum != 4 || slices.ContainsFunc(out, func(p meals.PlatePart) bool { return p.Quarters < 1 }) {
+		for i := range out {
+			out[i].Quarters = 0
+		}
+	}
+	return out
+}
+
 // Recipe writes how to cook a meal, in the form of an own meal. Nobody has checked it.
 func (r *Reader) Recipe(ctx context.Context, photo []byte, name string) (Recipe, error) {
 	var a struct {
-		Food    bool           `json:"food_in_picture"`
-		Suits   string         `json:"suits"`
-		Minutes int            `json:"minutes"`
-		Side    string         `json:"side"`
-		Foods   []meals.Amount `json:"foods"`
-		Missing []string       `json:"missing"`
-		Steps   []string       `json:"steps"`
-		Unsure  []string       `json:"unsure"`
+		Food    bool              `json:"food_in_picture"`
+		Suits   string            `json:"suits"`
+		Minutes int               `json:"minutes"`
+		Side    string            `json:"side"`
+		Foods   []meals.Amount    `json:"foods"`
+		Missing []string          `json:"missing"`
+		Steps   []string          `json:"steps"`
+		Unsure  []string          `json:"unsure"`
+		Plate   []meals.PlatePart `json:"plate"`
 	}
 	if err := r.ask(ctx, "recipe", recipeSystem(), recipeShape(), fmt.Sprintf("They call it: %q.", plain(name)), photo, "medium", &a); err != nil {
 		return Recipe{}, err
 	}
-	out := Recipe{Suits: a.Suits, Serves: 2, Foods: []meals.Amount{}, Side: a.Side, Steps: tidyList(a.Steps, 12, 500), Minutes: min(max(a.Minutes, 1), 24*60), Missing: tidyList(a.Missing, 10, 120), Unsure: tidyList(a.Unsure, 3, 200)}
+	out := Recipe{Suits: a.Suits, Serves: 2, Foods: []meals.Amount{}, Side: a.Side, Steps: tidyList(a.Steps, 12, 500), Minutes: min(max(a.Minutes, 1), 24*60), Missing: tidyList(a.Missing, 10, 120), Unsure: tidyList(a.Unsure, 3, 200), Plate: tidyPlate(a.Plate)}
 	for _, f := range a.Foods {
 		if _, ok := meals.BuiltIn().FindFood(f.Food); !ok || !(f.Amount > 0 && f.Amount <= 20000) || slices.ContainsFunc(out.Foods, func(x meals.Amount) bool { return x.Food == f.Food }) {
 			continue

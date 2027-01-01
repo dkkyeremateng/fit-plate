@@ -6,7 +6,7 @@
   import { canSwap, dayName, extrasOn, fullName, kitchenTimes, leftWords, logged, logTitle, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, showsPhoto, plateFor, timeWords, unknownIn } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import type { Dished } from '../core/types';
-  import { listWords, lower, plural, upper } from '../core/words';
+  import { lower, plural } from '../core/words';
   import Choice from '../parts/Choice.svelte';
   import Dish from '../parts/Dish.svelte';
   import FoodPic from '../parts/FoodPic.svelte';
@@ -18,10 +18,10 @@
   import Had from './Had.svelte';
   import Macros from './Macros.svelte';
   import Mover from './Mover.svelte';
-  import { changeFoods, insteadOf, openOwn } from './own.svelte';
+  import OnPlate from './OnPlate.svelte';
+  import { canDescribe, changeFoods, describe, insteadOf, openOwn } from './own.svelte';
   import { picked } from './picked.svelte';
   import Pie from './Pie.svelte';
-  import { served, type Served } from './served';
   import Taste from './Taste.svelte';
   let { day = '', time = '', extra = '', id = '', under = false, size }: { day?: string; time?: string; extra?: string; id?: string; under?: boolean; size?: Size } = $props();
   const plan = $derived(day ? planned(day, time) : undefined), meal = $derived(mealOf(day ? plan?.meal_id : id)), slot = $derived(kitchenTimes().find(t => t.id === time)), mine = $derived(day ? plan?.plate : meal && plateFor(meal, size));
@@ -52,17 +52,11 @@
     return names.length ? step.split(new RegExp(`((?:a pinch of |a little )?\\b(?:${names.join('|')})\\b)`, 'i')) : [step];
   };
   const foodName = (id: string) => foodOf(id)?.name || id, much = (id: string, n: number) => amountOf(id, n, potUnit(foodOf(id))), unknown = $derived(unknownIn(meal)), known = $derived(numbers() && !unknown);
-  // The plate of a meal without words for its parts, with everyone's own starch.
-  const onPlate = $derived(meal ? served(meal, sides) : { parts: [], also: [] });
-  const shares = (food: Served) => {
-    const has = plates.map(p => ({ who: p.who, much: food.much(p.plate) })).filter(x => x.much);
-    return !ours ? has.map(x => upper(x.much)) : has.length > 1 && has.every(x => x.much === has[0]!.much) ? [`Each of you: ${has[0]!.much}`] : has.map(x => `${x.who}: ${x.much}`);
-  };
   const problem = $derived(day ? plan?.misfit : data.meals?.sizes[id]?.misfit), oily = $derived(!batch && !ours && !!meal?.ingredients.some(i => /_oil$|shea_butter/.test(i.food)));
 </script>
 
 {#snippet says(words: string)}{#each marked(words) as part, i (i)}{#if i % 2}<b>{part}</b>{:else}{part}{/if}{/each}{/snippet}
-{#snippet portion(who: string, plate: Dished)}<div class="portion"><p class="sm">{ours ? who : who === 'You' ? 'Your portion' : who}{sameSide ? '' : `, ${sideOf(plate.side)?.short || 'no starch'}`}</p><p class="fig">{amount(plate)}</p></div>{/snippet}
+{#snippet portion(who: string, plate: Dished, much = amount(plate))}<div class="portion"><p class="sm">{ours ? who : who === 'You' ? 'Your portion' : who}{sameSide ? '' : `, ${sideOf(plate.side)?.short || 'no starch'}`}</p><p class="fig">{much}</p></div>{/snippet}
 {#snippet row(food: string, words: string, much: string)}<li class="food-row"><FoodPic id={food} /><span class="grow b">{words}</span><span class="muted">{much}</span></li>{/snippet}
 
 {#snippet foods()}<button type="button" onclick={() => changeFoods(meal!, day && canSwap(day) ? { day, time } : undefined)} class="btn quiet">Change the ingredients</button>{/snippet}
@@ -93,10 +87,8 @@
           <div class="part"><Pie from={1} share={1} colour="var(--tang)" /><div><dt class="b">A quarter {sides[0]?.id === 'avocado' ? 'avocado' : 'starch'}{sameSide && sides[0] ? `: ${lower(sides[0].name)}` : ', your own portions'}</dt><dd><div class={{ pair: ours }}>{#each plates as p (p.who)}{@render portion(p.who, p.plate)}{/each}</div></dd></div></div>
         </dl>
       {:else}
-        <div class="served"><h3>{ours ? 'On your plates' : mine ? 'On your plate' : `On ${name}'s plate`}</h3>
-          <dl>{#each onPlate.parts as part (part.name)}<div><dt class="sm muted">{part.name}</dt>
-            {#each part.foods as food, n (n)}<dd class="food-row"><FoodPic id={food.food} /><div class="grow"><p class="b">{food.name}</p>{#each shares(food) as line, k (k)}<p class="sm">{line}</p>{/each}</div></dd>{/each}</div>{/each}</dl>
-          {#if onPlate.also.length}<p class="muted">Also in it: {listWords(onPlate.also)}.</p>{/if}</div>
+        <OnPlate {meal} {plates} {sides} {portion} title={ours ? 'On your plates' : mine ? 'On your plate' : `On ${name}'s plate`} />
+        {#if meal.own && !meal.plate?.length}<button type="button" onclick={() => describe(meal.id)} class="btn quiet">{canDescribe(meal.id) ? 'Describe it from the picture' : 'Say what is on the plate'}</button>{/if}
       {/if}
       {@render foods()}
     {:else}

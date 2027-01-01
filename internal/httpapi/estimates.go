@@ -31,7 +31,7 @@ func (s *server) estimateService(u store.User) *string {
 	return orNil(s.opt.Look.Service())
 }
 
-// askAbout asks the service something, when this person agreed to that and has some left. naming: only for a name.
+// askAbout asks the service something, when this person agreed to that and has some left. naming: only for a name, or for the words for a plate.
 func askAbout[T any](s *server, w http.ResponseWriter, r *http.Request, u store.User, naming bool, ask func(context.Context) (T, error)) error {
 	service := s.estimateService(u)
 	if service == nil || u.EstimateWith == nil || *u.EstimateWith != *service {
@@ -111,6 +111,14 @@ func (s *server) nameMeal(w http.ResponseWriter, r *http.Request, u store.User) 
 		return err
 	}
 	return askAbout(s, w, r, u, true, func(ctx context.Context) (draw.Names, error) { return s.opt.Look.Name(ctx, picture) })
+}
+
+func (s *server) describePlate(w http.ResponseWriter, r *http.Request, u store.User) error {
+	picture, name, err := readMeal(r)
+	if err != nil {
+		return err
+	}
+	return askAbout(s, w, r, u, true, func(ctx context.Context) (draw.Plate, error) { return s.opt.Look.Describe(ctx, picture, name) })
 }
 
 func (s *server) estimateMeal(w http.ResponseWriter, r *http.Request, u store.User) error {

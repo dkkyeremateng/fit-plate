@@ -47,7 +47,7 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
     const food = randomUUID();
     await ama.api('PUT', `/v1/kitchen/foods/${food}`, { name: 'Smoked, salted barracuda from the coast', category: 'Proteins', count: 'packet', has: ['fish'], keep: { place: 'fridge', days: 7 } });
-    await ama.api('PUT', `/v1/kitchen/meals/${randomUUID()}`, { name: "Grandmother's groundnutsoupwithsmokedbarracuda", suits: 'main', serves: 6, side: 'omo_tuo', steps: ['Cook.'], minutes: 90, planned: true, foods: [{ food, amount: 1234.5 }, { food: 'groundnut_paste', amount: 2 }] });
+    await ama.api('PUT', `/v1/kitchen/meals/${randomUUID()}`, { name: "Grandmother's groundnutsoupwithsmokedbarracuda", suits: 'main', serves: 6, side: 'omo_tuo', steps: ['Cook.'], minutes: 90, planned: true, plate: [{ part: 'veg', words: 'Groundnutsoupwithsmokedbarracudaandturkeyberries, served in a deep bowl', quarters: 3 }, { part: 'protein', words: 'Smoked barracuda', quarters: 1 }], foods: [{ food, amount: 1234.5 }, { food: 'groundnut_paste', amount: 2 }] });
     // Something to check, from someone with a long name for it.
     const theirs = randomUUID(), fish = randomUUID();
     await kofi.api('PUT', `/v1/kitchen/foods/${fish}`, { name: 'Smokedandsaltedbarracuda, for the soup', category: 'Proteins', count: 'packet', has: ['fish'], like: 'smoked_mackerel', grams: 200, keep: { place: 'fridge', days: 7 } });

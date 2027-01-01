@@ -177,11 +177,13 @@ func TestRecipeFromPicture(t *testing.T) {
 	p, photo := a.looks("openai", 100), picture(t, 300)
 	ama.want(200, "PATCH", "/v1/me", obj{"estimate_with": "openai"})
 	p.says(obj{"food_in_picture": true, "suits": "main", "minutes": 45, "side": "jollof", "missing": []string{"1 tbsp soy sauce"}, "unsure": []string{},
+		"plate": []obj{{"part": "starch", "words": "Jollof  rice", "quarters": 2}, {"part": "gold", "words": "Gold", "quarters": 1}, {"part": "starch", "words": "Fried plantain", "quarters": 1}, {"part": "veg", "words": "Salad", "quarters": 1}},
 		"foods": []obj{{"food": "rice", "amount": 1.25}, {"food": "rice", "amount": 2}, {"food": "gold", "amount": 1}, {"food": "eggs", "amount": 0}, {"food": "tomatoes", "amount": 2.3333}}, "steps": []string{"Wash the rice.", " ", "Cook it."}})
 	got := ama.estimates(200, "", "/v1/kitchen/recipe", "Jollof", photo)
 	same(t, "foods we have, once each", got.Body.(obj)["foods"], []any{obj{"food": "rice", "amount": 1.25}, obj{"food": "tomatoes", "amount": 2.33}})
 	same(t, "a side that cooks in the pot is none", got.get("side"), "")
 	same(t, "steps", got.Body.(obj)["steps"], []any{"Wash the rice.", "Cook it."})
+	same(t, "one line for each part", got.Body.(obj)["plate"], []any{obj{"part": "starch", "words": "Jollof rice, and fried plantain", "quarters": 3.}, obj{"part": "veg", "words": "Salad", "quarters": 1.}})
 	for _, want := range []string{"/v1/responses Bearer a-secret-key", `"store":false`, "data:image/jpeg;base64,", `"strict":true`} {
 		if !strings.Contains(p.got[0], want) {
 			t.Errorf("%s wasn't sent", want)
@@ -189,9 +191,26 @@ func TestRecipeFromPicture(t *testing.T) {
 	}
 	// It fits the form of an own meal as it is.
 	d := got.Body.(obj)
-	ama.want(200, "PUT", "/v1/kitchen/meals/"+testID(1), obj{"name": "Sunday jollof", "suits": d["suits"], "serves": d["serves"], "foods": d["foods"], "steps": d["steps"], "minutes": d["minutes"], "planned": false})
-	p.says(obj{"food_in_picture": true, "suits": "main", "minutes": 45, "side": "none", "missing": []string{}, "unsure": []string{}, "foods": []obj{}, "steps": []string{"Cook it."}})
+	ama.want(200, "PUT", "/v1/kitchen/meals/"+testID(1), obj{"name": "Sunday jollof", "suits": d["suits"], "serves": d["serves"], "foods": d["foods"], "steps": d["steps"], "minutes": d["minutes"], "planned": false, "plate": d["plate"]})
+	kept := ama.want(200, "GET", "/v1/meals", nil).get("own", "meals").([]any)[0].(obj)
+	same(t, "the words for the plate are kept", []any{kept["meal"].(obj)["plate"], kept["typed"].(obj)["plate"]}, []any{d["plate"], d["plate"]})
+	p.says(obj{"food_in_picture": true, "suits": "main", "minutes": 45, "side": "none", "missing": []string{}, "unsure": []string{}, "plate": []obj{}, "foods": []obj{}, "steps": []string{"Cook it."}})
 	ama.estimates(422, "no_food", "/v1/kitchen/recipe", "Jollof", photo)
+}
+
+func TestPlateFromPicture(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	p, photo := a.looks("gemini", 15), picture(t, 300)
+	const path = "/v1/meals/plate"
+	ama.estimates(409, "estimates_off", path, "Fried yam", photo)
+	ama.want(200, "PATCH", "/v1/me", obj{"estimate_with": "gemini"})
+	ama.estimates(422, "invalid", path, "", photo)
+	same(t, "nothing was sent", p.asked(), 0)
+	p.says(obj{"food_in_picture": true, "plate": []obj{{"part": "starch", "words": "Fried yam", "quarters": 2}, {"part": "protein", "words": "Fried chicken", "quarters": 1}}})
+	same(t, "no shares when they aren't a whole plate", ama.estimates(200, "", path, "Fried yam", photo).Body, obj{"plate": []any{obj{"part": "starch", "words": "Fried yam"}, obj{"part": "protein", "words": "Fried chicken"}}})
+	p.says(obj{"food_in_picture": true, "plate": []obj{}})
+	ama.estimates(422, "no_food", path, "Fried yam", photo)
 }
 
 func TestEstimateLimits(t *testing.T) {

@@ -1,6 +1,6 @@
 // Figures and recipes from a picture of a meal: the question first, what is sent, correcting it, and what is saved.
 import { randomUUID } from 'node:crypto';
-import { account, closeAll, expect, openRow, tab, tap, test } from '../fitplate.js';
+import { account, allMeals, closeAll, expect, openRow, tab, tap, test } from '../fitplate.js';
 
 test.use({ draws: true });
 const sheet = page => page.getByRole('dialog').last();
@@ -10,7 +10,8 @@ const seen = (foods, questions = []) => ({ food_in_picture: true, size_from: 'th
 const PLATE = seen([['Boiled eggs', 100, 'eggs'], ['Boiled rice', 200, 'cooked_rice', ['salad cream']], ['Cassava crisps', 30, null]], ['How many eggs were there?']);
 const RECIPE = {
   food_in_picture: true, suits: 'main', minutes: 45, side: 'none', missing: ['1 tbsp soy sauce'], unsure: ['Whether there is fish in the stew.'],
-  foods: [{ food: 'rice', amount: 1.5 }, { food: 'tomatoes', amount: 3 }, { food: 'eggs', amount: 2 }], steps: ['Wash the rice.', 'Cook it in the tomatoes.']
+  foods: [{ food: 'rice', amount: 1.5 }, { food: 'tomatoes', amount: 3 }, { food: 'eggs', amount: 2 }], steps: ['Wash the rice.', 'Cook it in the tomatoes.'],
+  plate: [{ part: 'starch', words: 'Rice cooked in tomatoes', quarters: 3 }, { part: 'protein', words: 'Two boiled eggs', quarters: 1 }]
 };
 const ask = page => page.getByRole('group', { name: 'Figures and recipes from a picture' });
 const agreed = who => who.api('PATCH', '/v1/me', { estimate_with: 'gemini', draw_with: 'no' });
@@ -213,6 +214,7 @@ test('a recipe from a meal they logged is a draft until they save it', async ({ 
   await tap(page, 'Save this meal');
   await expect.poll(async () => (await own())[0]).toMatchObject({ name: 'Tomato rice', planned: false, minutes: 45, steps: ['Wash the rice.', 'Cook it in the tomatoes.'] });
   expect((await own())[0].foods).toContainEqual({ food: 'tomatoes', amount: 4 });
+  expect((await own())[0].plate).toEqual(RECIPE.plate);
   await expect.poll(async () => (await own())[0].pictured).toBe(true);
   // What they logged has the recipe and its figures now, and still its own photo.
   const meal = (await ama.api('GET', '/v1/meals')).own.meals[0].meal, photo = (await logs(ama))[0].photo;
@@ -342,4 +344,37 @@ test('without the switch for this person, nothing is offered', async ({ kofi, op
   await tap(page, 'Add a meal');
   await expect(page.getByRole('button', { name: 'Start from scratch' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start from a picture' })).toHaveCount(0);
+});
+
+test('what is on the plate comes from the picture, in words to correct', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const id = randomUUID(), yam = { name: 'Fried yam and chicken', suits: 'main', serves: 2, steps: ['Fry it.', 'Serve it.'], minutes: 45, planned: false, foods: [{ food: 'chicken', amount: 350 }, { food: 'yam', amount: 1 }, { food: 'green_pepper', amount: 0.5 }, { food: 'cooking_oil', amount: 6 }] };
+  await ama.api('PUT', `/v1/kitchen/meals/${id}`, yam);
+  const page = await open(ama), plate = sheet(page).locator('.parts');
+  await tab(page, 'Meals');
+  await tap(page, 'Your own meals and foods');
+  await sheet(page).getByRole('button', { name: /^Fried yam and chicken/ }).click();
+  await picture(page, 'Your dish');
+  await tap(page, 'Save changes');
+  await expect(sheet(page).getByRole('button', { name: 'Add a meal' })).toBeVisible();
+  await expect.poll(async () => (await ama.api('GET', '/v1/meals')).own.meals[0].photo).toBeTruthy();
+  await closeAll(page);
+  await allMeals(page);
+  await page.locator('.library').getByRole('button', { name: /^Fried yam and chicken/ }).click();
+  await expect(plate).toHaveCount(0);
+  server.painter.plate = [{ part: 'starch', words: 'Fried yam, cut in thick sticks', quarters: 2 }, { part: 'protein', words: 'Fried chicken with onion rings', quarters: 1 }, { part: 'veg', words: 'Shito in a cup', quarters: 1 }];
+  const before = server.painter.got.length;
+  await tap(page, 'Describe it from the picture');
+  const veg = sheet(page).getByLabel('Veg, fruit or sauce', { exact: true });
+  await expect(veg).toHaveValue('Shito in a cup');
+  expect(server.painter.got.length).toBe(before + 1);
+  await veg.fill('Green pepper sauce');
+  await tap(page, 'Save changes');
+  // The way the app's own meals are described, with the amounts they have.
+  await expect(plate.locator('dt')).toHaveText(['Half starch', 'A quarter protein', 'A quarter veg']);
+  await expect(plate).toContainText('Fried yam, cut in thick sticks');
+  await expect(plate).toContainText(/Your portion\s*About .* medium slices/);
+  await expect(plate).toContainText(/Fried chicken with onion rings\s*About \d+ g cooked/);
+  await expect(plate).toContainText('Green pepper sauce');
+  await expect(page.locator('.served')).toHaveCount(0);
 });

@@ -2,8 +2,8 @@
 // The pages lie on top of each other, so a new food goes back to the meal it was for. Saving needs a connection.
 import { tick } from 'svelte';
 import { Failed, why } from '../core/api';
-import { findNames, lookOn, lookUnasked, lookWrong, newNaming, writeRecipe, type Naming } from '../core/estimates.svelte';
-import { avoidOf, everyones, foodOf, library, lookOf, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type Per, type Size } from '../core/food.svelte';
+import { describePlate, findNames, lookOn, lookUnasked, lookWrong, newNaming, writeRecipe, type Naming } from '../core/estimates.svelte';
+import { avoidOf, everyones, foodOf, library, lookOf, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type PartId, type Per, type PlatePart, type Size } from '../core/food.svelte';
 import { canChangePot, lowerDay } from '../core/cooking.svelte';
 import { basicOf } from '../core/market.svelte';
 import { canSwap, change, changing, everyLog, fullName, logged, myTimes, numbers, plannedOn, plateFor, saveLog, send, shared, weeksLeft } from '../core/meals.svelte';
@@ -21,6 +21,7 @@ type Typed = number | null | undefined; // what a box for a number holds
 export interface MealDraft {
   name: string; suits: Size; serves: Typed; foods: { food: string; amount: Typed }[]; side: string; steps: string; minutes: Typed; planned: boolean; look: string; ahead: number;
   from: string; instead: boolean; // the meal it started from, and if it takes its place
+  plate: Record<PartId, { words: string; quarters: number }>; // what is on it, in words
   picture?: Blob | null; url: string; // a new picture, or null to take it away
 }
 export interface FoodDraft {
@@ -31,7 +32,8 @@ export interface Checking { request?: { id: string; version: number; from: strin
 interface Base { id: string; isNew: boolean; was: string; wrong: { field: string; words: string } | null; top: number; check?: Checking }
 // brief: only the ingredients, for a meal that is there already. slot: the planned meal it was opened from.
 export interface Slot { day: string; time: string }
-export type MealPage = Base & { kind: 'meal'; d: MealDraft; copied: boolean; brief: boolean; slot?: Slot; photo?: PhotoStep; notes?: { missing: string[]; unsure: string[] } };
+export type MealPage = Base & { kind: 'meal'; d: MealDraft; copied: boolean; brief: boolean; slot?: Slot; photo?: PhotoStep; seeing?: '' | 'ask' | 'busy'; notes?: { missing: string[]; unsure: string[] } };
+// seeing: the words for the plate are on their way from the picture, or the question before that.
 // photo: it starts from a picture, and the recipe isn't there yet. notes: what the recipe that came back says about itself.
 export interface PhotoStep { busy: boolean; asking: boolean; naming: Naming }
 export type FoodPage = Base & { kind: 'food'; d: FoodDraft };
@@ -49,10 +51,12 @@ export const RAW: [string, string][] = [['', 'No, it is smoked, dried, tinned or
 const WEIGHS: Record<string, number> = { tbsp: 15, tsp: 5 };
 
 /* ---- The pages ---- */
+export const PARTS: [PartId, string, string][] = [['starch', 'Starch', 'Fried yam, cut in thick sticks'], ['protein', 'Protein', 'Fried chicken with onions'], ['veg', 'Veg, fruit or sauce', 'Green pepper sauce']];
+const plateFrom = (said: PlatePart[] = []) => Object.fromEntries(PARTS.map(([id]) => { const { words = '', quarters = 0 } = said.find(x => x.part === id) || {}; return [id, { words, quarters }]; })) as MealDraft['plate'];
 export function draftMeal(id: string | null, old: TypedMeal | undefined = ownThings().meals.find(x => x.meal.id === id)?.typed): MealDraft {
-  if (!old) return { name: '', suits: 'main', serves: 2, foods: [], side: '', steps: '', minutes: null, planned: true, look: '', ahead: 0, from: '', instead: false, url: '' };
-  const { name, suits, serves, foods, side = '', steps, minutes, planned, look = '', ahead = 0, from = '', instead = false } = $state.snapshot(old);
-  return { name, suits, serves, foods, side, steps: steps.join('\n'), minutes, planned, look, ahead, from, instead, url: photoOf(id) };
+  if (!old) return { name: '', suits: 'main', serves: 2, foods: [], side: '', steps: '', minutes: null, planned: true, look: '', ahead: 0, from: '', instead: false, plate: plateFrom(), url: '' };
+  const { name, suits, serves, foods, side = '', steps, minutes, planned, look = '', ahead = 0, from = '', instead = false, plate } = $state.snapshot(old);
+  return { name, suits, serves, foods, side, steps: steps.join('\n'), minutes, planned, look, ahead, from, instead, plate: plateFrom(plate), url: photoOf(id) };
 }
 export function draftFood(id: string | null, name: string, typed: TypedFood | undefined = ownThings().foods.find(x => x.food.id === id)?.typed): FoodDraft {
   const old = $state.snapshot(typed), blank = { kcal: null, protein: null, fat: null, carbs: null };
@@ -234,9 +238,9 @@ export async function cookFrom(p: MealPage) {
   p.photo.naming.wrong = '';
   p.photo.busy = true;
   try {
-    const { missing, unsure, steps, ...draft } = await writeRecipe(p.d.name, $state.snapshot(p.d.picture) as Blob);
+    const { missing, unsure, steps, plate, ...draft } = await writeRecipe(p.d.name, $state.snapshot(p.d.picture) as Blob);
     if (!own.pages.includes(p)) return; // closed while it was written
-    Object.assign(p.d, { ...draft, steps: steps.join('\n'), planned: false }); // nobody has cooked it yet, so they choose it themselves
+    Object.assign(p.d, { ...draft, steps: steps.join('\n'), plate: plateFrom(plate), planned: false }); // nobody has cooked it yet, so they choose it themselves
     p.notes = { missing, unsure };
     p.photo = undefined;
     p.top = 0;
@@ -245,6 +249,33 @@ export async function cookFrom(p: MealPage) {
     if (p.photo) p.photo.busy = false;
     if (page() === p) wrong(p, 'picture', lookWrong(error));
   }
+}
+
+/* ---- What is on the plate ---- In words, for meals of their own. */
+export const canDescribe = (id: string) => !!photoOf(id) && (lookOn() || lookUnasked());
+export function describe(id: string) {
+  open(mealPage(id));
+  const p = page() as MealPage;
+  if (canDescribe(id)) seePlate(p);
+  showPart('plate');
+}
+// Goes to a field without saying that something is wrong with it.
+async function showPart(field: string) {
+  await tick();
+  const at = document.querySelector<HTMLElement>(`#own [data-part="${field}"]`);
+  at?.scrollIntoView({ block: 'start' });
+  at?.focus({ preventScroll: true });
+}
+export async function seePlate(p: MealPage) {
+  if (p.seeing === 'busy' || !p.d.url) return;
+  p.wrong = null;
+  if (!p.d.name.trim()) return wrong(p, 'name', 'Say what it is first.');
+  if (lookUnasked()) { p.seeing = 'ask'; return; }
+  p.seeing = 'busy';
+  try {
+    const said = await describePlate(p.d.name.slice(0, 50), p.d.picture ? $state.snapshot(p.d.picture) as Blob : await pictureAt(p.d.url));
+    if (own.pages.includes(p)) p.d.plate = plateFrom(said);
+  } catch (error) { if (page() === p) wrong(p, 'plate', lookWrong(error)); } finally { p.seeing = ''; }
 }
 
 export async function takeFood(p: MealPage, food: string) {
@@ -294,7 +325,8 @@ export function dropPicture(p: MealPage) {
 }
 export function mealBody(p: MealPage) {
   const d = $state.snapshot(p.d) as MealDraft, steps = d.steps.split('\n').map(s => s.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
-  return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }), ...(d.ahead && d.suits === 'main' && { ahead: d.ahead }), ...(d.from && { from: d.from, ...(d.instead && { instead: true }) }) };
+  const plate: PlatePart[] = PARTS.map(([part]) => ({ part, words: d.plate[part].words.trim(), ...(d.plate[part].quarters && { quarters: d.plate[part].quarters }) })).filter(x => x.words);
+  return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }), ...(d.ahead && d.suits === 'main' && { ahead: d.ahead }), ...(d.from && { from: d.from, ...(d.instead && { instead: true }) }), ...(plate.length && { plate }) };
 }
 // An amount that is missing is said next to its food.
 export function mealSpot(p: MealPage, field: string) { const low = p.d.foods.findIndex(f => !((f.amount || 0) > 0)); return field === 'foods' && low >= 0 ? `a${low}` : field; }

@@ -1,0 +1,5 @@
+plate: what someone sees on the plate, at most one line for each part that is there. part is starch, protein or veg. Two foods of the same part go in one line, such as "Corn porridge, with toasted bread".
+- words: how the food is served and how it was cooked, in 2 to 12 plain words, such as "Fried yam, cut in thick sticks", "Fried chicken pieces with onion rings and red pepper" or "Green pepper sauce in a small bowl". Start with a capital letter. No weights and no numbers of grams, no brackets, no praise, no dash between words, and no guesses at what can't be seen.
+- Say what goes on top with the food it lies on. Soups, stews, sauces, salad and fruit are veg. Fish, meat, eggs, beans, cheese, milk and nuts are protein. A dish where all is mixed, such as jollof with its tomatoes, goes with the part it has most of.
+- Use the Ghanaian name of a food when it has one, and say fried yam, not chips.
+- quarters: about how many quarters of the food you see is this part, by the room it takes up and not by weight: 1, 2, 3 or 4. Together they are 4.

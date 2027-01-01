@@ -34,20 +34,34 @@ type OwnFood struct {
 
 // OwnMeal is a meal that someone added to their kitchen, as they typed it.
 type OwnMeal struct {
-	ID      string   `json:"-"`
-	Name    string   `json:"name"`
-	Suits   string   `json:"suits"`
-	Serves  int      `json:"serves"`
-	Foods   []Amount `json:"foods"` // for that many people
-	Side    string   `json:"side,omitempty"`
-	Steps   []string `json:"steps"`
-	Minutes int      `json:"minutes"`
-	Planned bool     `json:"planned"`           // the app may put it in their weeks
-	Look    string   `json:"look,omitempty"`    // the meal in the app whose drawing it has
-	Ahead   int      `json:"ahead,omitempty"`   // 0: only fresh, 2: until the next day, 3: three days or from the freezer
-	From    string   `json:"from,omitempty"`    // the meal it started from
-	Instead bool     `json:"instead,omitempty"` // the app plans it where it would plan that one
+	ID      string      `json:"-"`
+	Name    string      `json:"name"`
+	Suits   string      `json:"suits"`
+	Serves  int         `json:"serves"`
+	Foods   []Amount    `json:"foods"` // for that many people
+	Side    string      `json:"side,omitempty"`
+	Steps   []string    `json:"steps"`
+	Minutes int         `json:"minutes"`
+	Planned bool        `json:"planned"`           // the app may put it in their weeks
+	Look    string      `json:"look,omitempty"`    // the meal in the app whose drawing it has
+	Ahead   int         `json:"ahead,omitempty"`   // 0: only fresh, 2: until the next day, 3: three days or from the freezer
+	From    string      `json:"from,omitempty"`    // the meal it started from
+	Instead bool        `json:"instead,omitempty"` // the app plans it where it would plan that one
+	Plate   []PlatePart `json:"plate,omitempty"`   // what is on a plate of it, in words
 }
+
+// PlatePart says what one part of a plate looks like.
+type PlatePart struct {
+	Part     string `json:"part"`
+	Words    string `json:"words"`
+	Quarters int    `json:"quarters,omitempty"` // of the plate. 0: not said
+}
+
+// PlateParts are the parts a plate can have.
+var PlateParts = []string{"starch", "protein", "veg"}
+
+// MostPlateWords is how many letters there can be for one part.
+const MostPlateWords = 120
 
 // Own is everything a kitchen added.
 type Own struct {
@@ -173,7 +187,7 @@ func (l *Library) ownFood(f OwnFood) Food {
 }
 
 func (l *Library) ownMeal(m OwnMeal, animal map[string]bool) Meal {
-	out := Meal{ID: m.ID, Name: m.Name, ShortName: m.Name, Suits: []string{m.Suits}, Side: m.Side, Minutes: m.Minutes, Ahead: m.Ahead, Freezes: m.Ahead == 3, Steps: m.Steps, Vegetarian: true, OnlyChosen: !m.Planned, Ingredients: []Amount{}}
+	out := Meal{ID: m.ID, Name: m.Name, ShortName: m.Name, Suits: []string{m.Suits}, Side: m.Side, Minutes: m.Minutes, Ahead: m.Ahead, Freezes: m.Ahead == 3, Steps: m.Steps, Plate: m.Plate, Vegetarian: true, OnlyChosen: !m.Planned, Ingredients: []Amount{}}
 	for _, i := range m.Foods {
 		f, ok := l.FindFood(i.Food)
 		if !ok { // gone with a new release
@@ -326,5 +340,15 @@ func (l *Library) CheckMeal(m *OwnMeal) (wrong []Wrong) {
 	_, ok = l.Find(m.From) // one that is gone since may stay
 	check(m.From == "" || m.From != m.ID && (ok || m.From == was.from), "from", "Use a meal from the library or your own.")
 	check(!m.Instead || m.From != "", "instead", "Say which meal it started from.")
+	quarters, parts := 0, map[string]bool{}
+	for i := range m.Plate {
+		p := &m.Plate[i]
+		p.Words = Tidy(p.Words)
+		check(slices.Contains(PlateParts, p.Part) && !parts[p.Part], "plate", "Use starch, protein and veg, each once.")
+		check(named(p.Words, MostPlateWords), "plate", "Describe each part of the plate in 2 to 120 letters, or leave it empty.")
+		check(p.Quarters >= 0 && p.Quarters <= 4, "plate", "Say how many quarters of the plate each part is, from 1 to 4.")
+		quarters, parts[p.Part] = quarters+p.Quarters, true
+	}
+	check(quarters <= 4, "plate", "The parts come to more than one plate. Make one of them smaller.")
 	return wrong
 }

@@ -20,7 +20,7 @@
   import AlikeList from './AlikeList.svelte';
   import Everyone from './Everyone.svelte';
   import { addMeal, goNewFood, goReason, newIn } from './review.svelte';
-  import { addPicture, callIt, cookFrom, dropFood, dropPicture, forWhom, goFood, joinsBasics, nameFrom, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealDraft, type MealPage } from './own.svelte';
+  import { addPicture, callIt, cookFrom, PARTS, seePlate, dropFood, dropPicture, forWhom, goFood, joinsBasics, nameFrom, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealDraft, type MealPage } from './own.svelte';
   import NameIdeas from '../parts/NameIdeas.svelte';
   import NumInput from '../parts/NumInput.svelte';
   let { p }: { p: MealPage } = $props();
@@ -38,7 +38,7 @@
   async function more() { p.brief = false; await tick(); const el = document.querySelector<HTMLElement>('#own [data-field="steps"]'); el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: 'center' }); }
   const add = (food: string) => { typed = ''; takeFood(p, food); };
   // Only the fields of this page show what is wrong next to them. The rest is said above the button.
-  const HERE = ['name', 'serves', 'foods', 'steps', 'minutes', 'picture'], rest = $derived(p.wrong && !HERE.includes(p.wrong.field) && !/^(a\d|x)/.test(p.wrong.field));
+  const HERE = ['plate', 'name', 'serves', 'foods', 'steps', 'minutes', 'picture'], rest = $derived(p.wrong && !HERE.includes(p.wrong.field) && !/^(a\d|x)/.test(p.wrong.field));
 </script>
 
 {#snippet err(field: string)}{#if p.wrong?.field === field}<p role="alert" class="err">{p.wrong.words}</p>{/if}{/snippet}
@@ -100,7 +100,7 @@
     <section class="own-part">
       {@render sideField()}</section>
     {@render values()}
-    <div class={['own-part', { note: remind }]}>{#if remind}<p>The steps don't change by themselves. Check that they still fit.</p>{/if}<button type="button" onclick={more} class="link own-more">Change the steps and more</button></div>
+    <div class={['own-part', { note: remind }]}>{#if remind}<p>The steps{PARTS.some(([id]) => d.plate[id].words) ? ' and the words for the plate' : ''} don't change by themselves. Check that they still fit.</p>{/if}<button type="button" onclick={more} class="link own-more">Change the steps and more</button></div>
     {@render nameField()}
     {#if old}{@render place()}{/if}
   {:else}
@@ -120,6 +120,14 @@
     <Number label="Minutes to make" bind:value={d.minutes} field="minutes" wrong={p.wrong} whole />
     {#if d.suits === 'main'}<p class="b">Can you cook it ahead?</p><Choice label="Can you cook it ahead" options={AHEAD} value={d.ahead} pick={v => { d.ahead = v; }} look="page" />
       <p class="sm muted">{d.ahead === 3 ? 'Soups, stews and beans keep for 3 days in the fridge, or in the freezer.' : d.ahead ? 'For anything with rice cooked in it. Eat it the next day.' : 'Choose this for grilled fish, fried eggs and anything else that is only good fresh.'}</p>{/if}</section>
+  <section class="own-part" data-part="plate" tabindex="-1"><h3>What is on the plate</h3>
+    <p class="sm muted">Say how the food looks when you eat it. Leave out a part that isn't there.</p>
+    {#if p.seeing === 'ask' && lookUnasked()}<LookAsk yes={() => { p.seeing = ''; seePlate(p); }} no={() => { p.seeing = ''; }} />
+    {:else if p.seeing === 'busy'}<p role="status" class="note info">Looking at the picture. This takes about 5 seconds.</p>
+    {:else if d.url && !check && (lookOn() || lookUnasked())}<button type="button" onclick={() => seePlate(p)} class="btn quiet">Describe it from the picture</button>{/if}
+    {#each PARTS as [id, name, like] (id)}<div class="own-said-part"><label class="field-l">{name}<textarea bind:value={d.plate[id].words} rows="2" maxlength="120" placeholder={like} class="input"></textarea></label>
+      {#if d.plate[id].words.trim()}<label class="field-l">How much of the plate<select bind:value={d.plate[id].quarters} aria-label="How much of the plate is {lower(name)}" class="input"><option value={0}>Don't say</option><option value={1}>A quarter</option><option value={2}>Half</option><option value={3}>Three quarters</option><option value={4}>All of it</option></select></label>{/if}</div>{/each}
+    {@render err('plate')}</section>
   <section class="own-part"><h3>Picture</h3>
     <div class="own-pic">{#if d.url}<span class="dish photo own-look"><img src={d.url} alt="Your dish" /></span>{:else}<Dish id={look} look="own-look" />{/if}
       <div class="own-part grow">{#if !check}<label class="btn quiet file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} data-field="picture" />{d.url ? 'Change the photo' : 'Use a photo'}</label>{/if}

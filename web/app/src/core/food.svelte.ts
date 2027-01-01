@@ -16,6 +16,8 @@ export interface Food {
   shared?: boolean; like?: string; // someone added it, and it was checked for everyone
 }
 export interface Pinch { food: string; much: string } // a kitchen basic the steps use. Not in recipes kept from before they said so
+export type PartId = 'starch' | 'protein' | 'veg';
+export interface PlatePart { part: PartId; words: string; quarters?: number } // quarters of the plate, when somebody said
 export interface Side { id: string; name: string; title: string; short: string; unit: [string, string] | null; takes: Amount[]; most: number; how: string; in_pot?: boolean; basics?: Pinch[] }
 export interface Avoid { id: string; name: string; words: string; foods: string[]; note?: string }
 export interface Meal {
@@ -23,6 +25,7 @@ export interface Meal {
   only_chosen?: boolean; ingredients: Amount[]; steps: string[]; own?: boolean; basics?: Pinch[];
   shared?: boolean; look?: string; // someone added it, and it was checked for everyone. look: the meal of ours whose drawing it has
   ahead?: number; freezes?: boolean; side_ahead?: boolean; // days it lasts in the fridge with the day it is cooked, if it can be frozen, and if its side cooks with it
+  plate?: PlatePart[]; // for a meal someone added: what is on the plate, in words
   unknown?: string[]; // foods in it whose values nobody knows, so its figures are too low
 }
 export interface EatingPlan { id: string; name: string; about: string; carbs_g: number; vegetarian: boolean; health_check: boolean; under_65: boolean }

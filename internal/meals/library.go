@@ -130,29 +130,30 @@ type AvoidFood struct {
 
 // Meal is a recipe for two servings. Without a side, the whole portion gets bigger or smaller.
 type Meal struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"` // {side} is where the side's title goes
-	ShortName   string   `json:"short_name"`
-	Suits       []string `json:"suits"` // breakfast, main or snack, the best one first
-	Side        string   `json:"side"`
-	StarchFirst bool     `json:"starch_first,omitempty"` // makes no sense without its starch
-	Vegetarian  bool     `json:"vegetarian,omitempty"`
-	OnlyChosen  bool     `json:"only_chosen,omitempty"` // never planned by itself: not everyone eats it or can find it
-	Minutes     int      `json:"minutes"`
-	Ahead       int      `json:"ahead,omitempty"`      // how many days a pot of it feeds from the fridge, counting the day it is cooked. 0 is only fresh
-	Freezes     bool     `json:"freezes,omitempty"`    // and what is left can go in the freezer
-	SideAhead   bool     `json:"side_ahead,omitempty"` // its own side cooks with it and keeps as long
-	Oil         string   `json:"oil"`
-	Tip         string   `json:"tip"`
-	Veg         string   `json:"veg"`     // the veg half of the plate, in words
-	Protein     string   `json:"protein"` // and the protein quarter
-	Ingredients []Amount `json:"ingredients"`
-	Basics      []Pinch  `json:"basics,omitempty"` // every one the steps name, so it gets bought
-	Steps       []string `json:"steps"`
-	Unknown     []string `json:"unknown,omitempty"` // foods in it that nobody knows the food values of, so its figures leave them out
-	Own         bool     `json:"own,omitempty"`     // a kitchen added it
-	Shared      bool     `json:"shared,omitempty"`  // someone added it, and it was checked for everyone
-	Look        string   `json:"look,omitempty"`    // for those: the meal of ours whose drawing it has
+	ID          string      `json:"id"`
+	Name        string      `json:"name"` // {side} is where the side's title goes
+	ShortName   string      `json:"short_name"`
+	Suits       []string    `json:"suits"` // breakfast, main or snack, the best one first
+	Side        string      `json:"side"`
+	StarchFirst bool        `json:"starch_first,omitempty"` // makes no sense without its starch
+	Vegetarian  bool        `json:"vegetarian,omitempty"`
+	OnlyChosen  bool        `json:"only_chosen,omitempty"` // never planned by itself: not everyone eats it or can find it
+	Minutes     int         `json:"minutes"`
+	Ahead       int         `json:"ahead,omitempty"`      // how many days a pot of it feeds from the fridge, counting the day it is cooked. 0 is only fresh
+	Freezes     bool        `json:"freezes,omitempty"`    // and what is left can go in the freezer
+	SideAhead   bool        `json:"side_ahead,omitempty"` // its own side cooks with it and keeps as long
+	Oil         string      `json:"oil"`
+	Tip         string      `json:"tip"`
+	Veg         string      `json:"veg"`             // the veg half of the plate, in words
+	Protein     string      `json:"protein"`         // and the protein quarter
+	Plate       []PlatePart `json:"plate,omitempty"` // for a meal someone added: what is on the plate, in words
+	Ingredients []Amount    `json:"ingredients"`
+	Basics      []Pinch     `json:"basics,omitempty"` // every one the steps name, so it gets bought
+	Steps       []string    `json:"steps"`
+	Unknown     []string    `json:"unknown,omitempty"` // foods in it that nobody knows the food values of, so its figures leave them out
+	Own         bool        `json:"own,omitempty"`     // a kitchen added it
+	Shared      bool        `json:"shared,omitempty"`  // someone added it, and it was checked for everyone
+	Look        string      `json:"look,omitempty"`    // for those: the meal of ours whose drawing it has
 
 	// Worked out from what is in it.
 	base  Nutrition

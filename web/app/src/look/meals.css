@@ -441,3 +441,4 @@
 /* ---- From a picture ---- */
 .log-photo.low { height: 180px; object-fit: cover; }
 .est-asks { overflow-wrap: anywhere; margin: 4px 0 0; padding-left: 18px; list-style: disc; display: grid; gap: 2px; }
+.own-said-part { display: grid; gap: 10px; } .own-said-part textarea.input { min-height: 0; } .own-part:focus { outline: none; }

@@ -1682,6 +1682,36 @@ paths:
                 properties:
                   names: { type: array, minItems: 1, maxItems: 4, items: { type: string, maxLength: 50 } }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/plate:
+    post:
+      tags: [Meals]
+      operationId: describePlate
+      summary: What is on the plate in a picture, in words
+      description: |
+        How each part of the plate looks and was cooked, for the `plate` of an own meal. Show it to change before it is saved. Nothing is kept here.
+        The picture and the name go to the `estimate_service` of `GET /v1/me`. Refused like a name, and it counts as one.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, picture]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+                picture: { type: string, format: binary, description: 'A JPEG of at most 1200 by 1200, and 256 KB with the rest of the form.' }
+            encoding: { picture: { contentType: image/jpeg } }
+      responses:
+        '200':
+          description: The parts that are there
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plate]
+                properties:
+                  plate: { type: array, minItems: 1, maxItems: 3, items: { $ref: '#/components/schemas/PlatePart' } }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/meals/estimate:
     post:
       tags: [Meals]
@@ -2066,7 +2096,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [suits, serves, foods, side, steps, minutes, missing, unsure]
+                required: [suits, serves, foods, side, steps, minutes, missing, unsure, plate]
                 properties:
                   suits: { type: string, enum: [breakfast, main, snack] }
                   serves: { type: integer }
@@ -2078,6 +2108,7 @@ paths:
                   minutes: { type: integer }
                   missing: { type: array, items: { type: string }, description: 'What goes in it that the library doesn''t have, in words.' }
                   unsure: { type: array, items: { type: string }, description: What couldn't be told from the picture. }
+                  plate: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PlatePart' }, description: What is on the plate in the picture. }
         default: { $ref: '#/components/responses/Problem' }
   /v1/kitchen/foods/{id}/request:
     parameters: [{ $ref: '#/components/parameters/LogID' }]
@@ -3413,8 +3444,9 @@ components:
         side_ahead: { type: boolean, description: 'Its side cooks with it, and keeps as long. Any other side is made fresh.' }
         oil: { type: string }
         tip: { type: string }
-        veg: { type: string }
-        protein: { type: string }
+        veg: { type: string, description: 'The veg half of the plate, in words. Empty for meals that aren''t built that way.' }
+        protein: { type: string, description: And the protein quarter. }
+        plate: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PlatePart' }, description: 'For a meal someone added: what is on the plate, as they say it.' }
         ingredients: { type: array, items: { $ref: '#/components/schemas/FoodAmount' } }
         basics: { type: array, items: { $ref: '#/components/schemas/Pinch' }, description: Kitchen basics its steps use without counting them. }
         steps: { type: array, items: { type: string } }
@@ -3813,6 +3845,14 @@ components:
             place: { type: string, enum: [cupboard, fridge] }
             days: { type: integer, enum: [3, 7, 14, 28] }
         every_weeks: { type: integer, enum: [0, 1, 2, 4, 8, 12], description: 'Only for Basics: how many weeks lie between two shops. 0 buys it only when a meal needs it.' }
+    PlatePart:
+      type: object
+      description: One part of a plate, in words.
+      required: [part, words]
+      properties:
+        part: { type: string, enum: [starch, protein, veg] }
+        words: { type: string, minLength: 2, maxLength: 120 }
+        quarters: { type: integer, minimum: 0, maximum: 4, description: 'How many quarters of the plate it takes up. Left out or 0: not said. Together at most 4.' }
     OwnMeal:
       type: object
       description: A meal as someone types it.
@@ -3827,6 +3867,7 @@ components:
         minutes: { type: integer, minimum: 1, maximum: 1440 }
         planned: { type: boolean, description: The app may put it in their weeks. It never does that while some food values aren't known. }
         look: { type: string, description: The meal in the library whose drawing it has. }
+        plate: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PlatePart' }, description: 'What is on a plate of it, each part once.' }
         ahead: { type: integer, enum: [0, 2, 3], description: '2: it keeps in the fridge until the next day. 3: for three days, or in the freezer. 0 or left out: eat it fresh.' }
         from: { type: string, description: 'The meal it started from, from the library or your own. Not kept for a meal that everyone gets.' }
         in_pot: { type: boolean, description: 'Only when saving, and needs `from`. This is what they cooked where that meal was planned, so what is left of a pot that is cooked, or gets cooked today, is this meal now. It stays the same pot.' }

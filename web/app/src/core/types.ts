@@ -1,4 +1,4 @@
-import type { Amount, Food, Keeping, Meal, MealTime, Size } from './food.svelte';
+import type { Amount, Food, Keeping, Meal, MealTime, PlatePart, Size } from './food.svelte';
 import type { RecoveryDay } from './recovery.svelte';
 
 // The shapes that come from the API or are kept on the phone. Fields nobody reads are left out.
@@ -87,7 +87,7 @@ export interface TheirMeals { today: string; days: { date: string; meals: { time
 export interface TypedFood {
   name: string; category: string; count: string; raw?: string; has: string[]; like?: string; packet?: { kcal: number; protein: number; fat: number; carbs: number }; grams?: number; keep?: Keeping;
 }
-export interface TypedMeal { name: string; suits: Size; serves: number; foods: Amount[]; side?: string; steps: string[]; minutes: number; planned: boolean; look?: string; ahead?: number; from?: string; instead?: boolean } // from: the meal it started from. instead: and the app plans it where it would plan that one
+export interface TypedMeal { name: string; suits: Size; serves: number; foods: Amount[]; side?: string; steps: string[]; minutes: number; planned: boolean; look?: string; ahead?: number; from?: string; instead?: boolean; plate?: PlatePart[] } // from: the meal it started from. instead: and the app plans it where it would plan that one
 // The last time someone here asked to add it for everyone.
 export interface Asked { state: 'waiting' | 'added' | 'refused' | 'removed'; mine: boolean; asked_on: string; answered_on: string | null; reason: string | null }
 export interface Own { foods: { food: Food; typed: TypedFood; request?: Asked | null }[]; meals: { meal: Meal; typed: TypedMeal; photo: string | null; drawn?: boolean; drawing?: Pictured['drawing']; request?: Asked | null }[] }

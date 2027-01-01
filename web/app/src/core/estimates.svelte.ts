@@ -2,6 +2,7 @@
 // when they tap for it. The service says what is on the plate and about how much. The API works out the figures, and the person corrects the amounts.
 import { call, Failed } from './api';
 import { WHO } from './drawings.svelte';
+import type { PlatePart } from './food.svelte';
 import { data } from './store.svelte';
 import { changeMe, sync } from './sync.svelte';
 
@@ -10,11 +11,11 @@ export const lookOn = () => !!looker() && data.me!.estimate_with === data.me!.es
 // Not asked yet, or asked about another company than the one that looks now.
 export const lookUnasked = () => !!looker() && !lookOn() && data.me!.estimate_with !== 'no';
 export const setLooking = (on: boolean) => changeMe({ estimate_with: on ? data.me!.estimate_service : 'no' });
-export const lookWords = () => { const { name, days } = looker()!; return `When you ask for a name, figures or a recipe, the picture, the name of the meal and what you type to correct it go to ${name}. Your name, the day and your own figures don't. ${name} says it keeps them for up to ${days} days to check for misuse, and doesn't train on them. Keep people and papers out of the picture.`; };
+export const lookWords = () => { const { name, days } = looker()!; return `When you ask for a name, a description, figures or a recipe, the picture, the name of the meal and what you type to correct it go to ${name}. Your name, the day and your own figures don't. ${name} says it keeps them for up to ${days} days to check for misuse, and doesn't train on them. Keep people and papers out of the picture.`; };
 
 export interface Food { name: string; grams: number; parts: { food: string; grams: number }[]; left_out: string[]; kcal: number; protein_g: number; carbs_g: number; fat_g: number }
 export interface Look { foods: (Food & { now: number | null })[] | null; questions: string[]; said: string; busy: '' | 'look' | 'fix'; wrong: string; naming: Naming } // now: the grams they changed it to
-export interface Draft { suits: 'breakfast' | 'main' | 'snack'; serves: number; foods: { food: string; amount: number }[]; side: string; steps: string[]; minutes: number; missing: string[]; unsure: string[] }
+export interface Draft { suits: 'breakfast' | 'main' | 'snack'; serves: number; foods: { food: string; amount: number }[]; side: string; steps: string[]; minutes: number; missing: string[]; unsure: string[]; plate?: PlatePart[] }
 // What it could be called. given: the one that was filled in from these, to know if they typed another.
 export interface Naming { names: string[]; given: string; busy: boolean; wrong: string }
 export const newNaming = (): Naming => ({ names: [], given: '', busy: false, wrong: '' });
@@ -40,6 +41,8 @@ export async function findNames(naming: Naming, picture: Blob) {
   catch (error) { naming.wrong = error instanceof Failed && error.code === 'no_food' ? error.message : `We have no name for it now. ${error instanceof Failed && !error.status ? 'Check your connection, or type' : 'Type'} what it is yourself.`; return false; }
   finally { naming.busy = false; }
 }
+// What is on the plate, in words.
+export const describePlate = async (name: string, picture: Blob) => (await send<{ plate: PlatePart[] }>('/v1/meals/plate', form(name, picture))).plate;
 export const writeRecipe = (name: string, picture: Blob) => send<Draft>('/v1/kitchen/recipe', form(name, picture));
 
 async function fill(look: Look, busy: 'look' | 'fix', get: () => Promise<{ foods: Food[]; questions: string[] }>) {
