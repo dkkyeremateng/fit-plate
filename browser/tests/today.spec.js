@@ -1,5 +1,5 @@
 // The first page, light and dark, and what changes when a new day starts.
-import { account, dock, expect, leavePlayer, next, openWorkout, says, setsDone, tab, tap, test } from '../fitplate.js';
+import { account, closeAll, dock, expect, leavePlayer, next, openWorkout, says, setsDone, tab, tap, test } from '../fitplate.js';
 
 test('Today: a walk, a weight, and the days of this week', async ({ ama, open }) => {
   const page = await open(ama), walk = page.getByRole('switch', { name: /^Go for a walk|^Walked today/ });
@@ -35,8 +35,9 @@ test('logging asks only for what is not in yet', async ({ ama, open }) => {
   await expect(walk).toHaveCount(0);
   await expect(weight).toHaveCount(0);
   await expect(past).toBeVisible();
-  await page.keyboard.press('Escape');
+  await closeAll(page);
   await ama.did(0, 'A', { goblet_squat: [9, 11, 10] });
+  await page.waitForTimeout(100); // closing a sheet goes back in the history, and a reload in the middle of that is cut off
   await page.reload();
   await tap(page, 'Log something');
   await expect(sheet.getByRole('button', { name: /^Weekly check-in/ })).toBeVisible();
