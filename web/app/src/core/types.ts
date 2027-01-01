@@ -62,7 +62,7 @@ export interface Pot { meal_id: string; cook_on: string; scale: number; uses: Us
 // skipped: they didn't have it, and every figure is 0.
 // Everything after `photo` is missing in what a phone kept from before it was there.
 export interface MealLog extends Pictured { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null;
-  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean; eaten_at?: number | null } // eaten_at: minutes after midnight, when someone who fasts said so
+  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean; eaten_at?: number | null } // eaten_at: minutes after midnight, when they said so
 // A photo, and the drawing made from it. drawn: the drawing takes its place, once there is one.
 export interface Pictured { photo?: string | null; drawn?: boolean; drawing?: { state: 'waiting' | 'ready' | 'failed'; tag: string | null } | null }
 export interface MealSettings {

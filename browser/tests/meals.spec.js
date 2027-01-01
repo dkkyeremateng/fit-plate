@@ -153,14 +153,12 @@ for (const wide of [false, true]) test(`something else you had takes the place o
   await expect(open1.getByText('1150 kcal')).toBeVisible();
   await expect(open1.locator('.legend')).toHaveText(/50 g\s*Protein\s*140 g\s*Carbs$/);
   await expect(open1.getByText("Fat isn't filled in.")).toBeVisible();
-  // Another meal of the app keeps its recipe within reach.
+  // Another meal of the app comes with its plate and recipe.
   await tap(page, 'Edit log');
   await page.getByLabel('A meal from the list').selectOption(other);
   await tap(page, 'Save changes');
-  await tap(page, 'See this meal and how to make it');
   await tap(page, 'Cook');
   await expect(open1.getByRole('heading', { name: 'How to make it' })).toBeVisible();
-  await tap(page, 'See what you had');
   await expect(open1.getByRole('button', { name: 'See the planned meal' })).toBeVisible();
 });
 
@@ -394,19 +392,47 @@ for (const wide of [false, true]) test(`something extra opens like the other mea
   await expect.poll(async () => (await logs(ama)).length).toBe(0);
 });
 
-test('the recipe of an extra starts with the meal, with the way back in its top', async ({ ama, open }) => {
+test('an extra from the list has its plate and recipe right there', async ({ ama, open }) => {
   const page = await open(ama), meal = (await ama.api('GET', '/v1/food')).meals.find(m => m.id === 'goat_light_soup');
-  await ama.api('PUT', `/v1/meals/logs/${crypto.randomUUID()}`, { date: await today(page), time_id: null, time_name: 'Extra', planned: false, meal_id: meal.id, name: meal.name, amount: 'all', kcal: 500 });
+  await ama.api('PUT', `/v1/meals/logs/${crypto.randomUUID()}`, { date: await today(page), time_id: null, time_name: 'Extra', planned: false, meal_id: meal.id, name: meal.name.replace('{side}', 'Fufu'), amount: 'all', kcal: 500, protein_g: 40, carbs_g: 60, fat_g: 10 });
   await page.reload();
   await tab(page, 'Meals');
   await page.locator('.mrow-main').filter({ hasText: 'Extra' }).click();
-  await tap(page, 'See this meal and how to make it');
-  const top = sheet(page).locator('.meal-top'), back = top.getByRole('button', { name: 'See what you had' });
-  await expect(back).toBeVisible();
-  expect((await top.locator('.dish').boundingBox()).y).toBeLessThan((await back.boundingBox()).y);
-  await expect(sheet(page).getByRole('heading', { level: 2 }).filter({ hasText: 'Extra' })).toBeVisible();
-  await back.click();
-  await expect(sheet(page).getByRole('button', { name: 'Edit log' })).toBeVisible();
+  await expect(sheet(page).getByRole('button', { name: 'Edit log' })).toHaveCount(1);
+  await expect(sheet(page).locator('.macros')).toHaveCount(1); // of what they had
+  await expect(sheet(page).getByText('Half veg')).toBeVisible();
+  await tap(page, 'Cook');
+  await expect(sheet(page).getByRole('heading', { name: 'How to make it' })).toBeVisible();
+  await expect(sheet(page).getByText('See what you had')).toHaveCount(0);
+});
+
+test('the day is in the order they had it, with the time of an extra', async ({ ama, open }) => {
+  const page = await open(ama), order = () => page.locator('.mrow .at').evaluateAll(all => all.map(el => el.textContent.trim())), box = sheet(page).getByLabel('When did you have it?');
+  await setClock(page, 20, 0);
+  await tab(page, 'Meals');
+  await tap(page, 'Log something else');
+  await expect(box).toHaveValue(/^20:0/); // now
+  await sheet(page).getByLabel('What was it?').fill('Porridge');
+  await box.fill('21:00');
+  await tap(page, 'Save');
+  await expect(sheet(page).getByRole('alert')).toHaveText("It isn't 9:00 pm yet. Enter when you had it.");
+  await box.fill('10:15');
+  await tap(page, 'Save');
+  await expect.poll(order).toEqual(['Breakfast', 'Extra, 10:15 am', 'Lunch', 'Dinner']);
+  await expect.poll(async () => (await logs(ama)).map(l => l.eaten_at)).toEqual([615]);
+  await page.getByRole('button', { name: 'Edit your porridge log' }).click();
+  await expect(box).toHaveValue('10:15');
+  await box.fill('06:30');
+  await tap(page, 'Save changes');
+  await expect.poll(order).toEqual(['Extra, 6:30 am', 'Breakfast', 'Lunch', 'Dinner']);
+  // Without a time it comes after what was logged.
+  await page.getByRole('button', { name: 'Edit your porridge log' }).click();
+  await box.fill('');
+  await tap(page, 'Save changes');
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await expect(sheet(page).getByLabel(/^When did you/)).toHaveCount(0); // it has its own hour
+  await tap(page, 'Save');
+  await expect.poll(order).toEqual(['Breakfast', 'Lunch', 'Extra', 'Dinner']);
 });
 
 test('something extra has nothing to skip, and skipping works without a connection', async ({ ama, open }) => {

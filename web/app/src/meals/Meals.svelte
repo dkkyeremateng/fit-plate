@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { allLogs, canSeeTheirs, changing, dayName, doneAsking, eatingHours, extrasOn, inTheWeek, kitchenTimes, logged, mealDay, myTimes, planOf, planWeek, ready, seeWeek, shared, theWeek, unasked, weekChoices, weeksAhead, weekShown, whose } from '../core/meals.svelte';
+  import { allLogs, canSeeTheirs, changing, dayName, doneAsking, eatingHours, extrasOn, inTheWeek, kitchenTimes, logged, mealDay, myTimes, planOf, planWeek, ready, seeWeek, shared, theWeek, timesOf, unasked, weekChoices, weeksAhead, weekShown, whose } from '../core/meals.svelte';
   import { BIG, isBig, shopFor, shopping } from '../core/market.svelte';
   import { openPartner } from '../core/partner.svelte';
   import { data, sub, today, weekOf } from '../core/store.svelte';
@@ -16,7 +16,7 @@
   import CookCard from './CookCard.svelte';
   import DayTotal from './DayTotal.svelte';
   import Detail from './Detail.svelte';
-  import Extras from './Extras.svelte';
+  import ExtraRow from './ExtraRow.svelte';
   import FastCard from './FastCard.svelte';
   import { openFood } from './food.svelte';
   import Library, { openLibrary } from './Library.svelte';
@@ -27,6 +27,8 @@
   const day = $derived(mealDay()), canLog = $derived(day <= today()), misfits = $derived(planOf(day)?.misfits || 0), theirs = $derived(canSeeTheirs() && whose.meals === 'partner'), partner = $derived(data.partner?.name);
   const next = $derived(myTimes().find(t => !logged(day, t.id)) || myTimes()[0]);
   const sel = $derived<Picked | null>(picked.now?.kind === 'library' || picked.now?.kind === 'meal' && picked.now.day === day || picked.now?.kind === 'extra' && extrasOn(day).some(l => l.id === (picked.now as { id: string }).id) ? picked.now : next ? { kind: 'meal', day, time: next.id } : null);
+  // In the order they had them, or will.
+  const rows = $derived.by(() => { const at = timesOf(day); return [...kitchenTimes().map(time => ({ id: time.id, time, log: null })), ...extrasOn(day).map(log => ({ id: log.id, time: null, log }))].sort((a, b) => at[a.id] - at[b.id]); });
   const both = $derived(shared() ? `, for you and ${partner} both` : ''), ahead = $derived(weeksAhead());
   // Other meals need other things than the ones that were bought.
   const shopToo = () => { const id = shopFor(); return isBig(id) && shopping()?.started ? ` You may need more things for your ${BIG[id].name} shop then.` : ''; };
@@ -62,7 +64,7 @@
   <div class="meals-view">
     <div class="mv-main"><div class="mv-top">{@render week()}{@render who()}<div class="chips">{@render chips()}</div></div>
       <Board wide {sel} />
-      {#if extrasOn(day).length}<ul class="mrows"><Extras {day} /></ul>{/if}
+      {#if extrasOn(day).length}<ul class="mrows">{#each rows as { id, log } (id)}{#if log}<ExtraRow {day} {log} />{/if}{/each}</ul>{/if}
       <div class="mv-under"><DayTotal {day} /><div class="stack"><CookCard {day} />{#if eatingHours()}<FastCard />{/if}</div></div></div>
     <aside class="side-panel" aria-label="Details">{#if sel}<div class="panel-card" data-tone="tang">{#key JSON.stringify(sel)}{#if sel.kind === 'library'}<Detail id={sel.id} />{:else if sel.kind === 'meal'}<Detail day={sel.day} time={sel.time} />{:else if sel.kind === 'extra'}<Detail day={sel.day} extra={sel.id} />{/if}{/key}</div>{/if}</aside>
   </div>
@@ -71,7 +73,7 @@
   <div class="zone tang">{@render week()}<Board /></div>
   <div class="page-in">{@render who()}{@render asks()}
     <section class="day-meals"><h2>{dayName(day)}</h2>
-      <ul class="mrows">{#each kitchenTimes() as time (time.id)}<MealRow {day} {time} />{/each}<Extras {day} /></ul></section>
+      <ul class="mrows">{#each rows as { id, time, log } (id)}{#if log}<ExtraRow {day} {log} />{:else}<MealRow {day} time={time!} />{/if}{/each}</ul></section>
     <DayTotal {day} />
     <section class="day-meals"><div class="chips">{@render chips()}</div></section>
     <CookCard {day} />

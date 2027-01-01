@@ -1565,7 +1565,7 @@ paths:
                 plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
                 offer: { type: string, nullable: true, description: The ID from the partner's notes that this log answers. They aren't asked again. }
                 skipped: { type: boolean, description: 'They didn''t have this meal. It needs a `time_id`, 0 for every figure and no `plate`. `meal_id` and `name` are of the planned meal. Its picture goes, and `with_partner` counts as false.' }
-                eaten_at: { type: integer, nullable: true, minimum: 0, maximum: 1439, description: 'When they finished eating, in minutes after midnight. Ask someone who fasts and logs a meal outside their eating hours. Left out counts as null.' }
+                eaten_at: { type: integer, nullable: true, minimum: 0, maximum: 1439, description: 'When they finished eating, in minutes after midnight. Ask for something extra, which has no usual hour, and ask someone who fasts and logs a meal outside their eating hours. It gives the order of the day. Left out counts as null.' }
       responses:
         '204': { description: Saved }
         default: { $ref: '#/components/responses/Problem' }

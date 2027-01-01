@@ -117,7 +117,7 @@
 .mt-words { display: grid; gap: 5px; }
 .mt-words h2 { font-size: 27px; }
 .mt-words .fig { font-size: 21px; }
-.meal-in { display: grid; gap: 18px; }
+.meal-in { display: grid; gap: 18px; } .meal-in:not(:has(*)) { display: none; }
 .macros { display: grid; gap: 12px; }
 .macro-bar { display: flex; gap: 3px; height: 16px; }
 .macro-bar i { border-radius: 4px; }

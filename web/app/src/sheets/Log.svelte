@@ -46,6 +46,8 @@
     const minute = minuteOf(d.opened), eat = eatingHours(today())!;
     return d.date === today() ? minute < eat.from || minute >= eat.to : d.date === addDays(today(), -1) && minute < eat.from;
   }
+  // Something extra has no usual hour, so the time they had it says where it goes in the day.
+  const asksTime = (d: Draft) => d.what !== 'skip' && !d.time_id || asksWhen(d);
   // A new one of today starts at the time it is now. Nobody knows when they had an older one.
   const eatenOf = (d: Draft) => d.eaten ?? (d.old ? d.old.eaten_at != null ? boxOf(d.old.eaten_at) : '' : d.date === today() ? d.opened : '');
   // What would be lost by leaving now.
@@ -146,8 +148,8 @@
     event.preventDefault();
     if (!d || d.busy || d.loading) return;
     if (d.what === 'skip') return skip(d);
-    const eaten = asksWhen(d) && eatenOf(d) ? minuteOf(eatenOf(d)) : null;
-    if (eaten !== null && d.date === today() && eaten > minuteNow()) { d.wrong = `It isn't ${clock(eaten)} yet. Enter when you finished eating.`; return; }
+    const eaten = asksTime(d) && eatenOf(d) ? minuteOf(eatenOf(d)) : null;
+    if (eaten !== null && d.date === today() && eaten > minuteNow()) { d.wrong = `It isn't ${clock(eaten)} yet. Enter when you had it.`; return; }
     const whole = base(d);
     if (typeof whole === 'string') { d.wrong = whole; return; }
     // Nobody who said yes to the health question gets figures, also not in what is kept.
@@ -192,8 +194,8 @@
           <div class="three">{@render grams('Protein', 500, () => d.protein, n => { d.protein = n; })}{@render grams('Carbs', 1000, () => d.carbs, n => { d.carbs = n; })}{@render grams('Fat', 500, () => d.fat, n => { d.fat = n; })}</div>
           <p class="sm muted">{split ? 'For the whole plate, in grams.' : 'In grams, for example from the packet.'} Leave empty what you don't know.</p>{/if}{/if}{/if}
     {#if d.what === 'plan' || d.meal_id}<div class="stack" style="gap:8px"><p class="b">How much of it?</p><Choice label="How much" options={Object.entries(AMOUNTS).map(([key, [words]]) => [key as MealLog['amount'], words])} value={d.amount} pick={v => { d.amount = v; }} /></div>{/if}</section>
-  {#if asksWhen(d)}{const eat = $derived(eatingHours(d.date)!)}<section class="slab"><label class="field-l">When did you finish eating?<input type="time" value={eatenOf(d)} oninput={event => { d.eaten = event.currentTarget.value; d.wrong = ''; }} class="input" /></label>
-    <p class="sm muted">Your eating hours are {clockWords(eat.from)} to {clockWords(eat.to)}. {d.old && d.old.eaten_at == null || d.date !== today() ? 'You can leave this empty if you ate in that time.' : 'Change this if you ate earlier.'} It only changes how long your fast shows.</p></section>{/if}
+  {#if asksTime(d)}{const eat = $derived(asksWhen(d) ? eatingHours(d.date) : null)}<section class="slab"><label class="field-l">{eat ? 'When did you finish eating?' : 'When did you have it?'}<input type="time" value={eatenOf(d)} oninput={event => { d.eaten = event.currentTarget.value; d.wrong = ''; }} class="input" /></label>
+    <p class="sm muted">{#if eat}Your eating hours are {clockWords(eat.from)} to {clockWords(eat.to)}. {d.old && d.old.eaten_at == null || d.date !== today() ? 'You can leave this empty if you ate in that time.' : 'Change this if you ate earlier.'} It sets how long your fast shows, and the order of your day.{:else}It sets the order of your day. {eatenOf(d) ? 'Change it if you had it at another time.' : 'You can leave it empty if you don\'t remember.'}{/if}</p></section>{/if}
   {#if d.what !== 'skip'}{#if d.who}<section class="slab"><SwitchRow name="{d.who} had it too" about={first ? `They logged it first, so they have it in their day.` : `They can add it to their own day with one tap. They see the meal and the time${split ? ', and their part of the plate' : ', not how much you had or your calories'}.`} on={d.together} toggle={() => { d.together = !d.together; }} />
     {#if typed && d.together && !first && !quiet}<SwitchRow name="We shared one plate" about="Enter the whole plate above. {d.who}'s part is filled in for them, so they see those figures." on={d.shared} toggle={() => { d.shared = !d.shared; }} />
       {#if split}<div class="stack" style="gap:8px"><p class="b">Your part of the plate</p><Choice label="Your part of the plate" options={PARTS} value={d.share} pick={v => { d.share = v; }} />

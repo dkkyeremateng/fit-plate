@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { everyLog, logTitle, logWords, myTimes, numbers, older, total } from '../core/meals.svelte';
+  import { everyLog, logTitle, logWords, mealHours, numbers, older, total } from '../core/meals.svelte';
   import { niceDay } from '../core/store.svelte';
   import type { MealLog } from '../core/types';
   import { lower } from '../core/words';
@@ -13,7 +13,7 @@
   import LogPic from '../parts/LogPic.svelte';
   import { editLog } from './Log.svelte';
   const list = $derived(everyLog()), days = $derived([...new Set(list.map(l => l.date))].sort().reverse());
-  const rank = (l: MealLog) => myTimes().find(t => t.id === l.time_id)?.order ?? 99, on = (day: string) => list.filter(l => l.date === day).sort((a, b) => rank(a) - rank(b));
+  const hours = $derived(mealHours()), at = (l: MealLog) => l.eaten_at ?? hours[l.time_id || ''] ?? 1440, on = (day: string) => list.filter(l => l.date === day).sort((a, b) => at(a) - at(b));
 </script>
 
 {#each days as day (day)}{const these = $derived(on(day))}{const kcal = $derived(total(these, 'kcal'))}

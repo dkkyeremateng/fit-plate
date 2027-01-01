@@ -1,7 +1,8 @@
 <script lang="ts">
   // One meal: what goes on your plate, and how to cook it. With a day and a time it is the planned one, with `extra` something else they had that day, and with only an id it is from the library.
+  // `under`: the plate and the recipe alone, below what Had says about it. `size`: of the plate they had.
   import { count, fromWords, lastFrom, lowerDay, onThe, potOf, potSize, sideInPot } from '../core/cooking.svelte';
-  import { amountOf, foodOf, mealOf, potUnit, sideOf, withUnit } from '../core/food.svelte';
+  import { amountOf, foodOf, mealOf, potUnit, sideOf, withUnit, type Size } from '../core/food.svelte';
   import { canSwap, dayName, extrasOn, fullName, kitchenTimes, leftWords, logged, logTitle, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, showsPhoto, plateFor, unknownIn } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import type { Dished } from '../core/types';
@@ -14,18 +15,17 @@
   import LogPic from '../parts/LogPic.svelte';
   import { openLog } from '../sheets/Log.svelte';
   import { openPicker } from '../sheets/Picker.svelte';
-  import Detail from './Detail.svelte';
-  import Had from './Had.svelte';
+    import Had from './Had.svelte';
   import Macros from './Macros.svelte';
   import Mover from './Mover.svelte';
   import { changeFoods, insteadOf, openOwn } from './own.svelte';
   import { picked } from './picked.svelte';
   import Pie from './Pie.svelte';
   import Taste from './Taste.svelte';
-  let { day = '', time = '', extra = '', id = '', back }: { day?: string; time?: string; extra?: string; id?: string; back?: () => void } = $props();
-  const plan = $derived(day ? planned(day, time) : undefined), meal = $derived(mealOf(day ? plan?.meal_id : id)), slot = $derived(kitchenTimes().find(t => t.id === time)), mine = $derived(day ? plan?.plate : meal && plateFor(meal));
+  let { day = '', time = '', extra = '', id = '', under = false, size }: { day?: string; time?: string; extra?: string; id?: string; under?: boolean; size?: Size } = $props();
+  const plan = $derived(day ? planned(day, time) : undefined), meal = $derived(mealOf(day ? plan?.meal_id : id)), slot = $derived(kitchenTimes().find(t => t.id === time)), mine = $derived(day ? plan?.plate : meal && plateFor(meal, size));
   // Something else was logged, so that is what shows. The planned meal is still there for whoever cooks it.
-  let see = $state<'had' | 'plan' | 'recipe'>('had');
+  let see = $state<'had' | 'plan'>('had');
   const log = $derived(extra ? extrasOn(day).find(l => l.id === extra) : day ? logged(day, time) : undefined), other = $derived(!!log && (log.skipped ? !meal : !log.meal_id || log.meal_id !== plan?.meal_id)), photo = $derived(log && !other && showsPhoto(log) && pictureUrl(log)), name = $derived(data.partner?.name || ''), canLog = $derived(!!slot?.me && day <= today());
   const plates = $derived([...(mine ? [{ who: 'You', plate: mine as Dished }] : []), ...(plan?.partner_plate ? [{ who: name, plate: plan.partner_plate }] : [])]), ours = $derived(plates.length > 1), first = $derived(plates[0]);
   const sides = $derived([...new Set(plates.map(p => p.plate.side))].map(sideOf).filter(x => !!x)), pot = $derived(plates.reduce((sum, p) => sum + p.plate.scale, 0) / 2), sameSide = $derived(sides.length < 2);
@@ -55,29 +55,27 @@
 </script>
 
 {#snippet says(words: string)}{#each marked(words) as part, i (i)}{#if i % 2}<b>{part}</b>{:else}{part}{/if}{/each}{/snippet}
-{#snippet toHad()}<button type="button" onclick={() => { see = 'had'; }} class="btn quiet">See what you had</button>{/snippet}
 {#snippet portion(who: string, plate: Dished)}<div class="portion"><p class="sm">{ours ? who : who === 'You' ? 'Your portion' : who}{sameSide ? '' : `, ${sideOf(plate.side)?.short || 'no starch'}`}</p><p class="fig">{amount(plate)}</p></div>{/snippet}
 {#snippet row(food: string, words: string, much: string)}<li class="food-row"><FoodPic id={food} /><span class="grow b">{words}</span><span class="muted">{much}</span></li>{/snippet}
 
 {#snippet foods()}<button type="button" onclick={() => changeFoods(meal!, day && canSwap(day) ? { day, time } : undefined)} class="btn quiet">Change the ingredients</button>{/snippet}
 
 {#if day && (extra ? !log : !slot)}<p>This meal is no longer in your day.</p>
-{:else if log && other && see === 'recipe' && mealOf(log.meal_id)}<Detail id={log.meal_id!} back={() => { see = 'had'; }} />
-{:else if log && other && !(see === 'plan' && meal && first)}<Had {log} plan={meal && first ? fullName(meal, first.plate.side) : ''} see={what => { see = what; }} />
+{:else if log && other && !(see === 'plan' && meal && first)}<Had {log} plan={meal && first ? fullName(meal, first.plate.side) : ''} see={() => { see = 'plan'; }} />
 {:else if !meal || !first}
   <div class="empty"><Dish id="plain" /><p>Nothing in the app fits this meal yet. Choose one yourself, or change your eating plan or foods to avoid.</p>{#if day && canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn">Choose a meal</button>{/if}</div>
 {:else}
-  <section class="meal-top">{#if photo}<img src={photo} alt="Your picture of {log!.name}" class="log-photo" />{:else if log?.photo && !other && !log.skipped}<LogPic {log} look="huge" />{:else}<Dish id={meal.id} look="huge" />{/if}
+  {#if !under}<section class="meal-top">{#if photo}<img src={photo} alt="Your picture of {log!.name}" class="log-photo" />{:else if log?.photo && !other && !log.skipped}<LogPic {log} look="huge" />{:else}<Dish id={meal.id} look="huge" />{/if}
     <div class="mt-words">{#if day}<p class="at">{dayName(day)}, {lower(slot!.name)}{mine ? '' : ` for ${name}`}</p>{/if}<h2>{fullName(meal, first.plate.side)}</h2>
       <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal on your plate,{' '}{/if}{#if from}{from}{:else}{leftWords(meal.minutes)} to make{/if}</p></div>
-    {#if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{:else if back}<button type="button" onclick={back} class="btn glass">See what you had</button>{/if}
-  </section>
+    {#if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{/if}
+  </section>{/if}
   {#if log?.skipped}<p class="note info">You skipped this meal, so nothing from it is counted.</p>{/if}
-  {#if log && other}<p class="note info">You had {logTitle(log)} instead.</p>{@render toHad()}{/if}
-  {#if problem && (mine || !day)}<p class="note">{misfitWords(problem)}</p>{/if}
+  {#if log && other}<p class="note info">You had {logTitle(log)} instead.</p><button type="button" onclick={() => { see = 'had'; }} class="btn quiet">See what you had</button>{/if}
+  {#if problem && !under && (mine || !day)}<p class="note">{misfitWords(problem)}</p>{/if}
   <section class="meal-in">
     {#if log && !other && !log.skipped}<LogDraw {log} />{/if}
-    {#if known && mine}<Macros plate={mine} />{:else if numbers() && unknown}<p class="note">We don't know the food values of {unknown}, so this meal shows no calories or protein. If you know them, tap "Change this meal" and then the food.</p>{/if}
+    {#if under}{:else if known && mine}<Macros plate={mine} />{:else if numbers() && unknown}<p class="note">We don't know the food values of {unknown}, so this meal shows no calories or protein. If you know them, tap "Change this meal" and then the food.</p>{/if}
     <Choice label="View" options={[['plate', 'Plate'], ['cook', 'Cook']]} value={picked.view} pick={v => { picked.view = v; }} />
     {#if theirs}<p class="note info">{day ? 'After this, the' : 'The'} app plans <b>{theirs.short_name}</b> instead of this one.</p>{/if}
     {#if picked.view === 'plate'}

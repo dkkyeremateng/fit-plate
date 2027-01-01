@@ -212,6 +212,15 @@ export function mealHours(day = ''): Record<string, number> {
   for (let i = list.length - 1; i >= 0; i--) list[i].at = Math.min(list[i].at, i === list.length - 1 ? hi : list[i + 1].at - gap);
   return Object.fromEntries(list.map(x => [x.id, Math.round(x.at / 15) * 15]));
 }
+// When they had each meal and everything extra of a day, by the id of its time or its log, and the usual hour where nobody said. An extra without
+// a time comes after the last meal that was logged.
+export function timesOf(day: string): Record<string, number> {
+  const hours = mealHours(day), at = Object.fromEntries(kitchenTimes().map(t => [t.id, usualAt(t)]));
+  for (const t of myTimes()) at[t.id] = logged(day, t.id)?.eaten_at ?? hours[t.id];
+  const last = Math.max(540, ...myTimes().filter(t => logged(day, t.id)).map(t => at[t.id]));
+  extrasOn(day).forEach((log, i) => { at[log.id] = log.eaten_at ?? last + 20 + i * 10; });
+  return at;
+}
 export function lowWeight() {
   const cm = data.meals && settings().height_cm, kg = trend(myDays()?.weight || []).kg;
   return !!cm && !!kg && kg / (cm / 100) ** 2 < 18.5;
