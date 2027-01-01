@@ -3428,7 +3428,7 @@ components:
     Meal:
       type: object
       description: A recipe for two servings.
-      required: [id, name, short_name, suits, side, minutes, oil, tip, veg, protein, ingredients, steps, base]
+      required: [id, name, short_name, suits, side, minutes, oil, tip, veg, protein, ingredients, steps, base, plans]
       properties:
         id: { type: string }
         name: { type: string, description: '`{side}` is where the title of the side goes.' }
@@ -3455,6 +3455,17 @@ components:
         shared: { type: boolean, description: 'Someone added it, and it was checked for everyone.' }
         look: { type: string, description: 'For a `shared` meal: the meal in the app whose drawing it has.' }
         base: { $ref: '#/components/schemas/Figures' }
+        plans:
+          type: array
+          description: |
+            The ways of eating it suits, worked out from its foods, whoever asks. `misfit` in `GET /v1/meals` says if it suits this person, with the foods they avoid and all their plans together.
+            Don't show the ones with `health_check` to someone with a yes to the health question.
+          items:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string, description: One of `eating_plans`. }
+              with: { type: string, enum: [small, avocado], description: 'It only suits that way. small: in a smaller portion. avocado: with avocado instead of its starch.' }
     Body:
       type: object
       required: [sex, birth_year, height_cm, weight_kg, activity, weight_goal]

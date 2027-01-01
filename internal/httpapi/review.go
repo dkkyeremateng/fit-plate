@@ -183,7 +183,7 @@ func checkFood(l, now *meals.Library, f meals.OwnFood) checkFoodReply {
 
 func checkMeal(l, now *meals.Library, m meals.OwnMeal) *checkMealReply {
 	meal, _ := now.Find(m.ID)
-	out := &checkMealReply{mealReply{meal, replyNutrition(meal.Base())}, m, []alikeReply{}}
+	out := &checkMealReply{replyMeal(meal), m, []alikeReply{}}
 	for _, id := range l.AlikeMeals(m) {
 		x, _ := l.Find(id)
 		out.Alike = append(out.Alike, alikeReply{id, x.ShortName})

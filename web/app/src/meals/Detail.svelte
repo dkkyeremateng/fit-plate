@@ -22,6 +22,7 @@
   import { canDescribe, changeFoods, describe, insteadOf, openOwn } from './own.svelte';
   import { picked } from './picked.svelte';
   import Pie from './Pie.svelte';
+  import Suits from './Suits.svelte';
   import Taste from './Taste.svelte';
   let { day = '', time = '', extra = '', id = '', under = false, size }: { day?: string; time?: string; extra?: string; id?: string; under?: boolean; size?: Size } = $props();
   const plan = $derived(day ? planned(day, time) : undefined), meal = $derived(mealOf(day ? plan?.meal_id : id)), slot = $derived(kitchenTimes().find(t => t.id === time)), mine = $derived(day ? plan?.plate : meal && plateFor(meal, size));
@@ -112,6 +113,7 @@
         {#if frozen}<li>In the freezer: {plural(frozen, 'meal')}, each in its own box.</li>{/if}
         {#if hasFood('lettuce', 'cucumber', 'avocado')}<li>Cut the salad when you eat. It doesn't keep.</li>{/if}</ul></div>{/if}
     {/if}
+    {#if !under}<Suits {meal} />{/if}
     {#if meal.tip}<p class="note info"><b>Tip:</b> {meal.tip}</p>{/if}
     {#if meal.shared}<p class="sm muted">Someone who uses the app added this meal. It was checked before everyone got it.</p>{/if}
     {#if data.meals?.tastes && !meal.only_chosen}<Taste {meal} />{/if}

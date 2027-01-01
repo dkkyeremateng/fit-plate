@@ -46,7 +46,7 @@ func replyOwn(u store.User, t *store.Table) ownReply {
 	for _, typed := range t.Own.Meals {
 		m, _ := t.Library.Find(typed.ID)
 		p := t.Photos[typed.ID]
-		out.Meals = append(out.Meals, ownMealReply{mealReply{m, replyNutrition(m.Base())}, typed, orNil(p.Tag), p.Drawn, p.Drawing, replyAsk(u, t, typed.ID)})
+		out.Meals = append(out.Meals, ownMealReply{replyMeal(m), typed, orNil(p.Tag), p.Drawn, p.Drawing, replyAsk(u, t, typed.ID)})
 	}
 	return out
 }

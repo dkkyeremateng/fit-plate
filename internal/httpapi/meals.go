@@ -51,7 +51,12 @@ func replyNutrition(n meals.Nutrition) nutritionReply {
 
 type mealReply struct {
 	meals.Meal
-	Base nutritionReply `json:"base"`
+	Base  nutritionReply `json:"base"`
+	Plans []meals.Fit    `json:"plans"` // the ways of eating it suits
+}
+
+func replyMeal(m meals.Meal) mealReply {
+	return mealReply{m, replyNutrition(m.Base()), meals.PlansFor(m)}
 }
 
 // foodBody is the library as everyone gets it, made again when something was added for everyone.
@@ -72,7 +77,7 @@ func newFoodBody(l *meals.Library) *foodBody {
 		Fasts []meals.Fast       `json:"fasts"`
 	}{l.Foods, l.Sides, l.Avoid, nil, meals.EatingPlans(), meals.UsualTimes(), meals.Fasts()}
 	for _, m := range l.Meals {
-		out.Meals = append(out.Meals, mealReply{m, replyNutrition(m.Base())})
+		out.Meals = append(out.Meals, replyMeal(m))
 	}
 	raw, err := json.Marshal(out)
 	if err != nil {

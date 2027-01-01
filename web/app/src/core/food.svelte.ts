@@ -26,6 +26,7 @@ export interface Meal {
   shared?: boolean; look?: string; // someone added it, and it was checked for everyone. look: the meal of ours whose drawing it has
   ahead?: number; freezes?: boolean; side_ahead?: boolean; // days it lasts in the fridge with the day it is cooked, if it can be frozen, and if its side cooks with it
   plate?: PlatePart[]; // for a meal someone added: what is on the plate, in words
+  plans?: { id: string; with?: 'small' | 'avocado' }[]; // the ways of eating it suits, and how. Not in an answer kept from before it said so
   unknown?: string[]; // foods in it whose values nobody knows, so its figures are too low
 }
 export interface EatingPlan { id: string; name: string; about: string; carbs_g: number; vegetarian: boolean; health_check: boolean; under_65: boolean }

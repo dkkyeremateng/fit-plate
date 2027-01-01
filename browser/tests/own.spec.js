@@ -414,3 +414,33 @@ test('what is on the plate can be said in their own words', async ({ ama, kofi, 
   await expect(sheet(page).locator('.served')).toContainText(/Protein\s*Smoked mackerel/);
   expect((await meals(kofi)).own.meals[0].typed.plate).toEqual([{ part: 'starch', words: 'A soft ball of banku', quarters: 3 }, { part: 'veg', words: 'Okro stew with smoked mackerel', quarters: 1 }]);
 });
+
+test('every meal says which eating plans it suits, also their own, and the list can show one plan', async ({ ama, open }) => {
+  const add = (name, foods) => ama.api('PUT', `/v1/kitchen/meals/${randomUUID()}`, { name, suits: 'main', serves: 2, steps: ['Fry it.'], minutes: 40, planned: false, foods });
+  await add('Fried yam and chicken', [{ food: 'chicken', amount: 350 }, { food: 'yam', amount: 1 }, { food: 'cooking_oil', amount: 6 }]);
+  await add('Chicken and cabbage', [{ food: 'chicken', amount: 350 }, { food: 'cabbage', amount: 0.5 }]);
+  const page = await open(ama), library = page.locator('.library').filter({ visible: true }), suits = page.locator('.suits').filter({ visible: true }), meal = name => library.getByRole('button', { name });
+  await tab(page, 'Meals');
+  await allMeals(page);
+  await meal(/^Fried yam and chicken/).click();
+  await expect(suits.getByRole('listitem')).toHaveText(['Balanced', 'High protein']);
+  await back(page);
+  await meal(/^Charcoal Grilled Tilapia/).click();
+  await expect(suits.getByRole('listitem')).toHaveText(['Balanced', 'High protein', 'Low carb, with a small portion of banku', 'Keto, with avocado instead of banku']);
+  await back(page);
+  const only = library.getByRole('group', { name: 'Only meals for an eating plan' });
+  await only.getByRole('button', { name: 'Keto' }).click();
+  await expect(meal(/^Chicken and cabbage/)).toBeVisible();
+  await expect(meal(/^Fried yam and chicken/)).toHaveCount(0);
+  await expect(library).toContainText(/\d+ meals\. Open one/);
+  await only.getByRole('button', { name: 'All' }).click();
+  await expect(meal(/^Fried yam and chicken/)).toBeVisible();
+  // Not for everyone with a health condition.
+  await ama.api('PATCH', '/v1/meals/settings', { health_condition: true });
+  await page.reload();
+  await tab(page, 'Meals');
+  await allMeals(page);
+  await expect(only.getByRole('button')).toHaveText(['All', 'Vegetarian']);
+  await meal(/^Chicken and cabbage/).click();
+  await expect(suits.getByRole('listitem')).toHaveText(['Balanced']);
+});

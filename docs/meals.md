@@ -23,6 +23,8 @@ Nobody starts on a made-up target: without one, meals are standard portions for 
 **The weekly check-in** compares two weekly averages with three weigh-ins each, and suggests 100 or 200 kcal. Nobody has tested those steps. It never cuts to more than 750 kcal under what someone uses.
 It asks people to see a clinician after losing over 1 kg a week twice running, or 5% in half a year without wanting to.
 
+**Which plans a meal suits.** The app works this out for every meal, its own and the ones people add, from the same rules as the planner: no meat or fish for vegetarian, at least 25 g of protein before the starch for high protein (15 g at breakfast, and 10 g for a snack to be called that), and for low carb and keto the carbs in the smallest portion the app gives. It says so when that takes a small portion, or avocado in place of the starch. Where a food value isn't known, only balanced and vegetarian are named. Someone with a yes to the health question doesn't see low carb, keto or high protein.
+
 **Low carb** is up to 100 g and **keto** up to 30 g a day, within what British dietitians call by those names [12]. Keto doesn't follow Ghana's guidelines [13], and the app says so.
 
 **Fasting** for 12, 14 or 16 hours works about as well as eating less in other ways [14]. 20 hours did no better than 18 in one trial [15], so it carries a warning and doesn't go with losing weight, low carb or keto.

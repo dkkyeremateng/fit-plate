@@ -413,3 +413,39 @@ func (e Eater) misfit(m Meal, p EatingPlan) Misfit {
 	}
 	return Misfit{}
 }
+
+// Fit is a way of eating that a meal suits, and how.
+type Fit struct {
+	ID   string `json:"id"`
+	With string `json:"with,omitempty"` // Small or InPlace, when it only suits that way
+}
+
+// How a meal suits a plan that limits carbs.
+const (
+	Small   = "small"   // in a smaller portion than someone without a plan gets
+	InPlace = "avocado" // with the side of the plan instead of its starch
+)
+
+// snackProtein is the least a snack has to be called high in protein. Main meals and breakfasts have the limits of the plan.
+const snackProtein = 10
+
+// PlansFor lists the ways of eating a meal suits, worked out from what is in it and the portions the app gives. Every meal is
+// Balanced. Without all its food values nobody can say if it suits a plan that counts protein or carbs.
+func PlansFor(m Meal) []Fit {
+	out := []Fit{}
+	for _, p := range eatingPlans {
+		if (Eater{}).misfit(m, p).Why != "" || p.MealProtein > 0 && m.Suits[0] == Snack && math.Round(m.Base().Protein) < snackProtein {
+			continue
+		}
+		fit := Fit{ID: p.ID}
+		switch {
+		case p.Carbs == 0:
+		case p.Side != "" && m.Side != "" && m.Side != p.Side:
+			fit.With = InPlace
+		case float64((Eater{}).PlateFor(m, (Eater{}).TimeOf(m.Suits[0])).Carbs) > p.carbLimit(m):
+			fit.With = Small
+		}
+		out = append(out, fit)
+	}
+	return out
+}

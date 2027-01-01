@@ -257,3 +257,41 @@ func TestInsteadOfOurs(t *testing.T) {
 		t.Errorf("at other times than ours: %v", got.Suits)
 	}
 }
+
+func TestPlansFor(t *testing.T) {
+	said := func(m Meal) (out []string) {
+		for _, f := range PlansFor(m) {
+			out = append(out, strings.TrimSuffix(f.ID+" "+f.With, " "))
+		}
+		return out
+	}
+	own := OwnFood{ID: "x", Name: "Something", Category: Proteins, Count: "one", Has: []string{}, Keep: &Keeping{"fridge", 7}}
+	l := BuiltIn().With(Own{Foods: []OwnFood{own}, Meals: []OwnMeal{
+		{ID: "fried", Name: "Fried yam and chicken", Suits: Main, Serves: 2, Minutes: 45, Foods: []Amount{{"chicken", 350}, {"yam", 1}, {"cooking_oil", 6}}},
+		{ID: "bowl", Name: "Chicken and cabbage", Suits: Main, Serves: 2, Minutes: 30, Foods: []Amount{{"chicken", 350}, {"cabbage", 0.5}}},
+		{ID: "odd", Name: "Something else", Suits: Main, Serves: 2, Minutes: 30, Foods: []Amount{{"x", 2}, {"tomatoes", 2}}},
+	}})
+	for id, want := range map[string][]string{
+		"grilled_tilapia": {"balanced", "protein", "lowcarb small", "keto avocado"},
+		"red_red":         {"balanced", "protein", "vegetarian"},
+		"fruit_cup":       {"balanced", "lowcarb small", "vegetarian"}, // suits high protein weeks, and isn't high in protein
+		"boiled_eggs":     {"balanced", "protein", "lowcarb", "keto", "vegetarian"},
+		"fried":           {"balanced", "protein"},
+		"bowl":            {"balanced", "protein", "lowcarb", "keto"},
+		"odd":             {"balanced", "vegetarian"}, // nobody knows what is in it, apart from no meat
+	} {
+		m, _ := l.Find(id)
+		if got := said(m); !slices.Equal(got, want) {
+			t.Errorf("%s suits %q, want %q", id, got, want)
+		}
+	}
+	// What it says is what the planner goes by.
+	for _, m := range BuiltIn().Meals {
+		for _, p := range EatingPlans() {
+			says := slices.ContainsFunc(PlansFor(m), func(f Fit) bool { return f.ID == p.ID })
+			if fits := (Eater{Plans: []string{p.ID}}).Misfit(m).Why == ""; says && !fits || !says && fits && !(p.ID == "protein" && m.Suits[0] == Snack) {
+				t.Errorf("%s: says %v for %s, and the planner %v", m.ID, says, p.ID, fits)
+			}
+		}
+	}
+}
