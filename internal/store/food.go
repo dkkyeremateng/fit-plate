@@ -113,7 +113,13 @@ func (t *Table) week(monday string) meals.Days {
 
 // Order is what planning a week takes.
 func (t *Table) Order(monday string, keep meals.Keep) meals.Order {
-	return meals.Order{Library: t.Library, Monday: monday, Today: t.Today, Now: t.week(monday), Before: t.week(training.AddDays(monday, -7)), Eaters: t.Eaters(), Leads: t.Me.UserID, Keep: keep, Turn: t.Turns[monday], Seed: t.Kitchen,
+	rest := meals.Days{}
+	for day, all := range t.Plan {
+		if t.shops.Fewer && day >= training.Monday(t.Today) && training.Monday(day) != monday {
+			rest[day] = all
+		}
+	}
+	return meals.Order{Fewer: t.shops.Fewer, Rest: rest, Library: t.Library, Monday: monday, Today: t.Today, Now: t.week(monday), Before: t.week(training.AddDays(monday, -7)), Eaters: t.Eaters(), Leads: t.Me.UserID, Keep: keep, Turn: t.Turns[monday], Seed: t.Kitchen,
 		Cooking: t.Cooking, Cooked: t.Cooked, Was: t.was, Had: t.logged(), Eaten: t.eaten()}
 }
 
@@ -217,6 +223,18 @@ func (t *Table) SetCooking(c meals.Cooking) {
 		}
 	}
 	t.settle()
+}
+
+// clearAhead empties the days after today, for planning them again. What is logged or cooked already stays.
+func (t *Table) clearAhead() {
+	for day, all := range t.Plan {
+		for time := range all {
+			if day > t.Today && len(t.had[[2]string{day, time}]) == 0 && !t.isCooked(day, time) {
+				delete(all, time)
+				t.forget(day, time)
+			}
+		}
+	}
 }
 
 // settle makes the plan whole after a change: what is empty gets planned, and every pot gets the days it feeds.

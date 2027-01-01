@@ -221,6 +221,33 @@ test('a row says how to buy it, and the cupboard is only said once', async ({ am
   await expect(stall(page, 'Starches').locator('.type-h').first()).toContainText('Keep these in the cupboard');
 });
 
+test('fewer different foods: asks first, plans the coming days again, and the list gets shorter', async ({ ama, open }) => {
+  await ama.api('PATCH', '/v1/market', { shop_for: 'month' });
+  const plan = async () => (await ama.api('GET', '/v1/meals')).weeks.flatMap(w => w.days), rows = async () => (await lists(ama)).month.rows.length;
+  const page = await open(ama), before = await rows(), was = await plan(), today = (await ama.api('GET', '/v1/meals')).today, toggle = page.getByRole('switch', { name: /^Fewer different foods/ });
+  await tab(page, 'Market');
+  await tap(page, 'Cooking and shopping');
+  await toggle.click();
+  await expect(question(page)).toContainText('the app picks other meals from tomorrow on');
+  await question(page).getByRole('button', { name: 'Not now' }).click();
+  await expect(toggle).not.toBeChecked();
+  expect(await plan()).toEqual(was);
+  await toggle.click();
+  await question(page).getByRole('button', { name: 'Plan them again' }).click();
+  await says(page, 'Your meals share more foods now');
+  await expect(toggle).toBeChecked();
+  const now = await plan(), after = await rows(), on = days => days.find(d => d.date === today).meals.map(m => m.meal_id);
+  expect(after).toBeLessThan(before);
+  expect(on(now)).toEqual(on(was));
+  await tap(page, 'Done');
+  await expect(page.locator('#page-title')).toHaveText(`${after} things left to buy`);
+  // Off again changes nothing that is planned.
+  await tap(page, 'Cooking and shopping');
+  await toggle.click();
+  await says(page, 'New weeks get more different foods again');
+  expect(await plan()).toEqual(now);
+});
+
 test('people say how long food lasts in their kitchen, and what basics they buy', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Market');

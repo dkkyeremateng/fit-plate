@@ -1627,11 +1627,11 @@ paths:
     patch:
       tags: [Market]
       operationId: setMarket
-      summary: Say how often the kitchen shops, and if it has a freezer
-      description: Send only what changes. Both people in a shared kitchen see it.
+      summary: Say how often the kitchen shops, if it has a freezer, and if its meals should share more foods
+      description: Send only what changes. Turning `fewer_foods` on plans the days after today again. Meals that are logged or cooked stay. Both people in a shared kitchen see it.
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, additionalProperties: false, properties: { has_freezer: { type: boolean }, shop_for: { $ref: '#/components/schemas/ShopFor' } } } } }
+        content: { application/json: { schema: { type: object, additionalProperties: false, properties: { has_freezer: { type: boolean }, shop_for: { $ref: '#/components/schemas/ShopFor' }, fewer_foods: { type: boolean } } } } }
       responses:
         '200': { $ref: '#/components/responses/Market' }
         default: { $ref: '#/components/responses/Problem' }
@@ -3015,12 +3015,13 @@ components:
       description: 'How often the kitchen shops. With `week`, show the lists `week` and `next`. With `two` or `month`, show only that one: the fresh things for each week are on it.'
     Market:
       type: object
-      required: [today, shared, has_freezer, shop_for, lists, keeps, basics, never, home]
+      required: [today, shared, has_freezer, shop_for, fewer_foods, lists, keeps, basics, never, home]
       properties:
         today: { type: string, format: date }
         shared: { type: boolean, description: Two people have this list. }
         has_freezer: { type: boolean }
         shop_for: { $ref: '#/components/schemas/ShopFor' }
+        fewer_foods: { type: boolean, description: 'The planned meals share more of the same foods, so there are fewer different things to buy.' }
         lists:
           type: array
           description: 'Always four: this week from today to Sunday, next week, two weeks and a month (28 days).'

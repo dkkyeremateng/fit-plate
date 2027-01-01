@@ -39,6 +39,8 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **Meals someone wants more often, or never.** For each meal in the library someone can say so. More often brings it back in most weeks, still with a day in between. Never means the app doesn't pick it, and everyone can still choose it. In a shared kitchen what either person never wants isn't planned when both eat. Two meals always stay for each meal time. Skipping or swapping a meal is never read as not liking it.
 
+**Fewer different foods.** A kitchen can ask for this, for a shorter market list. Every food that no other planned meal uses then counts against a meal two and a half times as much, the dry ones too, and the other weeks of the shop are looked at as well. In 24 made-up kitchens that cook every day, a month went from 74 different foods to 50, in 31 different meals instead of 41. No meal is there more than twice a week. Turning it on plans the days after today again. Turning it off changes nothing until a new week is planned.
+
 ## Food
 
 - Food figures come from the FAO/INFOODS table [17] and, for a few foods, the US food database and published studies. They are estimates, and depend on how someone cooks.

@@ -106,12 +106,13 @@ func replyMarket(w http.ResponseWriter, r *http.Request, m *market.Market) error
 		Shared  bool         `json:"shared"`
 		Freezer bool         `json:"has_freezer"`
 		ShopFor string       `json:"shop_for"`
+		Fewer   bool         `json:"fewer_foods"`
 		Lists   []marketList `json:"lists"`
 		Keeps   []keepReply  `json:"keeps"`
 		Basics  []basicReply `json:"basics"`
 		Never   []string     `json:"never"`
 		Home    []homeReply  `json:"home"`
-	}{Today: m.Today, Shared: len(m.Eaters) > 1, Freezer: m.Freezer, ShopFor: m.ShopFor(), Keeps: []keepReply{}, Basics: []basicReply{}, Never: m.Never(), Home: []homeReply{}}
+	}{Today: m.Today, Shared: len(m.Eaters) > 1, Freezer: m.Freezer, ShopFor: m.ShopFor(), Fewer: m.Fewer, Keeps: []keepReply{}, Basics: []basicReply{}, Never: m.Never(), Home: []homeReply{}}
 	for _, l := range m.Lists() {
 		list := marketList{ID: l.ID, TickList: l.TickList, From: l.From, To: l.To, Started: orNil(l.Started), RanOut: orNil(l.RanOut), Rows: []marketRow{}, Covered: append([]string{}, l.Covered...), By: append([]string{}, l.By...), Short: orNil(l.Short), Home: append([]string{}, l.Home...)}
 		if l.Days > 0 {
@@ -171,6 +172,7 @@ func (s *server) setMarket(w http.ResponseWriter, r *http.Request, u store.User)
 	var in struct {
 		Freezer *bool   `json:"has_freezer"`
 		ShopFor *string `json:"shop_for"`
+		Fewer   *bool   `json:"fewer_foods"`
 	}
 	if err := read(r, &in); err != nil {
 		return err
@@ -181,6 +183,9 @@ func (s *server) setMarket(w http.ResponseWriter, r *http.Request, u store.User)
 	return s.changeMarket(w, r, u, func(m *market.Market) error {
 		if in.Freezer != nil {
 			m.Freezer = *in.Freezer
+		}
+		if in.Fewer != nil {
+			m.Fewer = *in.Fewer
 		}
 		if in.ShopFor != nil {
 			m.ShopEvery(*in.ShopFor)

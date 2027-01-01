@@ -113,9 +113,12 @@ func (s *Store) changeMarket(ctx context.Context, userID, today string, change f
 		if err := saveMarket(ctx, tx, kitchen, m); err != nil {
 			return err
 		}
-		lost, was := t.Freezer && !m.Freezer, len(t.Mondays())
-		if t.shops = m.State; !lost && len(t.Mondays()) == was {
+		lost, fewer, was := t.Freezer && !m.Freezer, m.Fewer && !t.shops.Fewer, len(t.Mondays())
+		if t.shops = m.State; !lost && !fewer && len(t.Mondays()) == was {
 			return nil
+		}
+		if fewer { // the other way round nothing changes until a new week is planned
+			t.clearAhead()
 		}
 		// Without a freezer nobody can cook for a whole week, and what was in it is gone.
 		if t.Freezer = m.Freezer; lost && t.Cooking.Every == meals.Weekly {

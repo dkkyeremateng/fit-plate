@@ -106,8 +106,9 @@ type Extra struct {
 // State is what a kitchen remembers. The lists themselves are worked out each time.
 type State struct {
 	Freezer bool                       `json:"freezer,omitempty"`
-	Shop    string                     `json:"shop,omitempty"` // how often they shop: two or month. Empty is every week
-	Seen    string                     `json:"seen,omitempty"` // the last Monday the lists moved on
+	Fewer   bool                       `json:"fewer,omitempty"` // plan meals that share more of the same foods
+	Shop    string                     `json:"shop,omitempty"`  // how often they shop: two or month. Empty is every week
+	Seen    string                     `json:"seen,omitempty"`  // the last Monday the lists moved on
 	Weeks   map[string]map[string]Tick `json:"weeks,omitempty"`
 	Shops   map[string]*Shop           `json:"shops,omitempty"`
 	Keeps   map[string]*Own            `json:"keeps,omitempty"`

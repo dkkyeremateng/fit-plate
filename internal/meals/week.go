@@ -41,6 +41,8 @@ type Order struct {
 	Keep    Keep
 	Turn    int    // goes up with every new plan, so other meals get their turn
 	Seed    string // so two kitchens don't get the same week
+	Fewer   bool   // they want to buy fewer different foods
+	Rest    Days   // for that: what is planned in the other weeks
 
 	Cooking Cooking
 	Cooked  Days               // the day each meal of these weeks was cooked, where that was another day
@@ -89,6 +91,7 @@ const (
 	costSameFood  = 2.0  // the day has that fish, meat or beans already
 	costAgain     = 12.0 // it was planned here before
 	costNewFood   = 1.2  // one more thing to buy
+	costFewer     = 3.0  // the same, for who wants to buy fewer different foods
 	costOffBy     = 60.0 // this many kcal away from the share of the day counts as one
 	costMore      = -8.0 // someone wants it more often
 	costMood      = 14.0 // how far one week's favourites differ from the next
@@ -141,6 +144,15 @@ func Plan(o Order) Days {
 	}
 	for _, t := range KitchenTimes(o.Eaters) {
 		p.slots = append(p.slots, slot{t, p.pool(t)})
+	}
+	if o.Fewer {
+		for _, all := range o.Rest {
+			for _, id := range all {
+				if m, ok := o.Library.Find(id); ok {
+					p.buy(m)
+				}
+			}
+		}
 	}
 	days := Week(o.Monday)
 	for _, day := range days {
@@ -345,13 +357,13 @@ func (p *planner) buy(m Meal) {
 	}
 }
 
-// extra is what a meal adds to the market list. What keeps for weeks hardly counts.
+// extra is what a meal adds to the market list. What keeps for weeks hardly counts, unless they want to buy fewer different foods.
 func (p *planner) extra(m Meal) float64 {
 	var sum float64
 	for _, f := range m.allFoods(p.plans[p.Eaters[0].ID].sideFor(m)) {
 		switch {
 		case p.basket[f]:
-		case p.Library.food[f].Keep.Days >= 14:
+		case p.Library.food[f].Keep.Days >= 14 && !p.Fewer:
 			sum += 0.5
 		default:
 			sum++
@@ -424,6 +436,10 @@ func (p *planner) day(day string, near map[string]bool) map[string]string {
 		limits = append(limits, l)
 	}
 	// What each meal costs here, whatever else the day has.
+	newFood := costNewFood
+	if p.Fewer {
+		newFood = costFewer
+	}
 	costs, floor := make([][]choice, len(order)), make([]float64, len(order)+1)
 	for n := len(order) - 1; n >= 0; n-- {
 		s := order[n]
@@ -431,7 +447,7 @@ func (p *planner) day(day string, near map[string]bool) map[string]string {
 		open := p.openPot(day, s)
 		var least float64
 		for _, m := range options[n] {
-			cost := float64(p.uses[m.ID])*costUsed + float64(max(0, p.uses[m.ID]-1))*costThird + p.off(m, s.KitchenTime) + p.extra(m)*costNewFood + chance("mood", p.turn, m.ID)*costMood + chance(p.turn, m.ID, day, s.ID)*costChance
+			cost := float64(p.uses[m.ID])*costUsed + float64(max(0, p.uses[m.ID]-1))*costThird + p.off(m, s.KitchenTime) + p.extra(m)*newFood + chance("mood", p.turn, m.ID)*costMood + chance(p.turn, m.ID, day, s.ID)*costChance
 			if keepIt && now.ID == m.ID {
 				cost += keepWhatIsNow
 			}

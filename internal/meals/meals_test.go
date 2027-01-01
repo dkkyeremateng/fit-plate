@@ -456,6 +456,46 @@ func TestVariety(t *testing.T) {
 	}
 }
 
+// Who wants fewer different foods buys far fewer in a month, and still doesn't eat the same few meals.
+func TestFewerFoods(t *testing.T) {
+	month := func(seed string, fewer bool) (foods, different int) {
+		l, all, buys, uses := BuiltIn(), Days{}, map[string]bool{}, map[string]int{}
+		for w := range 4 {
+			start := training.AddDays(monday, 7*w)
+			o := Order{Library: l, Monday: start, Today: monday, Before: Days{}, Eaters: []Eater{eater("a", 1500, times("breakfast", "lunch", "dinner"))}, Leads: "a", Turn: w, Seed: seed, Fewer: fewer, Rest: all}
+			for _, day := range Week(training.AddDays(start, -7)) {
+				o.Before[day] = all[day]
+			}
+			week := map[string]int{}
+			for day, planned := range Plan(o) {
+				all[day] = planned
+				for _, id := range planned {
+					if week[id]++; week[id] > 2 {
+						t.Errorf("%s: %s is there %d times in a week", seed, id, week[id])
+					}
+					m, _ := l.Find(id)
+					for _, f := range m.allFoods(Combine(nil).sideFor(m)) {
+						buys[f] = true
+					}
+					uses[id]++
+				}
+			}
+		}
+		return len(buys), len(uses)
+	}
+	var usual, less int
+	for _, seed := range []string{"a", "b", "c", "d", "e", "f"} {
+		before, _ := month(seed, false)
+		after, different := month(seed, true)
+		if usual, less = usual+before, less+after; after >= before || different < 20 {
+			t.Errorf("%s: %d foods instead of %d, in %d different meals", seed, after, before, different)
+		}
+	}
+	if float64(less) > 0.8*float64(usual) {
+		t.Errorf("%d foods instead of %d", less, usual)
+	}
+}
+
 // A meal someone wants more often is there in most weeks, but still not every day. One they left out never comes.
 func TestTastes(t *testing.T) {
 	for _, every := range []int{1, 3} {

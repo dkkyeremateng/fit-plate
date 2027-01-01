@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 )
@@ -280,6 +281,37 @@ func TestJoiningBringsTheirChoices(t *testing.T) {
 	if row := both.row("week", testID(1)); row == nil {
 		t.Error("the spice he buys every 4 weeks is gone")
 	}
+}
+
+// Fewer different foods: the coming days are planned again, and what is logged or for today stays.
+func TestFewerFoods(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-04T09:00:00Z")
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	a.link(ama, kofi, true)
+	ama.want(200, "PUT", "/v1/kitchen/ask", nil)
+	kofi.want(200, "POST", "/v1/kitchen/join", nil)
+	ama.want(200, "PATCH", "/v1/market", obj{"shop_for": "month"})
+	same(t, "as usual to start with", ama.market().get("fewer_foods"), false)
+	days := func(p person) []string { return p.meals().names() }
+	rows := func(got answer) int { return len(got.marketList("month")["rows"].([]any)) }
+	before, was := days(ama), rows(ama.market())
+	got := ama.want(200, "PATCH", "/v1/market", obj{"fewer_foods": true})
+	same(t, "on", got.get("fewer_foods"), true)
+	same(t, "for both", kofi.market().get("fewer_foods"), true)
+	if now := rows(got); now >= was {
+		t.Errorf("%d things to buy, and %d before", now, was)
+	}
+	after := days(ama)
+	same(t, "one plan", days(kofi), after)
+	same(t, "as many meals", len(after), len(before))
+	if slices.Equal(before, after) {
+		t.Error("nothing was planned again")
+	}
+	same(t, "today stays", after[:3], before[:3])
+	ama.want(200, "PATCH", "/v1/market", obj{"fewer_foods": true})
+	ama.want(200, "PATCH", "/v1/market", obj{"fewer_foods": false})
+	same(t, "the same plan", days(ama), after)
 }
 
 // Who shops for longer gets all of those weeks planned, so the list has what they really eat.

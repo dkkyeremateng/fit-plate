@@ -52,6 +52,16 @@ export const canChangePot = (day: string, time: string) => { const p = potOf(day
 
 export const setCooking = (every: number, from: string | null) => change('PUT', '/v1/kitchen/cooking', { every, from }, every === 1 ? `${shared() ? 'You both' : 'You'} cook every day again` : 'Saved. Your meals follow');
 
+// Meals that share their foods have to be chosen together, so turning it on plans the coming days again. `both`: who else eats from it.
+export function flipFewer(both: string) {
+  const more = !data.market!.fewer_foods, save = (words: string) => changeMarket('PATCH', '', { fewer_foods: more }, words);
+  if (!more) { save('New weeks get more different foods again'); return; }
+  const big = data.market!.lists.some(l => l.started_on);
+  ask({
+    title: 'Plan your meals again?', body: `To share more foods, the app picks other meals from tomorrow on${both}. Meals you chose yourself change too. Meals you've logged or cooked stay.${big ? ' You have started a bigger shop, so you may need other things than you bought.' : ''}`, yes: 'Plan them again', no: 'Not now',
+    async onYes() { if (await save('Your meals share more foods now')) send('GET', '/v1/meals').catch(() => { data.stale = true; }); }
+  });
+}
 // Cooking once a week needs the freezer, so the meals change when it goes.
 export function flipFreezer() {
   const has = !data.market!.has_freezer, save = () => changeMarket('PATCH', '', { has_freezer: has });

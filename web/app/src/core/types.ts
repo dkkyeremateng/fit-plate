@@ -110,7 +110,7 @@ export interface MarketList {
 }
 export interface AtHome { food_id: string; amount: number; on: string; left: number; pack: boolean }
 export interface Market {
-  today: string; shared: boolean; has_freezer: boolean; shop_for?: 'week' | 'two' | 'month'; lists: MarketList[];
+  today: string; shared: boolean; has_freezer: boolean; shop_for?: 'week' | 'two' | 'month'; fewer_foods?: boolean; lists: MarketList[];
   keeps: { food_id: string; keep: Keeping | null; waits: boolean }[]; basics: { food_id: string; every_weeks: number; ticked: boolean; by_meal?: boolean; next_on: string | null }[];
   home?: AtHome[]; // not in an answer from before they could count what they have
   never?: string[]; // basics they don't buy. Like by_meal, not in an answer kept from before meals could bring one
