@@ -6,14 +6,14 @@ import { lookUnasked, lookWrong, writeRecipe } from '../core/estimates.svelte';
 import { avoidOf, everyones, foodOf, library, lookOf, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type Per, type Size } from '../core/food.svelte';
 import { canChangePot, lowerDay } from '../core/cooking.svelte';
 import { basicOf } from '../core/market.svelte';
-import { canSwap, change, changing, logged, plannedOn, send, shared, weeksLeft } from '../core/meals.svelte';
+import { canSwap, change, changing, everyLog, fullName, logged, myTimes, numbers, plannedOn, plateFor, saveLog, send, shared, weeksLeft } from '../core/meals.svelte';
 import { pictureAt, shrink } from '../core/photos';
 import { newID } from '../core/session.svelte';
 import { data, niceDay, save, today } from '../core/store.svelte';
-import type { Alike, Asked, CheckFood, TypedFood, TypedMeal } from '../core/types';
+import type { Alike, Asked, CheckFood, MealLog, TypedFood, TypedMeal } from '../core/types';
 import { ask, closeSheet, nameSheet, openSheet, openTab, toast, ui } from '../core/ui.svelte';
 import { wide } from '../core/wide.svelte';
-import { listWords, upper } from '../core/words';
+import { listWords, lower, upper } from '../core/words';
 import { keeping, seeFood } from '../market/keeping.svelte';
 import { openBlock, picked } from './picked.svelte';
 
@@ -186,9 +186,16 @@ export const startFrom = (m: Meal) => goTo({ ...mealPage(null, copyOf(m)), brief
 export const insteadOf = (id: string) => ownThings().meals.find(x => x.typed.instead && x.typed.from === id && !x.meal.only_chosen)?.meal;
 
 /* ---- From a picture ---- A draft to check. Nothing is saved before they do that themselves. */
-export async function recipeFrom(name: string, url: string) {
-  const p: MealPage = { ...mealPage(null, { ...draftMeal(null), name: name.slice(0, 50) }), photo: { busy: false, asking: false } };
-  open(p);
+// From something they logged. That gets the recipe with it, and its figures when it has none.
+export async function recipeFrom(log: MealLog, url: string) {
+  const p: MealPage = { ...mealPage(null, { ...draftMeal(null), name: log.name.slice(0, 50) }), photo: { busy: false, asking: false } };
+  open(p, id => {
+    const meal = mealOf(id), name = ownThings().meals.find(x => x.meal.id === id)?.typed.name, now = everyLog().find(l => l.id === log.id);
+    if (!meal || !name || !now) return saved('Saved. It is under All meals');
+    if (canFill(now, meal)) fillFrom(now, meal);
+    else if (now.name !== name) saveLog({ ...now, name }); // the name is what they have in common
+    saved(`Saved. You see it with this ${now.time_id ? lower(now.time_name) : 'meal'}`);
+  });
   const now = page() as MealPage;
   try {
     const picture = await pictureAt(url);
@@ -197,6 +204,15 @@ export async function recipeFrom(name: string, url: string) {
     now.was = JSON.stringify(now.d);
   } catch { return wrong(now, 'picture', "The picture couldn't be read. Add it again."); }
   cookFrom(now);
+}
+// The recipe of what they typed in: a meal of their own with the same name.
+export const recipeOf = (log: MealLog) => log.skipped || log.meal_id ? undefined : ownThings().meals.find(x => x.typed.name.toLowerCase() === log.name.toLowerCase())?.meal;
+const plateOf = (log: MealLog, meal: Meal) => plateFor(meal, myTimes().find(t => t.id === log.time_id)?.size);
+export const canFill = (log: MealLog, meal: Meal) => numbers() && !meal.unknown && !!plateOf(log, meal) && [log.kcal, log.protein_g, log.carbs_g, log.fat_g].every(n => (n ?? null) === null);
+// One portion of it. From then on it is that meal, as if they had chosen it from the list.
+export function fillFrom(log: MealLog, meal: Meal) {
+  const { side, kcal, protein_g, carbs_g, fat_g } = plateOf(log, meal)!;
+  return saveLog({ ...log, meal_id: meal.id, name: fullName(meal, side), kcal, protein_g, carbs_g, fat_g });
 }
 export async function cookFrom(p: MealPage) {
   if (!p.photo || p.photo.busy) return;

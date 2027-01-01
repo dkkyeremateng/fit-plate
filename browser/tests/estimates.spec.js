@@ -189,6 +189,51 @@ test('a recipe from a meal they logged is a draft until they save it', async ({ 
   await expect.poll(async () => (await own())[0]).toMatchObject({ name: 'Tomato rice', planned: false, minutes: 45, steps: ['Wash the rice.', 'Cook it in the tomatoes.'] });
   expect((await own())[0].foods).toContainEqual({ food: 'tomatoes', amount: 4 });
   await expect.poll(async () => (await own())[0].pictured).toBe(true);
+  // What they logged has the recipe and its figures now, and still its own photo.
+  const meal = (await ama.api('GET', '/v1/meals')).own.meals[0].meal, photo = (await logs(ama))[0].photo;
+  await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ meal_id: meal.id, name: 'Tomato rice', photo });
+  const { kcal, protein_g } = (await logs(ama))[0];
+  expect(kcal).toBeGreaterThan(100);
+  await expect(sheet(page).getByText(`${kcal} kcal`).first()).toBeVisible();
+  await expect(sheet(page).getByText(`${protein_g} g`, { exact: true }).first()).toBeVisible();
+  await expect(sheet(page).getByAltText('Your picture of Tomato rice')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Write the recipe' })).toHaveCount(0);
+  await tap(page, 'Cook');
+  await expect(sheet(page).getByText('Cook it in the tomatoes.')).toBeVisible();
+});
+
+test('a recipe they already had for what they logged shows with it, and can fill in its figures', async ({ ama, open }) => {
+  await ama.api('PATCH', '/v1/me', { draw_with: 'no' });
+  await ama.api('PUT', `/v1/kitchen/meals/${randomUUID()}`, { name: 'Tomato Rice', suits: 'main', serves: 2, steps: ['Cook it in the tomatoes.'], minutes: 45, planned: false, foods: [{ food: 'rice', amount: 1.5 }, { food: 'tomatoes', amount: 3 }] });
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await lunch(page, 'Tomato rice');
+  await tap(page, 'Save');
+  await page.locator('.mrow.done .mrow-main').click();
+  await expect(sheet(page)).toContainText('Your recipe for this is below.');
+  await tap(page, 'Cook');
+  await expect(sheet(page).getByText('Cook it in the tomatoes.')).toBeVisible();
+  await tap(page, "Use the recipe's figures");
+  await expect(page.getByRole('button', { name: "Use the recipe's figures" })).toHaveCount(0);
+  await expect.poll(async () => (await logs(ama))[0].kcal).toBeGreaterThan(100);
+});
+
+test('figures they already had stay when the recipe comes, also under another name', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await lunch(page, 'Tomato rice');
+  await sheet(page).getByLabel('Calories, if you know them').fill('410');
+  await picture(page);
+  await tap(page, 'Save');
+  await page.locator('.mrow.done .mrow-main').click();
+  server.painter.says = RECIPE;
+  await tap(page, 'Write the recipe');
+  await sheet(page).getByLabel('What do you call it?').fill('Red rice');
+  await tap(page, 'Save this meal');
+  await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ name: 'Red rice', meal_id: null, kcal: 410 });
+  await tap(page, 'Cook');
+  await expect(sheet(page).getByText('Cook it in the tomatoes.')).toBeVisible();
 });
 
 test('a recipe can start from a picture, or be filled in by hand after all', async ({ ama, open, server }) => {
