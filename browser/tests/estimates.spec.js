@@ -28,9 +28,6 @@ test('the figures come from the picture after they agree, and follow what they c
   await tab(page, 'Meals');
   await lunch(page);
   await picture(page);
-  await tap(page, 'Estimate from the picture');
-  await expect(sheet(page).getByRole('alert').filter({ hasText: 'Say what it was first' })).toBeVisible();
-  await expect(page.getByLabel('What was it?')).toBeFocused();
   await page.getByLabel('What was it?').fill('Eggs and rice');
   await tap(page, 'Estimate from the picture');
   await expect(ask(page)).toContainText('go to Google');
@@ -77,6 +74,34 @@ test('the figures come from the picture after they agree, and follow what they c
   await sheet(page).getByLabel('Calories, if you know them').fill('410');
   await tap(page, 'Save changes');
   await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ kcal: 410, estimated: false });
+});
+
+test('without a name they get some to choose from, before anything is estimated', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama), what = page.getByLabel('What was it?'), ideas = page.getByRole('radiogroup', { name: 'Which one is it' });
+  Object.assign(server.painter, { says: PLATE, names: ['Palm nut soup', 'Light soup'] });
+  await tab(page, 'Meals');
+  await lunch(page);
+  await picture(page);
+  expect(server.painter.got.length).toBe(0); // only when they tap for it
+  await tap(page, 'Estimate from the picture');
+  await expect(ideas.getByRole('radio', { name: 'Palm nut soup' })).toHaveAttribute('aria-checked', 'true');
+  await expect(what).toHaveValue('Palm nut soup');
+  await expect(sheet(page).getByText('What is in your picture')).toHaveCount(0);
+  await ideas.getByRole('radio', { name: 'Light soup' }).click();
+  await expect(what).toHaveValue('Light soup');
+  await tap(page, 'Estimate from the picture');
+  await expect(sheet(page).getByText('What is in your picture')).toBeVisible();
+  expect(server.painter.got.length).toBe(2);
+  expect(JSON.stringify(server.painter.got[1].input)).toContain('Light soup');
+  // Another picture is another meal, so the name that came with this one goes.
+  await picture(page);
+  await expect(what).toHaveValue('');
+  // No name to be had.
+  server.painter.names = [];
+  await tap(page, 'Estimate from the picture');
+  await expect(sheet(page).getByRole('alert').filter({ hasText: /\w/ })).toBeVisible();
+  await expect(what).toBeFocused();
 });
 
 test('a picture can come last, and a picture without food says so', async ({ ama, open, server }) => {
@@ -133,13 +158,13 @@ test('no means no, until they turn it on in Settings', async ({ ama, open, serve
   await tab(page, 'Today');
   await account(page);
   await openRow(page, 'Meal pictures');
-  const on = sheet(page).getByRole('switch', { name: /^Estimate figures and write recipes/ });
+  const on = sheet(page).getByRole('switch', { name: /^Suggest names, figures and recipes/ });
   await expect(on).toHaveAttribute('aria-checked', 'false');
   await on.click();
   await expect.poll(async () => (await ama.api('GET', '/v1/me')).estimate_with).toBe('gemini');
   await page.keyboard.press('Escape');
   await openRow(page, 'What FitPlate keeps');
-  await expect(sheet(page)).toContainText('estimates and recipes from pictures');
+  await expect(sheet(page)).toContainText('names, figures and recipes from pictures');
   await closeAll(page);
   await tab(page, 'Meals');
   await page.locator('.mrow.done .mrow-main').click();
@@ -236,30 +261,68 @@ test('figures they already had stay when the recipe comes, also under another na
   await expect(sheet(page).getByText('Cook it in the tomatoes.')).toBeVisible();
 });
 
-test('a recipe can start from a picture, or be filled in by hand after all', async ({ ama, open, server }) => {
-  await agreed(ama);
+test('a recipe starts with the picture, then a name to check', async ({ ama, open, server }) => {
+  await ama.api('PATCH', '/v1/me', { draw_with: 'no' });
   const page = await open(ama), start = async () => { await tap(page, 'Your own meals and foods'); await tap(page, 'Add a meal'); await tap(page, 'Start from a picture'); };
+  const name = sheet(page).getByLabel('What do you call it?'), write = page.getByRole('button', { name: 'Write the recipe' });
+  Object.assign(server.painter, { says: RECIPE, names: ['Jollof rice', 'Tomato rice'] });
   await tab(page, 'Meals');
   await start();
-  await tap(page, 'Write the recipe');
-  await expect(sheet(page).getByRole('alert')).toContainText('Add a picture of the meal first.');
+  await expect(name).toHaveCount(0);
+  await expect(write).toHaveCount(0);
   await picture(page, 'Your dish');
-  await tap(page, 'Write the recipe');
-  await expect(sheet(page).getByRole('alert')).toContainText('Say what it is first.');
-  await sheet(page).getByLabel('What do you call it?').fill('Tomato rice');
+  await expect(ask(page)).toContainText('go to Google');
+  expect(server.painter.got.length).toBe(0);
+  await tap(page, 'Yes, go ahead');
+  await expect(name).toHaveValue('Jollof rice');
+  expect(server.painter.got.length).toBe(1); // no recipe before they checked it
+  await page.getByRole('radio', { name: 'Tomato rice' }).click();
+  await expect(name).toHaveValue('Tomato rice');
+  await name.fill('');
+  await expect(write).toHaveCount(0);
+  await name.fill('Red rice');
   server.painter.says = { ...RECIPE, food_in_picture: false };
-  await tap(page, 'Write the recipe');
+  await write.click();
   await expect(sheet(page).getByRole('alert')).toContainText(/\w/);
   server.painter.says = { ...RECIPE, missing: [], unsure: [] };
-  await tap(page, 'Write the recipe');
+  await write.click();
   await expect(sheet(page)).toContainText('Check this recipe before you cook it.');
   await expect(sheet(page)).not.toContainText('Not in our foods');
-  expect(server.painter.got.length).toBe(2);
+  await expect(name).toHaveValue('Red rice');
+  expect(JSON.stringify(server.painter.got.at(-1).input)).toContain('Red rice');
   await away(page);
   await start();
   await tap(page, 'Fill it in myself');
   await expect(sheet(page).getByLabel('Steps')).toHaveValue('');
 });
+
+test('no thanks on the way to a recipe keeps the picture for the form', async ({ ama, open, server }) => {
+  await ama.api('PATCH', '/v1/me', { draw_with: 'no' });
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  for (const name of ['Your own meals and foods', 'Add a meal', 'Start from a picture']) await tap(page, name);
+  await picture(page, 'Your dish');
+  await ask(page).getByRole('button', { name: 'No thanks' }).click();
+  await expect(sheet(page).getByLabel('Steps')).toHaveValue('');
+  await expect(sheet(page).getByAltText('Your dish')).toBeVisible();
+  expect(server.painter.got.length).toBe(0);
+});
+
+test('without a suggestion they type the name', async ({ ama, open, server, wrong }) => {
+  await agreed(ama);
+  const page = await open(ama), start = async () => { await tap(page, 'Your own meals and foods'); await tap(page, 'Add a meal'); await tap(page, 'Start from a picture'); };
+  await tab(page, 'Meals');
+  await start();
+  server.painter.wrong = true;
+  server.problems = () => []; // the warning about it belongs here
+  await picture(page, 'Your dish');
+  await expect(sheet(page).getByRole('alert')).toContainText('We have no name for it now.');
+  expect(wrong.splice(0)).toEqual([expect.stringMatching(/^502 .*\/v1\/meals\/name$/)]);
+  await sheet(page).getByLabel('What do you call it?').fill('Tomato rice');
+  await expect(sheet(page).getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Write the recipe' })).toBeVisible();
+});
+
 // It asks about what would be lost, and goes back one page at a time.
 async function away(page) {
   await page.keyboard.press('Escape');

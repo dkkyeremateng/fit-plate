@@ -239,9 +239,13 @@ test.describe('from a picture', () => {
       await tap(page, 'Add a meal');
       await tap(page, 'Start from a picture');
       await fits('starting from a picture');
+      server.painter.names = ['Fried plantain with shito and fried chicken wings', long, 'Waakye with stew, shito and fried fish'];
+      await box.locator('.file input').setInputFiles(dot);
+      await expect(page.getByRole('radio', { name: long })).toBeVisible();
+      await fits('the names');
       await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click();
+      await expect.poll(async () => { await page.keyboard.press('Escape'); return page.getByRole('dialog').count(); }).toBe(0);
       await tab(page, 'Today');
       await tap(page, 'Settings');
       await page.getByRole('button', { name: /^Meal pictures/ }).click();

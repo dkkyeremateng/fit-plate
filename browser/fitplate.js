@@ -24,16 +24,16 @@ const freePort = () => new Promise((yes, no) => {
   const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => yes(port)); });
 });
 
-// Stands in for the service that draws meals and looks at pictures of them. It always draws one of our own drawings, and says what is in `says`. `got` has what it was sent.
+// Stands in for the service that draws meals and looks at pictures of them. It always draws one of our own drawings, and says what is in `says`, or for a name what is in `names`. `got` has what it was sent.
 async function startPainter() {
-  const painter = { got: [], wrong: false, says: null }, drawing = readFileSync(new URL('../internal/draw/style/2.jpg', import.meta.url)).toString('base64');
+  const painter = { got: [], wrong: false, says: null, names: [] }, drawing = readFileSync(new URL('../internal/draw/style/2.jpg', import.meta.url)).toString('base64');
   const service = createPainter((request, answer) => {
     let sent = '';
     request.on('data', part => { sent += part; }).on('end', () => {
       painter.got.push(JSON.parse(sent));
       if (painter.wrong) { answer.statusCode = 400; answer.end('{}'); return; }
-      const words = painter.got.at(-1).response_format.type === 'text';
-      answer.end(JSON.stringify({ steps: [{ type: 'model_output', content: [words ? { type: 'text', text: JSON.stringify(painter.says) } : { type: 'image', mime_type: 'image/jpeg', data: drawing }] }] }));
+      const { type, schema } = painter.got.at(-1).response_format, words = type === 'text', says = schema?.properties.names ? { food_in_picture: painter.names.length > 0, names: painter.names } : painter.says;
+      answer.end(JSON.stringify({ steps: [{ type: 'model_output', content: [words ? { type: 'text', text: JSON.stringify(says) } : { type: 'image', mime_type: 'image/jpeg', data: drawing }] }] }));
     });
   });
   await new Promise(yes => service.listen(0, '127.0.0.1', yes));

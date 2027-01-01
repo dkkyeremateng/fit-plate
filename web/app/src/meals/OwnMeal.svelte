@@ -20,7 +20,8 @@
   import AlikeList from './AlikeList.svelte';
   import Everyone from './Everyone.svelte';
   import { addMeal, goNewFood, goReason, newIn } from './review.svelte';
-  import { addPicture, cookFrom, dropFood, dropPicture, forWhom, goFood, joinsBasics, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealDraft, type MealPage } from './own.svelte';
+  import { addPicture, callIt, cookFrom, dropFood, dropPicture, forWhom, goFood, joinsBasics, nameFrom, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealDraft, type MealPage } from './own.svelte';
+  import NameIdeas from '../parts/NameIdeas.svelte';
   import NumInput from '../parts/NumInput.svelte';
   let { p }: { p: MealPage } = $props();
   const AHEAD: [number, string][] = [[0, 'No'], [2, 'For the next day'], [3, 'For 3 days']];
@@ -74,18 +75,21 @@
       <Radio name="Keep both" about={`The app can plan either one.${p.slot ? ` ${dayName(p.slot.day)} gets this one.` : ''}`} on={!d.instead} pick={() => { d.instead = false; }} /></div></section>
 {/snippet}
 
-{#if p.photo}
+{#if p.photo}{const step = $derived(p.photo)}
 <form onsubmit={event => { event.preventDefault(); cookFrom(p); }} novalidate class="own-form">
-  <p class="muted">You get the ingredients and the steps to check and change. Nothing is saved before you do that.</p>
-  {@render nameField()}
-  <section class="own-part"><h3>Picture</h3>
-    {#if d.url}<img src={d.url} alt="Your dish" class="log-photo" />{/if}
-    <label class="btn {d.url ? 'quiet' : 'soft'} file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} disabled={p.photo.busy} data-field="picture" />{d.url ? 'Change the photo' : 'Add a picture'}</label>
+  {#if !d.url}<p class="muted">Add a picture of the meal, and you get a name for it to check. Then you get the ingredients and the steps.</p>{/if}
+  <section class="own-part">
+    {#if d.url}<img src={d.url} alt="Your dish" class="log-photo low" />{/if}
+    <label class="btn {d.url ? 'quiet' : 'big'} file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} disabled={step.busy || step.naming.busy} data-field="picture" />{d.url ? 'Change the photo' : 'Add a picture'}</label>
     {@render err('picture')}
     <p class="sm muted">When you save the meal, {forWhom()} can see this photo with it. Nobody else can.</p></section>
-  {#if p.photo.asking && lookUnasked()}<LookAsk yes={() => { p.photo!.asking = false; cookFrom(p); }} />
-  {:else if p.photo.busy}<p role="status" class="note info">Writing the recipe. This takes about 10 seconds.</p>
-  {:else}{#if lookOn() || lookUnasked()}<button type="submit" class="btn big">Write the recipe</button>{/if}<button type="button" onclick={() => { p.photo = undefined; p.wrong = null; }} class="link own-more">Fill it in myself</button>{/if}
+  {#if step.asking && lookUnasked()}<LookAsk yes={() => { step.asking = false; if (d.name.trim()) cookFrom(p); else nameFrom(p); }} no={() => { p.photo = undefined; }} />
+  {:else if d.url}
+    <NameIdeas naming={step.naming} name={d.name} pick={x => callIt(p, x)} words="The recipe is written for the name you choose, so check it first." />
+    {@render nameField()}
+    {#if step.busy}<p role="status" class="note info">Writing the recipe. This takes about 10 seconds.</p>
+    {:else if d.name.trim() && (lookOn() || lookUnasked())}<button type="submit" class="btn big">Write the recipe</button><p class="sm muted">You check and change it before anything is saved.</p>{/if}{/if}
+  {#if !step.busy}<button type="button" onclick={() => { p.photo = undefined; p.wrong = null; }} class="link own-more">Fill it in myself</button>{/if}
 </form>
 {:else}
 <form onsubmit={event => { event.preventDefault(); if (check) addMeal(p); else saveMeal(p); }} novalidate class="own-form">

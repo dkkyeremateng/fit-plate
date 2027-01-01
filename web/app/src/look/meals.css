@@ -438,4 +438,5 @@
 .them-meal { margin-bottom: 18px; } .them-meal .dish { width: 64px; } .them-meal.them-shout .grow { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; } .them-meal { min-width: 0; } .side-panel .them-meal { margin: 0; } .them-left { align-items: center; } .them-left p { margin: 0; }
 
 /* ---- From a picture ---- */
+.log-photo.low { height: 180px; object-fit: cover; }
 .est-asks { overflow-wrap: anywhere; margin: 4px 0 0; padding-left: 18px; list-style: disc; display: grid; gap: 2px; }

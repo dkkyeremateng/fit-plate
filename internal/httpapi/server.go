@@ -143,6 +143,7 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("DELETE /v1/meals/logs/{id}/photo", s.removeMealPhoto)
 	mine("GET /v1/meals/logs/{id}/drawing", s.getLogDrawing)
 	mine("PUT /v1/meals/logs/{id}/drawing", s.showLog)
+	mine("POST /v1/meals/name", s.nameMeal)
 	mine("POST /v1/meals/estimate", s.estimateMeal)
 	mine("POST /v1/meals/estimate/correct", s.correctEstimate)
 	mine("GET /v1/market", s.getMarket)

@@ -1653,6 +1653,35 @@ paths:
                   drawn: { type: boolean }
                   drawing: { nullable: true, allOf: [{ $ref: '#/components/schemas/Drawing' }] }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/name:
+    post:
+      tags: [Meals]
+      operationId: nameMeal
+      summary: What a meal in a picture could be called
+      description: |
+        For before an estimate or a recipe, which both depend on the name. Many dishes look the same in a picture, such as light soup and palm nut soup, so show all the names and let the person pick one or type their own. Never go on without that.
+        The picture goes to the `estimate_service` of `GET /v1/me`, and nothing is kept here. Refused like an estimate, apart from `figures_off`. It has limits of its own: 40 in a day, and twice as many as estimates for everyone together in a month.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [picture]
+              properties:
+                picture: { type: string, format: binary, description: 'A JPEG of at most 1200 by 1200, and 256 KB with the rest of the form.' }
+            encoding: { picture: { contentType: image/jpeg } }
+      responses:
+        '200':
+          description: The names, the most likely one first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [names]
+                properties:
+                  names: { type: array, minItems: 1, maxItems: 4, items: { type: string, maxLength: 50 } }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/meals/estimate:
     post:
       tags: [Meals]

@@ -121,6 +121,7 @@
       const picture = await shrink(file);
       if (open.now !== mine) return; // closed while it was loading
       if (mine.picture) URL.revokeObjectURL(mine.url);
+      if (mine.look.naming.given && mine.name === mine.look.naming.given) mine.name = ''; // that was the name of the picture before this one
       Object.assign(mine, { picture, url: URL.createObjectURL(picture), look: newLook() });
     } catch { mine.wrong = "That picture couldn't be opened. Try another one."; }
     mine.loading = false;
@@ -200,7 +201,7 @@
         <button type="button" onclick={() => again(l)} aria-pressed={isAgain(l)} class="plus-meal"><LogPic log={l} /><span class="b">{logTitle(l)}</span>{#if !quiet && !mealOf(l.meal_id) && l.kcal !== null}<span class="sm">{Math.round(l.kcal / BY[l.amount])} kcal</span>{/if}</button>{/each}</div></div>{/if}
       <label class="field-l">A meal from the list<select bind:value={d.meal_id} class="input"><option value="">Not on the list</option>{#each list as m (m.id)}<option value={m.id}>{m.short_name}</option>{/each}</select></label>
       {#if !d.meal_id}<label class="field-l">What was it?<input bind:value={d.name} data-field="name" maxlength="60" autocomplete="off" placeholder="Jollof and chicken, for example" class="input" /></label>
-        {#if !quiet}{#if d.offer?.figures}<p class="note info">{d.who} filled in your part of the plate. Change it if you had more or less.</p>{:else}<Estimate look={d.look} name={d.name} has={!!d.url} picture={photo} {add} filled={n => { Object.assign(d, n); d.guess = figuresOf(d); }} />{/if}
+        {#if !quiet}{#if d.offer?.figures}<p class="note info">{d.who} filled in your part of the plate. Change it if you had more or less.</p>{:else}<Estimate look={d.look} name={d.name} has={!!d.url} picture={photo} {add} filled={n => { Object.assign(d, n); d.guess = figuresOf(d); }} named={name => { d.name = name; }} />{/if}
           <label class="field-l">{split ? 'Calories on the whole plate' : 'Calories, if you know them'}<NumInput whole bind:value={d.kcal} class="input" /></label>
           <div class="three">{@render grams('Protein', 500, () => d.protein, n => { d.protein = n; })}{@render grams('Carbs', 1000, () => d.carbs, n => { d.carbs = n; })}{@render grams('Fat', 500, () => d.fat, n => { d.fat = n; })}</div>
           <p class="sm muted">{split ? 'For the whole plate, in grams.' : 'In grams, for example from the packet.'} Leave empty what you don't know.</p>{/if}{/if}{/if}

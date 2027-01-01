@@ -38,12 +38,14 @@ func (p *painter) says(what any) {
 	p.say(200, string(all))
 }
 
-// sendsPhoto sends a picture of a meal with its name.
+// sendsPhoto sends a picture of a meal with its name, when it has one.
 func (p person) sendsPhoto(path, name string, picture []byte) answer {
 	p.t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	_ = form.WriteField("name", name)
+	if name != "" {
+		_ = form.WriteField("name", name)
+	}
 	w, _ := form.CreatePart(textproto.MIMEHeader{"Content-Disposition": {`form-data; name="picture"; filename="meal.jpg"`}, "Content-Type": {"image/jpeg"}})
 	_, _ = w.Write(picture)
 	_ = form.Close()
@@ -139,6 +141,34 @@ func TestEstimates(t *testing.T) {
 	ama.estimates(409, "figures_off", path, "Eggs", photo)
 	ama.refused(409, "figures_off", "POST", fix, obj{"name": "Eggs", "foods": foods, "said": "no eggs"})
 	same(t, "nothing was sent for her", p.asked(), before)
+}
+
+func TestNameFromPicture(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	p, photo := a.looks("gemini", 15), picture(t, 300)
+	p.says(obj{"food_in_picture": true, "names": []string{"Palm nut soup", " palm nut soup", "", "Light  soup", "Groundnut soup", "Okro soup", "Fifth"}})
+	const path = "/v1/meals/name"
+	ama.estimates(409, "estimates_off", path, "", photo)
+	same(t, "nothing was sent", p.asked(), 0)
+	ama.want(200, "PATCH", "/v1/me", obj{"estimate_with": "gemini"})
+	ama.estimates(422, "invalid", path, "", []byte("not a picture"))
+	same(t, "four, once each", ama.estimates(200, "", path, "", photo).Body, obj{"names": []any{"Palm nut soup", "Light soup", "Groundnut soup", "Okro soup"}})
+	for _, private := range []string{"Ama", ama.id} {
+		if strings.Contains(p.got[0], private) {
+			t.Errorf("%s was sent", private)
+		}
+	}
+	// Names have limits of their own, also for who sees no figures.
+	ama.want(200, "PATCH", "/v1/meals/settings", obj{"health_condition": true})
+	for range 15*draw.NamesForALook - 1 {
+		ama.estimates(200, "", path, "", photo)
+	}
+	ama.estimates(409, "too_many_estimates", path, "", photo)
+	p.says(obj{"food_in_picture": false, "names": []string{"A cat"}})
+	ama.estimates(422, "no_food", "/v1/kitchen/recipe", "Soup", photo)
+	a.later(31 * 24 * time.Hour)
+	ama.signIn().estimates(422, "no_food", path, "", photo)
 }
 
 func TestRecipeFromPicture(t *testing.T) {

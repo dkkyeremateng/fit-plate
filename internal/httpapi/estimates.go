@@ -31,13 +31,17 @@ func (s *server) estimateService(u store.User) *string {
 	return orNil(s.opt.Look.Service())
 }
 
-// askAbout asks the service something, when this person agreed to that and has some left.
-func askAbout[T any](s *server, w http.ResponseWriter, r *http.Request, u store.User, ask func(context.Context) (T, error)) error {
+// askAbout asks the service something, when this person agreed to that and has some left. naming: only for a name.
+func askAbout[T any](s *server, w http.ResponseWriter, r *http.Request, u store.User, naming bool, ask func(context.Context) (T, error)) error {
 	service := s.estimateService(u)
 	if service == nil || u.EstimateWith == nil || *u.EstimateWith != *service {
 		return estimatesOff
 	}
-	if err := s.store.CountEstimate(r.Context(), u.ID, draw.LooksADay, s.opt.Look.Month); errors.Is(err, store.ErrEnoughEstimates) {
+	aDay, aMonth := draw.LooksADay, s.opt.Look.Month
+	if naming {
+		aDay, aMonth = aDay*draw.NamesForALook, aMonth*draw.NamesForALook
+	}
+	if err := s.store.CountEstimate(r.Context(), u.ID, naming, aDay, aMonth); errors.Is(err, store.ErrEnoughEstimates) {
 		return manyEstimates
 	} else if err != nil {
 		return err
@@ -70,22 +74,43 @@ func checkMealName(name string) (string, error) {
 
 // readMeal is the picture of a meal and what they call it, as a form.
 func readMeal(r *http.Request) (picture []byte, name string, err error) {
+	if err = readForm(r); err == nil {
+		name, err = checkMealName(r.PostFormValue("name"))
+	}
+	if err == nil {
+		picture, err = formPicture(r)
+	}
+	return picture, name, err
+}
+
+func readForm(r *http.Request) error {
 	if err := r.ParseMultipartForm(maxBody); err != nil {
 		if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
-			return nil, "", problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Title: "Make the picture smaller first."}
+			return problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Title: "Make the picture smaller first."}
 		}
-		return nil, "", badRequest("Send a form with a name and a picture.")
+		return badRequest("Send a form with the picture.")
 	}
-	if name, err = checkMealName(r.PostFormValue("name")); err != nil {
-		return nil, "", err
-	}
+	return nil
+}
+
+func formPicture(r *http.Request) (picture []byte, err error) {
 	file, _, err := r.FormFile("picture")
 	if err != nil {
-		return nil, "", invalid(fieldError{"picture", "Send a JPEG of at most 1200 by 1200."})
+		return nil, invalid(fieldError{"picture", "Send a JPEG of at most 1200 by 1200."})
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
-	picture, err = cleanPicture(file)
-	return picture, name, err
+	return cleanPicture(file)
+}
+
+func (s *server) nameMeal(w http.ResponseWriter, r *http.Request, u store.User) error {
+	if err := readForm(r); err != nil {
+		return err
+	}
+	picture, err := formPicture(r)
+	if err != nil {
+		return err
+	}
+	return askAbout(s, w, r, u, true, func(ctx context.Context) (draw.Names, error) { return s.opt.Look.Name(ctx, picture) })
 }
 
 func (s *server) estimateMeal(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -98,7 +123,7 @@ func (s *server) estimateMeal(w http.ResponseWriter, r *http.Request, u store.Us
 	} else if hidden {
 		return noFigures
 	}
-	return askAbout(s, w, r, u, func(ctx context.Context) (draw.Estimate, error) { return s.opt.Look.Estimate(ctx, picture, name) })
+	return askAbout(s, w, r, u, false, func(ctx context.Context) (draw.Estimate, error) { return s.opt.Look.Estimate(ctx, picture, name) })
 }
 
 func (s *server) correctEstimate(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -130,7 +155,7 @@ func (s *server) correctEstimate(w http.ResponseWriter, r *http.Request, u store
 	} else if hidden {
 		return noFigures
 	}
-	return askAbout(s, w, r, u, func(ctx context.Context) (draw.Estimate, error) {
+	return askAbout(s, w, r, u, false, func(ctx context.Context) (draw.Estimate, error) {
 		return s.opt.Look.Correct(ctx, name, in.Foods, in.Said)
 	})
 }
@@ -140,5 +165,5 @@ func (s *server) writeRecipe(w http.ResponseWriter, r *http.Request, u store.Use
 	if err != nil {
 		return err
 	}
-	return askAbout(s, w, r, u, func(ctx context.Context) (draw.Recipe, error) { return s.opt.Look.Recipe(ctx, picture, name) })
+	return askAbout(s, w, r, u, false, func(ctx context.Context) (draw.Recipe, error) { return s.opt.Look.Recipe(ctx, picture, name) })
 }

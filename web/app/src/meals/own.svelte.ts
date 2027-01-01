@@ -2,7 +2,7 @@
 // The pages lie on top of each other, so a new food goes back to the meal it was for. Saving needs a connection.
 import { tick } from 'svelte';
 import { Failed, why } from '../core/api';
-import { lookUnasked, lookWrong, writeRecipe } from '../core/estimates.svelte';
+import { findNames, lookOn, lookUnasked, lookWrong, newNaming, writeRecipe, type Naming } from '../core/estimates.svelte';
 import { avoidOf, everyones, foodOf, library, lookOf, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type Per, type Size } from '../core/food.svelte';
 import { canChangePot, lowerDay } from '../core/cooking.svelte';
 import { basicOf } from '../core/market.svelte';
@@ -33,7 +33,7 @@ interface Base { id: string; isNew: boolean; was: string; wrong: { field: string
 export interface Slot { day: string; time: string }
 export type MealPage = Base & { kind: 'meal'; d: MealDraft; copied: boolean; brief: boolean; slot?: Slot; photo?: PhotoStep; notes?: { missing: string[]; unsure: string[] } };
 // photo: it starts from a picture, and the recipe isn't there yet. notes: what the recipe that came back says about itself.
-export interface PhotoStep { busy: boolean; asking: boolean }
+export interface PhotoStep { busy: boolean; asking: boolean; naming: Naming }
 export type FoodPage = Base & { kind: 'food'; d: FoodDraft };
 export type ReasonPage = Base & { kind: 'reason'; d: { reason: string }; about: MealPage | FoodPage };
 export type Page = { kind: 'list'; top: number } | { kind: 'start'; top: number } | { kind: 'review'; top: number } | MealPage | FoodPage | ReasonPage;
@@ -101,7 +101,7 @@ export function goTo(p: Page, focus?: string) {
 }
 export const goMeal = (id: string | null) => goTo(id ? mealPage(id) : { kind: 'start', top: 0 });
 export const goBlank = () => goTo(mealPage(null));
-export const goPhoto = () => goTo({ ...mealPage(null), photo: { busy: false, asking: false } });
+export const goPhoto = () => goTo({ ...mealPage(null), photo: { busy: false, asking: false, naming: newNaming() } });
 export const goFood = (id: string | null) => goTo(foodPage(id));
 export const newFood = (typed: string) => goTo(foodPage(null, upper(typed.trim().replace(/\s+/g, ' ').slice(0, 40))), '#own-name');
 
@@ -188,7 +188,7 @@ export const insteadOf = (id: string) => ownThings().meals.find(x => x.typed.ins
 /* ---- From a picture ---- A draft to check. Nothing is saved before they do that themselves. */
 // From something they logged. That gets the recipe with it, and its figures when it has none.
 export async function recipeFrom(log: MealLog, url: string) {
-  const p: MealPage = { ...mealPage(null, { ...draftMeal(null), name: log.name.slice(0, 50) }), photo: { busy: false, asking: false } };
+  const p: MealPage = { ...mealPage(null, { ...draftMeal(null), name: log.name.slice(0, 50) }), photo: { busy: false, asking: false, naming: newNaming() } };
   open(p, id => {
     const meal = mealOf(id), name = ownThings().meals.find(x => x.meal.id === id)?.typed.name, now = everyLog().find(l => l.id === log.id);
     if (!meal || !name || !now) return saved('Saved. It is under All meals');
@@ -214,12 +214,24 @@ export function fillFrom(log: MealLog, meal: Meal) {
   const { side, kcal, protein_g, carbs_g, fat_g } = plateOf(log, meal)!;
   return saveLog({ ...log, meal_id: meal.id, name: fullName(meal, side), kcal, protein_g, carbs_g, fat_g });
 }
+// A name for the picture they just added. The recipe waits until they checked it.
+export async function nameFrom(p: MealPage) {
+  const step = p.photo;
+  if (!step || !p.d.picture || !lookOn() && !lookUnasked()) return;
+  if (lookUnasked()) { step.asking = true; return; }
+  if (p.d.name.trim()) return;
+  step.naming = newNaming();
+  const mine = step.naming, picture = $state.snapshot(p.d.picture) as Blob;
+  if (await findNames(mine, picture) && p.photo?.naming === mine && !p.d.name.trim()) callIt(p, mine.names[0]);
+}
+export function callIt(p: MealPage, name: string) { p.photo!.naming.given = p.d.name = name; p.wrong = null; }
 export async function cookFrom(p: MealPage) {
   if (!p.photo || p.photo.busy) return;
   p.wrong = null;
   if (!p.d.picture) return wrong(p, 'picture', 'Add a picture of the meal first.');
   if (!p.d.name.trim()) return wrong(p, 'name', 'Say what it is first. The name makes the recipe a lot better.');
   if (lookUnasked()) { p.photo.asking = true; return; }
+  p.photo.naming.wrong = '';
   p.photo.busy = true;
   try {
     const { missing, unsure, steps, ...draft } = await writeRecipe(p.d.name, $state.snapshot(p.d.picture) as Blob);
@@ -268,6 +280,11 @@ export async function addPicture(p: MealPage, input: HTMLInputElement) {
     if (!own.pages.includes(p)) return; // closed while it was loading
     letGo(p);
     Object.assign(p.d, { picture, url: URL.createObjectURL(picture) });
+    if (p.photo) {
+      if (p.photo.naming.given && p.d.name === p.photo.naming.given) p.d.name = ''; // that was the name of the picture before this one
+      p.photo.naming = newNaming();
+      nameFrom(p);
+    }
   } catch { p.wrong = { field: 'picture', words: "That photo couldn't be opened. Try another one." }; }
   input.value = ''; // so the same one can be chosen again
 }

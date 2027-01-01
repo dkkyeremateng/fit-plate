@@ -20,6 +20,8 @@ import (
 )
 
 var (
+	//go:embed name.txt
+	nameWords string
 	//go:embed estimate.txt
 	estimateWords string
 	//go:embed recipe.txt
@@ -30,6 +32,7 @@ var (
 const (
 	LooksADay        = 20
 	UsualLooksAMonth = 300
+	NamesForALook    = 2 // names cost about a third, so there can be this many for each of the above
 )
 
 // LookPatience is how long someone waits for an answer. Most take about 10 seconds.
@@ -88,6 +91,11 @@ type Seen struct {
 type Estimate struct {
 	Foods     []Seen   `json:"foods"`
 	Questions []string `json:"questions"` // what would change it most
+}
+
+// Names is what a meal could be called, the most likely one first. The others look the same in a picture.
+type Names struct {
+	Names []string `json:"names"`
 }
 
 // Recipe is a draft of an own meal, for the person to check.
@@ -273,6 +281,31 @@ func (r *Reader) Correct(ctx context.Context, name string, was []Seen, said stri
 		return Estimate{}, err
 	}
 	return a.estimate()
+}
+
+var nameShape = sync.OnceValue(func() shape {
+	return object(shape{"food_in_picture": kind("boolean"), "names": list(kind("string"))})
+})
+
+// Name says what a meal in a picture could be called. The person picks one or corrects it, because the other answers depend on it.
+func (r *Reader) Name(ctx context.Context, photo []byte) (Names, error) {
+	var a struct {
+		Food  bool     `json:"food_in_picture"`
+		Names []string `json:"names"`
+	}
+	if err := r.ask(ctx, "name", nameWords, nameShape(), "What is this meal called?", photo, "medium", &a); err != nil {
+		return Names{}, err
+	}
+	out := Names{[]string{}}
+	for _, name := range tidyList(a.Names, 10, 50) {
+		if len(out.Names) < 4 && !slices.ContainsFunc(out.Names, func(x string) bool { return strings.EqualFold(x, name) }) {
+			out.Names = append(out.Names, name)
+		}
+	}
+	if !a.Food || len(out.Names) == 0 {
+		return Names{}, ErrNoFood
+	}
+	return out, nil
 }
 
 // Recipe writes how to cook a meal, in the form of an own meal. Nobody has checked it.
