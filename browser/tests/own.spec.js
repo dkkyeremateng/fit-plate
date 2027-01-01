@@ -212,6 +212,7 @@ test('a new meal can start from another one', async ({ ama, open }) => {
   await expect(sheet(page).getByLabel('What do you call it?')).toHaveValue('Kontomire with yam, my way');
   await tap(page, 'Save this meal');
   await says(page, 'Meal added');
+  await expect.poll(async () => (await meals(ama)).own.meals.length).toBe(2); // the message may still be the first one's
   const { own } = await meals(ama), [first, second] = own.meals;
   expect(first.typed).toMatchObject({ name: 'Kontomire with yam', side: 'yam', from: KONTOMIRE });
   expect(second.typed).toMatchObject({ side: 'yam', from: first.meal.id, look: first.typed.look });
