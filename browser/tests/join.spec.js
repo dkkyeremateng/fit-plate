@@ -63,6 +63,7 @@ test('from a link to a first workout', async ({ ama, server, open }) => {
   await expect(page.getByRole('heading', { name: 'Put FitPlate on your phone' })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText(/^Good (morning|afternoon), Esi$/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => history.state?.steps || 0)).toBe(0); // closing takes a step back in the browser, and that cancels a reload
   await page.reload();
   await tap(page, 'Start workout');
   await expect(page.getByRole('region', { name: 'Next step' })).toBeVisible();
