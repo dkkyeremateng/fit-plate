@@ -20,6 +20,7 @@ test('a whole workout without touching the phone', async ({ ama, open }) => {
   await until(page, page.getByText('Next, exercise 3 of 4'), 15);
   await until(page, page.getByText(/^Cool-down 1 of/), 25);
   await until(page, page.getByRole('heading', { name: 'Done for today' }), 8);
+  await expect.poll(async () => (await ama.history()).length).toBe(1); // the phone may still be sending it
   const [saved] = await ama.history();
   expect(saved.exercises.map(e => e.sets.length)).toEqual([3, 3, 3, 3]);
   expect(saved.exercises.every(e => e.sets.every(s => s.guided))).toBe(true);
