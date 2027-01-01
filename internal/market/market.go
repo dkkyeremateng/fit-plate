@@ -115,6 +115,10 @@ type State struct {
 	Basics  map[string]*Basic          `json:"basics,omitempty"`
 	Extras  []Extra                    `json:"extras,omitempty"`
 	Home    map[string]Home            `json:"home,omitempty"`
+
+	// Used is what the cooking of a day that is over took, from before someone changed who eats what. Without it that day
+	// would be worked out again with the new answers, and food that is eaten would count as still there.
+	Used map[string]map[string]float64 `json:"used,omitempty"`
 }
 
 // Market is a kitchen's lists on one day.
@@ -276,7 +280,10 @@ func (m *Market) elsewhere(list string) map[string]bool {
 	for _, b := range bigs {
 		if b.ID != list {
 			for id := range m.boughtBig(b.ID, on) {
-				have[id] = true
+				// What they bought for all those weeks is gone when the freezer is.
+				if f, ok := m.Library.FindFood(id); !ok || !f.Freezes || m.buysOnce(f, b) {
+					have[id] = true
+				}
 			}
 		}
 	}
@@ -325,15 +332,47 @@ func (m *Market) day(date string) map[string]float64 {
 // whole is what the cooking of one day takes, also what they have at home.
 func (m *Market) whole(date string) map[string]float64 {
 	if m.needs[date] == nil {
-		m.needs[date] = m.cooks(date, m.Cooked)
+		needs := maps.Clone(m.takes(date))
+		maps.DeleteFunc(needs, func(id string, _ float64) bool { f, _ := m.Library.FindFood(id); return m.fromPack(f) })
+		m.needs[date] = needs
 	}
 	return m.needs[date]
 }
 
-func (m *Market) cooks(date string, cooked meals.Days) map[string]float64 {
-	needs := meals.Needs(m.Library, m.Eaters, m.Plan, cooked, date)
-	maps.DeleteFunc(needs, func(id string, _ float64) bool { f, _ := m.Library.FindFood(id); return m.fromPack(f) })
-	return needs
+// takes is everything the cooking of a day uses. A day that is over keeps what it took then.
+func (m *Market) takes(date string) map[string]float64 {
+	if used, ok := m.Used[date]; ok && date < m.Today {
+		return used
+	}
+	return meals.Needs(m.Library, m.Eaters, m.Plan, m.Cooked, date)
+}
+
+// Past is what every day took that is over and still counts for a list, or for what is left at home.
+func (m *Market) Past() map[string]map[string]float64 {
+	from := m.monday()
+	for _, day := range []string{m.Since(m.Today), m.HomeSince()} {
+		if day != "" {
+			from = min(from, day)
+		}
+	}
+	past := map[string]map[string]float64{}
+	for _, date := range datesTo(from, training.AddDays(m.Today, -1)) {
+		past[date] = m.takes(date)
+	}
+	return past
+}
+
+// KeepPast holds on to what those days took, and says if anything would have been different without it.
+func (m *Market) KeepPast(past map[string]map[string]float64) bool {
+	if maps.EqualFunc(past, m.Past(), maps.Equal) {
+		return false
+	}
+	if m.Used == nil {
+		m.Used = map[string]map[string]float64{}
+	}
+	maps.Copy(m.Used, past)
+	m.again()
+	return true
 }
 
 // fromPack says if a meal takes something out of a packet that is bought now and then, like sugar. Then the meals of a
@@ -719,6 +758,7 @@ func (m *Market) MoveOn() {
 		return
 	}
 	now := m.monday()
+	m.bringHome(now)
 	for monday := range m.Weeks {
 		if monday < training.AddDays(now, -7) { // where the partner lives it can still be last week
 			m.fold(monday)
@@ -736,5 +776,9 @@ func (m *Market) MoveOn() {
 		first = min(first, shop)
 	}
 	m.tidyHome(first)
+	if home := m.HomeSince(); home != "" {
+		first = min(first, home)
+	}
+	maps.DeleteFunc(m.Used, func(day string, _ map[string]float64) bool { return day < first })
 	m.Seen = now
 }

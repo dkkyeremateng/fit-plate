@@ -24,12 +24,13 @@ const freePort = () => new Promise((yes, no) => {
   const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => yes(port)); });
 });
 
-// Stands in for the service that draws meals and looks at pictures of them. It always draws one of our own drawings, and says what is in `says`, or for a name what is in `names`, and for the words for a plate what is in `plate`. `got` has what it was sent.
+// Stands in for the service that draws meals and looks at pictures of them. It always draws one of our own drawings, and says what is in `says`, or for a name what is in `names`, and for the words for a plate what is in `plate`. `got` has what it was sent. It answers once `after` is done.
 async function startPainter() {
-  const painter = { got: [], wrong: false, says: null, names: [], plate: [] }, drawing = readFileSync(new URL('../internal/draw/style/2.jpg', import.meta.url)).toString('base64');
+  const painter = { got: [], wrong: false, says: null, names: [], plate: [], after: null }, drawing = readFileSync(new URL('../internal/draw/style/2.jpg', import.meta.url)).toString('base64');
   const service = createPainter((request, answer) => {
     let sent = '';
-    request.on('data', part => { sent += part; }).on('end', () => {
+    request.on('data', part => { sent += part; }).on('end', async () => {
+      await painter.after;
       painter.got.push(JSON.parse(sent));
       if (painter.wrong) { answer.statusCode = 400; answer.end('{}'); return; }
       const { type, schema } = painter.got.at(-1).response_format, words = type === 'text', says = schema?.properties.names ? { food_in_picture: painter.names.length > 0, names: painter.names } : schema?.properties.plate && !schema.properties.steps ? { food_in_picture: painter.plate.length > 0, plate: painter.plate } : painter.says;

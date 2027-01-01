@@ -112,8 +112,8 @@ func (l *Library) with(own Own, theirs bool) *Library {
 		if food.Own, food.Shared = theirs, !theirs; !theirs {
 			food.Like = f.Like
 		}
+		food.animal = f.Raw != "" || slices.ContainsFunc(f.Has, func(id string) bool { return slices.Contains(animals, id) })
 		out.Foods = append(out.Foods, food)
-		animal[f.ID] = f.Raw != "" || slices.ContainsFunc(f.Has, func(id string) bool { return slices.Contains(animals, id) })
 	}
 	for i, a := range out.Avoid {
 		a.Foods = slices.DeleteFunc(slices.Clone(a.Foods), func(id string) bool { return mine[id] })
@@ -128,7 +128,7 @@ func (l *Library) with(own Own, theirs bool) *Library {
 		out.Avoid[i] = a
 	}
 	for _, f := range out.Foods {
-		animal[f.ID] = animal[f.ID] || f.Raw != ""
+		animal[f.ID] = animal[f.ID] || f.animal || f.Raw != ""
 	}
 	out.index()
 	for _, m := range own.Meals {

@@ -30,7 +30,7 @@
   let see = $state<'had' | 'plan'>('had');
   const log = $derived(extra ? extrasOn(day).find(l => l.id === extra) : day ? logged(day, time) : undefined), other = $derived(!!log && (log.skipped ? !meal : !log.meal_id || log.meal_id !== plan?.meal_id)), photo = $derived(log && !other && showsPhoto(log) && pictureUrl(log)), name = $derived(data.partner?.name || ''), canLog = $derived(!!slot?.me && day <= today());
   const plates = $derived([...(mine ? [{ who: 'You', plate: mine as Dished }] : []), ...(plan?.partner_plate ? [{ who: name, plate: plan.partner_plate }] : [])]), ours = $derived(plates.length > 1), first = $derived(plates[0]);
-  const sides = $derived([...new Set(plates.map(p => p.plate.side))].map(sideOf).filter(x => !!x)), pot = $derived(plates.reduce((sum, p) => sum + p.plate.scale, 0) / 2), sameSide = $derived(sides.length < 2);
+  const sides = $derived([...new Set(plates.map(p => p.plate.side))].map(sideOf).filter(x => !!x)), pot = $derived(plates.reduce((sum, p) => sum + p.plate.scale, 0) / 2), sameSide = $derived(sides.length < 2), inPlace = $derived(sides.filter(s => s.id === 'avocado'));
   // Cooked once for more meals: the amounts are for the whole pot, and its own side may cook with it.
   const batch = $derived(day ? potOf(day, time) : undefined), from = $derived(day ? fromWords(day, time) : ''), cooked = $derived(!!batch && batch.cook_on < today());
   const withPot = $derived(meal?.side_ahead ? sides.filter(s => s.id === meal.side) : []), fresh = $derived(batch ? sides.filter(s => !withPot.includes(s)) : []);
@@ -53,6 +53,7 @@
     return names.length ? step.split(new RegExp(`((?:a pinch of |a little )?\\b(?:${names.join('|')})\\b)`, 'i')) : [step];
   };
   const foodName = (id: string) => foodOf(id)?.name || id, much = (id: string, n: number) => amountOf(id, n, potUnit(foodOf(id))), unknown = $derived(unknownIn(meal)), known = $derived(numbers() && !unknown);
+  let failed = $state(''); // a picture that can't be fetched now, without a connection
   const problem = $derived(day ? plan?.misfit : data.meals?.sizes[id]?.misfit), oily = $derived(!batch && !ours && !!meal?.ingredients.some(i => /_oil$|shea_butter/.test(i.food)));
 </script>
 
@@ -67,7 +68,7 @@
 {:else if !meal || !first}
   <div class="empty"><Dish id="plain" /><p>Nothing in the app fits this meal yet. Choose one yourself, or change your eating plan or foods to avoid.</p>{#if day && canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn">Choose a meal</button>{/if}</div>
 {:else}
-  {#if !under}<section class="meal-top">{#if photo}<img src={photo} alt="Your picture of {log!.name}" class="log-photo" />{:else if log?.photo && !other && !log.skipped}<LogPic {log} look="huge" />{:else}<Dish id={meal.id} look="huge" />{/if}
+  {#if !under}<section class="meal-top">{#if photo && photo !== failed}<img src={photo} alt="Your picture of {log!.name}" onerror={() => { failed = photo; }} class="log-photo" />{:else if log?.photo && !other && !log.skipped}<LogPic {log} look="huge" />{:else}<Dish id={meal.id} look="huge" />{/if}
     <div class="mt-words">{#if day}<p class="at">{dayName(day)}, {lower(slot!.name)}{mine ? '' : ` for ${name}`}{other ? '' : timeWords(log)}</p>{/if}<h2>{fullName(meal, first.plate.side)}</h2>
       <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal on your plate,{' '}{/if}{#if from}{from}{:else}{leftWords(meal.minutes)} to make{/if}</p></div>
     {#if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{/if}
@@ -85,7 +86,7 @@
         <dl class="parts">
           <div class="part"><Pie from={2} share={2} colour="var(--leaf)" /><div><dt class="b">Half veg{ours ? ', both of you' : ''}</dt><dd>{meal.veg}</dd></div></div>
           <div class="part"><Pie from={0} share={1} colour="var(--deep)" /><div><dt class="b">A quarter protein{ours ? ', both of you' : ''}</dt><dd>{meal.protein}</dd></div></div>
-          <div class="part"><Pie from={1} share={1} colour="var(--tang)" /><div><dt class="b">A quarter {sides[0]?.id === 'avocado' ? 'avocado' : 'starch'}{sameSide && sides[0] ? `: ${lower(sides[0].name)}` : ', your own portions'}</dt><dd><div class={{ pair: ours }}>{#each plates as p (p.who)}{@render portion(p.who, p.plate)}{/each}</div></dd></div></div>
+          <div class="part"><Pie from={1} share={1} colour="var(--tang)" /><div><dt class="b">A quarter {inPlace.length === 0 ? 'starch' : inPlace.length === sides.length ? 'avocado' : 'starch or avocado'}{!sameSide || !sides[0] ? ', your own portions' : inPlace.length ? '' : `: ${lower(sides[0].name)}`}</dt><dd><div class={{ pair: ours }}>{#each plates as p (p.who)}{@render portion(p.who, p.plate)}{/each}</div></dd></div></div>
         </dl>
       {:else}
         <OnPlate {meal} {plates} {sides} {portion} title={ours ? 'On your plates' : mine ? 'On your plate' : `On ${name}'s plate`} />

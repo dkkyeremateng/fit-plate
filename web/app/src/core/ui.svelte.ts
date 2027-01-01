@@ -41,6 +41,15 @@ export function nameSheet(id: string, title: string, close?: string) {
   const sheet = ui.sheets.find(s => s.id === id);
   if (sheet) Object.assign(sheet, { title, close: close || sheet.close });
 }
+// The second tap of a double tap on Save would land on what is under the sheet. Call onlyOnce() where a save closes one.
+let tapped = { x: 0, y: 0, at: -1e4 }, closedAt = 0;
+addEventListener('click', event => {
+  if (!event.detail) return; // a keyboard, or the app itself
+  const at = performance.now(), near = Math.hypot(event.clientX - tapped.x, event.clientY - tapped.y) < 24;
+  if (near && at - tapped.at < 500 && closedAt > tapped.at) { event.preventDefault(); event.stopPropagation(); }
+  tapped = { x: event.clientX, y: event.clientY, at };
+}, true);
+export const onlyOnce = () => { closedAt = performance.now(); };
 export function closeSheet(id: string) {
   const sheet = ui.sheets.find(s => s.id === id);
   if (!sheet) return;

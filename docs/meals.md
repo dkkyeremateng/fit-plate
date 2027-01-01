@@ -25,7 +25,7 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **Which plans a meal suits.** The app works this out for every meal, its own and the ones people add, from the same rules as the planner: no meat or fish for vegetarian, at least 25 g of protein before the starch for high protein (15 g at breakfast, and 10 g for a snack to be called that), and for low carb and keto the carbs in the smallest portion the app gives. It says so when that takes a small portion, or avocado in place of the starch. Where a food value isn't known, only balanced and vegetarian are named. Someone with a yes to the health question doesn't see low carb, keto or high protein.
 
-**Low carb** is up to 100 g and **keto** up to 30 g a day, within what British dietitians call by those names [12]. Keto doesn't follow Ghana's guidelines [13], and the app says so.
+**Low carb** is up to 100 g and **keto** up to 30 g a day, within what British dietitians call by those names [12]. Keto doesn't follow Ghana's guidelines [13], and the app says so. When the app picks something else for one meal, it stays within that for the day, or comes as close as the other meals allow.
 
 **Fasting** for 12, 14 or 16 hours works about as well as eating less in other ways [14]. 20 hours did no better than 18 in one trial [15], so it carries a warning and doesn't go with losing weight, low carb or keto.
 

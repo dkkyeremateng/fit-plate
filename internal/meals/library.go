@@ -46,6 +46,7 @@ type Food struct {
 	Own        bool   `json:"own,omitempty"`     // a kitchen added it
 	Shared     bool   `json:"shared,omitempty"`  // someone added it, and it was checked for everyone
 	Like       string `json:"like,omitempty"`    // for those: the food of ours it is most like, for its drawing
+	animal     bool   // someone said there is meat or fish in it
 }
 
 // Spoon is how a recipe counts something that is bought by the packet, and what one of those gives.

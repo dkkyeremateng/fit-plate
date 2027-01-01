@@ -592,7 +592,7 @@ func (s *server) setMeals(w http.ResponseWriter, r *http.Request, u store.User) 
 	moved := false
 	t, err := s.store.ChangeTable(r.Context(), u.ID, s.today(u), func(t *store.Table) (*store.Checked, error) {
 		before, known := t.Me.Hours[workoutAt]
-		plans, avoid := slices.Clone(t.Me.Plans), slices.Clone(t.Me.Avoid)
+		plans, avoid, times := slices.Clone(t.Me.Plans), slices.Clone(t.Me.Avoid), slices.Clone(t.Me.Times)
 		if wrong := s.put(in, u, &t.Me, kg); len(wrong) > 0 {
 			return nil, invalid(wrong...)
 		}
@@ -603,6 +603,8 @@ func (s *server) setMeals(w http.ResponseWriter, r *http.Request, u store.User) 
 			for _, monday := range t.Mondays() {
 				t.Replan(monday, meals.KeepFitting)
 			}
+		} else {
+			t.NewTimes(times)
 		}
 		return nil, nil
 	})
@@ -935,7 +937,7 @@ func (s *server) pickMeal(w http.ResponseWriter, r *http.Request, u store.User) 
 			put(*in.MealID)
 			return nil, nil
 		}
-		id := meals.Pick(t.Order(training.Monday(day), meals.KeepAll), day, time, lasts, rand.IntN(1000))
+		id := meals.Pick(t.Order(training.Monday(day), meals.KeepAll), t.Plan, uses, lasts, rand.IntN(1000))
 		if id == "" {
 			return nil, problem{Status: http.StatusConflict, Code: "nothing_else", Title: "Nothing else in the app fits this meal."}
 		}

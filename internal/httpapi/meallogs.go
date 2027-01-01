@@ -124,6 +124,9 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 		Skipped     bool         `json:"skipped"`
 		EatenAt     *int         `json:"eaten_at"`
 		Estimated   bool         `json:"estimated"`
+		// Some apps send back what they got. These two only change with the picture.
+		Drawn   any `json:"drawn"`
+		Drawing any `json:"drawing"`
 	}
 	if err := read(r, &in); err != nil {
 		return err

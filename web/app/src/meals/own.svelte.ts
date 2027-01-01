@@ -326,7 +326,7 @@ export function dropPicture(p: MealPage) {
 export function mealBody(p: MealPage) {
   const d = $state.snapshot(p.d) as MealDraft, steps = d.steps.split('\n').map(s => s.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
   const plate: PlatePart[] = PARTS.map(([part]) => ({ part, words: d.plate[part].words.trim(), ...(d.plate[part].quarters && { quarters: d.plate[part].quarters }) })).filter(x => x.words);
-  return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }), ...(d.ahead && d.suits === 'main' && { ahead: d.ahead }), ...(d.from && { from: d.from, ...(d.instead && { instead: true }) }), ...(plate.length && { plate }) };
+  return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }), ...(d.ahead && d.suits === 'main' && { ahead: d.ahead }), ...(d.from && { from: d.from, ...(d.instead && { instead: true }) }), plate };
 }
 // An amount that is missing is said next to its food.
 export function mealSpot(p: MealPage, field: string) { const low = p.d.foods.findIndex(f => !((f.amount || 0) > 0)); return field === 'foods' && low >= 0 ? `a${low}` : field; }

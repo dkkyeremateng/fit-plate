@@ -106,7 +106,7 @@
   {:else}
   {#if p.notes}<div class="note stack" style="gap:8px"><p><b>Check this recipe before you cook it.</b> It was written from your picture by a computer, and no cook has looked at it. It uses less oil than usual{numbers() ? ', so its figures can differ from the plate you had' : ''}.</p>
     {#if p.notes.missing.length}<p>Not in our foods: {listWords(p.notes.missing)}. Add it below as a food of your own, or leave it out.</p>{/if}
-    {#if p.notes.unsure.length}<div><p>It wasn't sure about this:</p><ul class="est-asks">{#each p.notes.unsure as line (line)}<li>{line}</li>{/each}</ul></div>{/if}</div>{/if}
+    {#if p.notes.unsure.length}<div><p>It wasn't sure about this:</p><ul class="est-asks">{#each p.notes.unsure as line, i (i)}<li>{line}</li>{/each}</ul></div>{/if}</div>{/if}
   {#if check}{#if check.request}<p class="muted">{check.request.from} asked {onDay(check.request.asked_on)}. Correct what needs it. They keep their own version.</p>{:else}<p class="muted">Everyone gets what you change here. The person who sent it keeps their own version.</p>{/if}<AlikeList {p} />{/if}
   {@render nameField()}
   <div class="own-part"><p class="b">When do you have it?</p><Choice label="When do you have it" options={WHEN} value={d.suits} pick={v => { d.suits = v; }} look="page" /></div>
@@ -125,8 +125,8 @@
     {#if p.seeing === 'ask' && lookUnasked()}<LookAsk yes={() => { p.seeing = ''; seePlate(p); }} no={() => { p.seeing = ''; }} />
     {:else if p.seeing === 'busy'}<p role="status" class="note info">Looking at the picture. This takes about 5 seconds.</p>
     {:else if d.url && !check && (lookOn() || lookUnasked())}<button type="button" onclick={() => seePlate(p)} class="btn quiet">Describe it from the picture</button>{/if}
-    {#each PARTS as [id, name, like] (id)}<div class="own-said-part"><label class="field-l">{name}<textarea bind:value={d.plate[id].words} rows="2" maxlength="120" placeholder={like} class="input"></textarea></label>
-      {#if d.plate[id].words.trim()}<label class="field-l">How much of the plate<select bind:value={d.plate[id].quarters} aria-label="How much of the plate is {lower(name)}" class="input"><option value={0}>Don't say</option><option value={1}>A quarter</option><option value={2}>Half</option><option value={3}>Three quarters</option><option value={4}>All of it</option></select></label>{/if}</div>{/each}
+    {#each PARTS as [id, name, like] (id)}<div class="own-said-part"><label class="field-l">{name}<textarea bind:value={d.plate[id].words} disabled={p.seeing === 'busy'} rows="2" maxlength="120" placeholder={like} class="input"></textarea></label>
+      {#if d.plate[id].words.trim()}<label class="field-l">How much of the plate<select bind:value={d.plate[id].quarters} disabled={p.seeing === 'busy'} aria-label="How much of the plate is {lower(name)}" class="input"><option value={0}>Don't say</option><option value={1}>A quarter</option><option value={2}>Half</option><option value={3}>Three quarters</option><option value={4}>All of it</option></select></label>{/if}</div>{/each}
     {@render err('plate')}</section>
   <section class="own-part"><h3>Picture</h3>
     <div class="own-pic">{#if d.url}<span class="dish photo own-look"><img src={d.url} alt="Your dish" /></span>{:else}<Dish id={look} look="own-look" />{/if}
@@ -142,7 +142,7 @@
   {/if}
   {#if rest}<p role="alert" class="err">{p.wrong!.words}</p>{/if}
   {#if !p.isNew && !check}<Everyone {p} />{/if}
-  <button type="submit" disabled={changing.busy} class="btn big">{check ? check.request ? 'Add it for everyone' : 'Save for everyone' : p.isNew ? 'Save this meal' : 'Save changes'}</button>
+  <button type="submit" disabled={changing.busy || p.seeing === 'busy'} class="btn big">{check ? check.request ? 'Add it for everyone' : 'Save for everyone' : p.isNew ? 'Save this meal' : 'Save changes'}</button>
   {#if check}<button type="button" onclick={() => goReason(p)} disabled={changing.busy} class="btn {check.request ? 'quiet' : 'danger'}">{check.request ? "Don't add it" : 'Take it out for everyone'}</button>
   {:else if !p.isNew}<button type="button" onclick={() => removeMeal(p)} disabled={changing.busy} class="btn danger">Delete this meal</button>{/if}
 </form>

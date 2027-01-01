@@ -6,7 +6,7 @@
   import { pictureAt, shrink } from '../core/photos';
   import { addDays, data, today } from '../core/store.svelte';
   import type { MealLog, MealOffer, Plate, SharedPlate } from '../core/types';
-  import { ask, closeSheet, openSheet, toast } from '../core/ui.svelte';
+  import { ask, closeSheet, onlyOnce, openSheet, toast } from '../core/ui.svelte';
   import { newID } from '../core/session.svelte';
   import { lower } from '../core/words';
   // What one whole portion holds.
@@ -17,7 +17,7 @@
     amount: MealLog['amount']; picture: Blob | null | undefined; url: string; wrong: string; busy: boolean;
     eaten: string | null; opened: string; // when they finished eating, as in a time box. Null until they touch it. opened: the time it was then
     look: Look; guess: string; // guess: the figures that were estimated, to know if they were changed by hand since
-    first: string; loading: boolean; coming: Promise<unknown> | null; // first: what was typed when it opened. loading: a picture is being made ready. coming: your partner's picture
+    first: string; loading: boolean; coming: Promise<unknown> | null; theirs: boolean; // theirs: the picture is your partner's, so nothing of yours. first: what was typed when it opened. loading: a picture is being made ready. coming: your partner's picture
   }
   const open = $state<{ now: Draft | null }>({ now: null });
   const PART = { third: 1 / 3, half: 1 / 2, two_thirds: 2 / 3 };
@@ -35,7 +35,7 @@
     if (taken) now.extra = `You already logged ${lower(mine.name)}, so this goes in as something extra.`;
     if (offer.photo) now.coming = fetch(`/v1/partner/notes/meals/${offer.id}/photo?v=${offer.photo}`).then(async answer => {
       const picture = answer.ok && await shrink(await answer.blob());
-      if (picture && open.now === now && now.picture === undefined && !now.loading) Object.assign(now, { picture, url: URL.createObjectURL(picture) });
+      if (picture && open.now === now && now.picture === undefined && !now.loading) Object.assign(now, { picture, url: URL.createObjectURL(picture), theirs: true });
     }).catch(error => console.warn('Their picture could not be fetched', error));
   }
   // Nothing, when some food values of the meal aren't known.
@@ -56,10 +56,12 @@
   const eatenOf = (d: Draft) => d.eaten ?? (d.old && !d.old.skipped ? d.old.eaten_at != null ? boxOf(d.old.eaten_at) : '' : d.date === today() ? startsAt(d) : '');
   const figuresOf = (d: Draft) => [d.kcal, d.protein, d.carbs, d.fat].join('|');
   // What would be lost by leaving now.
-  const typedIn = (d: Draft) => [d.eaten, d.meal_id, d.name.trim(), d.kcal, d.protein, d.carbs, d.fat].join('|');
+  const typedIn = (d: Draft) => [d.eaten, d.meal_id, d.name.trim(), d.kcal, d.protein, d.carbs, d.fat, d.amount, d.together, d.show, d.shared, d.share].join('|');
   function stay() {
     const d = open.now;
-    if (!d || d.busy || typedIn(d) === d.first && !d.loading && !(d.picture && !d.offer) && d.picture !== null) return false;
+    if (!d) return false;
+    if (d.busy) return true; // it is being saved, and closes by itself
+    if (typedIn(d) === d.first && !d.loading && !(d.picture && !d.theirs) && d.picture !== null) return false;
     ask({ title: 'Leave without saving?', body: 'What you filled in for this meal is lost.', yes: 'Leave', no: 'Keep editing', onYes: () => closeSheet('log') });
     return true;
   }
@@ -73,9 +75,9 @@
     open.now = {
       old, date, time_id, time_name, plan, was, what: old?.skipped ? 'skip' : other || !plan ? 'other' : 'plan', meal_id: other ? listed : '', name: other && !listed ? from!.name.slice(0, 60) : '',
       kcal: typed?.kcal ?? null, protein: typed?.protein_g ?? null, carbs: typed?.carbs_g ?? null, fat: typed?.fat_g ?? null,
-      who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, shared: !!(old?.with && old.plate), share: old?.plate?.part || 'half', offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false, eaten: null, opened: boxOf(minuteNow()), look: newLook(), guess: '', first: '', loading: false, coming: null
+      who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, shared: !!(old?.with && old.plate), share: old?.plate?.part || 'half', offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false, eaten: null, opened: boxOf(minuteNow()), look: newLook(), guess: '', first: '', loading: false, coming: null, theirs: false
     };
-    if (old?.estimated) open.now.guess = figuresOf(open.now);
+    if (old?.estimated || typed && offer?.estimated) open.now.guess = figuresOf(open.now);
     open.now.first = typedIn(open.now);
     openSheet('log', { title: time_name === 'Extra' ? 'Something else you had' : time_name, close: 'Cancel', stay, onClose() { if (open.now?.picture) URL.revokeObjectURL(open.now.url); open.now = null; } });
   }
@@ -122,7 +124,7 @@
       if (open.now !== mine) return; // closed while it was loading
       if (mine.picture) URL.revokeObjectURL(mine.url);
       if (mine.look.naming.given && mine.name === mine.look.naming.given) mine.name = ''; // that was the name of the picture before this one
-      Object.assign(mine, { picture, url: URL.createObjectURL(picture), look: newLook() });
+      Object.assign(mine, { picture, url: URL.createObjectURL(picture), look: newLook(), theirs: false });
     } catch { mine.wrong = "That picture couldn't be opened. Try another one."; }
     mine.loading = false;
     box.value = ''; // so the same one can be chosen again
@@ -155,6 +157,7 @@
       with: null, share_photo: false, partner_first: !!old?.partner_first, skipped: true, eaten_at: null, ...(old?.offer && { offer: old.offer }) }, old && pictureUrl(old) ? null : undefined);
     toast(old ? 'Entry updated' : `${time_name} marked as skipped`);
     closeSheet('log');
+    onlyOnce();
   }
   async function keep(event: SubmitEvent) {
     event.preventDefault();
@@ -182,7 +185,9 @@
     }
     toast(d.old ? 'Entry updated' : `${d.time_id ? d.time_name : 'Meal'} logged${log.with ? ` with ${log.with}` : ''}`);
     closeSheet('log');
+    onlyOnce();
   }
+  let failed = $state(''); // a picture that can't be fetched now, without a connection
   const remove = () => ask({ title: 'Delete this entry?', body: d!.url ? 'The meal and its picture are removed for good.' : 'The meal is removed from what you logged.', yes: 'Delete', no: 'Keep it', danger: true, onYes() { removeLog(d!.old!.id); closeSheet('log'); toast('Entry deleted'); } });
 </script>
 
@@ -213,7 +218,7 @@
       {#if split}<div class="stack" style="gap:8px"><p class="b">Your part of the plate</p><Choice label="Your part of the plate" options={PARTS} value={d.share} pick={v => { d.share = v; }} />
         <p class="sm muted" aria-live="polite">{mine.length ? `${listWords(mine)} ${mine.length === 1 && d.kcal === null ? 'goes' : 'go'} in your day. The rest is filled in for ${d.who}.` : 'Fill in the calories or grams above to divide them.'}</p></div>{/if}{/if}</section>{/if}
   <section class="slab"><h3>Picture</h3>
-    {#if d.url}<img src={d.url} alt="What you had" class="log-photo" />{/if}
+    {#if d.url && d.url !== failed}<img src={d.url} alt="What you had" onerror={() => { failed = d.url; }} class="log-photo" />{:else if d.url}<p class="muted">Your picture shows again when you have a connection.</p>{/if}
     <div class={{ pair: !!d.url }}><label class="btn {d.url ? 'quiet' : 'soft'} file"><input type="file" accept="image/*" onchange={add} disabled={d.loading} />{d.loading ? 'Getting it ready' : d.url ? 'Change picture' : 'Add a picture'}</label>{#if d.url}<button type="button" onclick={drop} class="btn quiet">Remove picture</button>{/if}</div>
     {#if d.picture && !ours && drawUnasked()}<DrawAsk />{:else if d.picture && drawOn()}<p class="note info">{ours ? 'Our drawing of this meal shows in your day. You can change that to your photo.' : 'After you save, your meal gets a drawing. You keep your photo.'}</p>{/if}
     {#if kept?.photo}<LogDraw log={kept} />{/if}

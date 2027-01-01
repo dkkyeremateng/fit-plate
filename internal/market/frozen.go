@@ -30,9 +30,10 @@ func (m *Market) isFrozen(f meals.Food, day string) bool {
 	if keep, _ := m.keepOf(f); f.Raw == "" || keep.Place != Freezer {
 		return false
 	}
-	var bought []string
-	for _, monday := range []string{m.monday(), m.next()} {
-		bought = append(bought, m.Weeks[monday][f.ID].On)
+	// A weekly list is only for its own week. On a bigger one it is for seven days from the day they bought it.
+	bought := []string{m.Weeks[training.Monday(day)][f.ID].On}
+	if t := m.Weeks[m.monday()][f.ID]; IsBig(m.ShopFor()) && t.On != "" && training.AddDays(t.On, 7) > day {
+		bought = append(bought, t.On)
 	}
 	for _, b := range bigs {
 		bought = append(bought, m.boughtBig(b.ID, day)[f.ID].On)

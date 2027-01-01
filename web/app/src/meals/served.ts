@@ -7,7 +7,7 @@ export interface Served { food: string; name: string; much: (plate: Dished) => s
 export interface Part { name: string; foods: Served[] }
 
 // Gives taste, or is what it cooks in.
-const TASTE = new Set(['onions', 'pepper', 'shito_pack', 'ginger', 'garlic', 'lime', 'lemon', 'koobi', 'momoni', 'waakye_leaves', 'dawadawa', 'prekese', 'baobab', 'tomato_paste']);
+const TASTE = new Set(['onions', 'pepper', 'shito_pack', 'ginger', 'garlic', 'lime', 'lemon', 'momoni', 'waakye_leaves', 'dawadawa', 'prekese', 'baobab', 'tomato_paste']);
 const FRUIT = new Set(['banana', 'pawpaw', 'pineapple', 'mango', 'watermelon', 'orange', 'tangerine', 'apple', 'guava', 'soursop', 'passion_fruit', 'alasa']);
 const NUTS = new Set(['groundnuts', 'groundnut_paste', 'cashews', 'tiger_nuts', 'coconut', 'agushi']), MILK = new Set(['evap_milk', 'milk_powder', 'yoghurt']);
 // Foods that are weighed or counted raw, and the side that says how they are eaten.

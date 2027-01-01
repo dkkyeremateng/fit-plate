@@ -454,7 +454,7 @@ func cut(text string, most int) string {
 func tidyList(lines []string, most, letters int) []string {
 	out := []string{}
 	for _, line := range lines {
-		if line = cut(meals.Tidy(line), letters); line != "" && len(out) < most {
+		if line = cut(meals.Tidy(line), letters); line != "" && len(out) < most && !slices.Contains(out, line) {
 			out = append(out, line)
 		}
 	}

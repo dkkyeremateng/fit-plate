@@ -68,6 +68,8 @@ type MealOffer struct {
 	Name     string
 	Photo    *string // its tag, only when they chose to show the picture
 	Figures  *Figures
+	// Estimated says those figures were worked out from a picture.
+	Estimated bool
 }
 
 const mostOffers = 10
@@ -99,16 +101,17 @@ func (s *Store) MealOffers(ctx context.Context, userID, from string) ([]MealOffe
 		var o MealOffer
 		var text *string
 		var had Figures
-		if err := r.Scan(&o.ID, &o.Date, &o.TimeID, &o.TimeName, &o.MealID, &o.Name, &o.Photo, &text, &had.Kcal, &had.Protein, &had.Carbs, &had.Fat); err != nil {
+		var estimated bool
+		if err := r.Scan(&o.ID, &o.Date, &o.TimeID, &o.TimeName, &o.MealID, &o.Name, &o.Photo, &text, &had.Kcal, &had.Protein, &had.Carbs, &had.Fat, &estimated); err != nil {
 			return err
 		}
 		plate, err := readPlate(text)
 		if plate != nil && !hidden {
-			o.Figures = plate.left(had)
+			o.Figures, o.Estimated = plate.left(had), estimated
 		}
 		list = append(list, o)
 		return err
-	}, "SELECT l.id, l.logged_on, l.time_id, l.time_name, l.meal_id, l.name, CASE WHEN l.share_photo = 1 THEN p.tag END, l.plate, l.kcal, l.protein_g, l.carbs_g, l.fat_g"+openOffer+" ORDER BY l.logged_on DESC, l.updated_at DESC, l.id LIMIT ?5",
+	}, "SELECT l.id, l.logged_on, l.time_id, l.time_name, l.meal_id, l.name, CASE WHEN l.share_photo = 1 THEN p.tag END, l.plate, l.kcal, l.protein_g, l.carbs_g, l.fat_g, l.estimated"+openOffer+" ORDER BY l.logged_on DESC, l.updated_at DESC, l.id LIMIT ?5",
 		p.User.ID, p.link, userID, from, mostOffers)
 }
 

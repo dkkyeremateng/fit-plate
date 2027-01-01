@@ -432,9 +432,9 @@ const snackProtein = 10
 // PlansFor lists the ways of eating a meal suits, worked out from what is in it and the portions the app gives. Every meal is
 // Balanced. Without all its food values nobody can say if it suits a plan that counts protein or carbs.
 func PlansFor(m Meal) []Fit {
-	out := []Fit{}
+	out, usual := []Fit{}, Eater{Times: FirstTimes()}
 	for _, p := range eatingPlans {
-		if (Eater{}).misfit(m, p).Why != "" || p.MealProtein > 0 && m.Suits[0] == Snack && math.Round(m.Base().Protein) < snackProtein {
+		if usual.misfit(m, p).Why != "" || p.MealProtein > 0 && m.Suits[0] == Snack && math.Round(m.Base().Protein) < snackProtein {
 			continue
 		}
 		fit := Fit{ID: p.ID}
@@ -442,7 +442,7 @@ func PlansFor(m Meal) []Fit {
 		case p.Carbs == 0:
 		case p.Side != "" && m.Side != "" && m.Side != p.Side:
 			fit.With = InPlace
-		case float64((Eater{}).PlateFor(m, (Eater{}).TimeOf(m.Suits[0])).Carbs) > p.carbLimit(m):
+		case float64(usual.PlateFor(m, usual.TimeOf(m.Suits[0])).Carbs) > p.carbLimit(m):
 			fit.With = Small
 		}
 		out = append(out, fit)

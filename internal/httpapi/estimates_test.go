@@ -64,7 +64,7 @@ func (p person) estimates(status int, code, path, name string, picture []byte) a
 	return got
 }
 
-var eggsAndRice = obj{"food_in_picture": true, "size_from": "the fork", "questions": []string{"How many eggs?", ""}, "foods": []obj{
+var eggsAndRice = obj{"food_in_picture": true, "size_from": "the fork", "questions": []string{"How many eggs?", "", " How many  eggs?"}, "foods": []obj{
 	{"name": "Boiled eggs", "grams": 100.4, "missing": []string{}, "made_of": []obj{{"id": "eggs", "grams": 100}, {"id": "no_such_food", "grams": 50}}},
 	{"name": "Boiled rice", "grams": 200, "missing": []string{"salad {cream}"}, "made_of": []obj{{"id": "cooked_rice", "grams": 200}}},
 	{"name": "Nothing", "grams": 0, "missing": []string{}, "made_of": []obj{}},

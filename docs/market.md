@@ -22,6 +22,9 @@ How the lists are made. The sums are in `internal/market`: `market.go` (what a k
 - How long a pack lasts is `usual_weeks` in the library. The two weeks for a bottle of vinegar are a judgement: washing the salad for one meal takes about half of it.
 - A kitchen can say what it has at home, on the market page. The planned meals use that first, from the day it was counted, so every list only asks for the rest. Counting a food again takes the place of what was ticked for it, because that is in the kitchen too.
 - What is at home counts for as long as the food keeps there, and for a week at least. Raw fish and meat in the fridge count for 2 days. Of something that comes out of a packet, like salt, only that there is one matters: the next is due after its usual time.
+- Whoever shops for two weeks or a month buys the fresh things for seven days from the day they shop. When a new week begins before those are over, what is left of them counts as being at home. The list asks for more from two days before they run out.
+- A day that is over keeps what its cooking took, also when someone changes their meal times, eating plan or calories later, or joins or leaves the kitchen. Only the days to come are worked out again.
+- Without a freezer any more, what was bought to go in it no longer counts.
 - A kitchen says how often it shops, in the food settings. Every week shows this week and the next. Every 2 weeks or every month shows only that list, because the fresh things for each week are on it. Nothing that was ticked is lost when that changes, and what people added and haven't bought moves along.
 
 ## How long food lasts

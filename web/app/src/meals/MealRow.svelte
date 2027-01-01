@@ -14,7 +14,7 @@
   let { day, time }: { day: string; time: { id: string; name: string; me: boolean; partner: boolean } } = $props();
   const plan = $derived(planned(day, time.id)), meal = $derived(mealOf(plan?.meal_id)), log = $derived(time.me ? logged(day, time.id) : undefined);
   const who = $derived(!time.me ? `, just ${data.partner?.name}` : shared() && !time.partner ? ', just you' : '');
-  const line = $derived(log?.skipped ? 'You skipped this' : log ? [log.planned ? 'Logged' : 'You had this instead', lower(logWords(log))].filter(Boolean).join(', ') : meal ? upper([kcalWords(plan?.plate, meal), toMake(meal, day, time.id)].filter(Boolean).join(', ')) : '');
+  const line = $derived(log?.skipped ? 'You skipped this' : log ? [log.planned || !plan?.meal_id || log.meal_id === plan.meal_id ? 'Logged' : 'You had this instead', lower(logWords(log))].filter(Boolean).join(', ') : meal ? upper([kcalWords(plan?.plate, meal), toMake(meal, day, time.id)].filter(Boolean).join(', ')) : '');
 </script>
 
 <li class={['mrow', { done: !!log }]}>

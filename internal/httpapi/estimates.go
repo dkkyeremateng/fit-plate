@@ -41,7 +41,8 @@ func askAbout[T any](s *server, w http.ResponseWriter, r *http.Request, u store.
 	if naming {
 		aDay, aMonth = aDay*draw.NamesForALook, aMonth*draw.NamesForALook
 	}
-	if err := s.store.CountEstimate(r.Context(), u.ID, naming, aDay, aMonth); errors.Is(err, store.ErrEnoughEstimates) {
+	call, err := s.store.CountEstimate(r.Context(), u.ID, naming, aDay, aMonth)
+	if errors.Is(err, store.ErrEnoughEstimates) {
 		return manyEstimates
 	} else if err != nil {
 		return err
@@ -54,6 +55,11 @@ func askAbout[T any](s *server, w http.ResponseWriter, r *http.Request, u store.
 		}
 	}
 	out, err := ask(r.Context())
+	if draw.Free(err) {
+		if err := s.store.FreeEstimate(context.WithoutCancel(r.Context()), call); err != nil {
+			return err
+		}
+	}
 	switch {
 	case errors.Is(err, draw.ErrNoFood):
 		return noMealSeen

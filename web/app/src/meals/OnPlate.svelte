@@ -14,9 +14,11 @@
   // Someone who gets another starch than the meal has doesn't see the words for that one.
   const said = $derived((meal.plate || []).filter(p => p.part !== 'starch' || plates.every(x => (x.plate.side || '') === meal.side)).sort((a, b) => (b.quarters || 0) - (a.quarters || 0)));
   const from = (i: number) => said.slice(0, i).reduce((sum, p) => sum + (p.quarters || 0), 0);
-  const foodsOf = (part: PartId) => all.parts.filter(p => HAS[part].includes(p.name)).flatMap(p => p.foods);
+  // What someone has in the place of the starch, like avocado, isn't in those words either.
+  const swapped = $derived(said.length ? sides.filter(s => s.id !== meal.side).map(s => s.takes[0]!.food) : []), isSwap = (food: Served) => swapped.includes(food.food) && sides.some(s => s.name === food.name);
+  const foodsOf = (part: PartId) => all.parts.filter(p => HAS[part].includes(p.name)).flatMap(p => p.foods).filter(f => !isSwap(f));
   const nameOf = (part: PartId) => part === 'veg' && !all.parts.some(p => p.name === 'Veg') && all.parts.some(p => p.name === 'Fruit') ? 'fruit' : part;
-  const rest = $derived(all.parts.filter(p => !said.some(s => HAS[s.part].includes(p.name))));
+  const worded = (name: string) => said.some(s => HAS[s.part].includes(name)), rest = $derived(all.parts.map(p => worded(p.name) ? { name: 'In place of the starch', foods: p.foods.filter(isSwap) } : p).filter(p => p.foods.length));
   const shares = (food: Served) => {
     const has = plates.map(p => ({ who: p.who, much: food.much(p.plate) })).filter(x => x.much);
     return !ours ? has.map(x => upper(x.much)) : has.length > 1 && has.every(x => x.much === has[0]!.much) ? [`Each of you: ${has[0]!.much}`] : has.map(x => `${x.who}: ${x.much}`);

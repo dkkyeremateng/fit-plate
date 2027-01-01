@@ -307,7 +307,7 @@ func TestPick(t *testing.T) {
 	e := eater("a", 2000, FirstTimes())
 	week := Plan(Order{Library: BuiltIn(), Monday: monday, Today: monday, Eaters: []Eater{e}, Leads: "a"})
 	for roll := range 40 {
-		id := Pick(Order{Library: BuiltIn(), Now: week, Eaters: []Eater{e}, Leads: "a"}, monday, "dinner", 0, roll)
+		id := Pick(Order{Library: BuiltIn(), Now: week, Eaters: []Eater{e}, Leads: "a"}, week, [][2]string{{monday, "dinner"}}, 0, roll)
 		m, ok := BuiltIn().Find(id)
 		if !ok || id == week[monday]["dinner"] || !m.suits(Main) || slices.Contains(slices.Collect(maps.Values(week[monday])), id) {
 			t.Fatalf("picked %q", id)
@@ -540,5 +540,30 @@ func TestTastes(t *testing.T) {
 			}
 		}
 		who.Taste = nil
+	}
+}
+
+// An egg on the side is easy to leave out of the steps.
+func TestBoiledEggsAreBoiled(t *testing.T) {
+	boiled, boils := regexp.MustCompile(`(?i)boiled eggs?\b`), regexp.MustCompile(`(?i)boil (the garden eggs and )?the eggs`)
+	for _, m := range BuiltIn().Meals {
+		if steps := strings.Join(m.Steps, " "); boiled.MatchString(m.Protein+" "+m.Name+" "+steps) && !boils.MatchString(steps) {
+			t.Errorf("%s: it has a boiled egg, and no step boils it", m.ID)
+		}
+	}
+}
+
+// A pot can be lunch for one of them and dinner for the other. Another meal for it has to suit both.
+func TestPickForWholePot(t *testing.T) {
+	a, b := eater("a", 2000, FirstTimes()[1:2]), eater("b", 2000, FirstTimes()[2:3])
+	b.Avoid = []string{"fish", "eggs"}
+	o := Order{Library: BuiltIn(), Monday: monday, Today: monday, Eaters: []Eater{a, b}, Leads: "a"}
+	week := Plan(o)
+	o.Now = week
+	for roll := range 60 {
+		m, _ := BuiltIn().Find(Pick(o, week, [][2]string{{monday, a.Times[0].ID}, {monday, b.Times[0].ID}}, 0, roll))
+		if why := b.Misfit(m); why.Why != "" {
+			t.Fatalf("%s: %v", m.ID, why)
+		}
 	}
 }

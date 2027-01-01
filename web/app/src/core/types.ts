@@ -49,7 +49,7 @@ export interface Holds { kcal: number | null; protein_g: number | null; carbs_g:
 // One plate two people ate from: all of it, and the part of whoever logged it.
 export interface SharedPlate extends Holds { part: 'third' | 'half' | 'two_thirds' }
 // figures: your part of a plate you shared.
-export interface MealOffer { id: string; date: string; time_id: string | null; time_name: string; meal_id: string | null; name: string; photo: string | null; figures?: Holds | null }
+export interface MealOffer { id: string; date: string; time_id: string | null; time_name: string; meal_id: string | null; name: string; photo: string | null; figures?: Holds | null; estimated?: boolean }
 // A plate has a side in units, or a share of the whole portion when there is no side. Figures are missing on a partner's.
 export interface Plate { side: string | null; amount: number; scale: number; kcal: number; protein_g: number; fat_g: number; carbs_g: number }
 export type Dished = Pick<Plate, 'side' | 'amount' | 'scale'>;

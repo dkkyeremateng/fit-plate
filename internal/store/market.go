@@ -107,6 +107,7 @@ func (s *Store) changeMarket(ctx context.Context, userID, today string, change f
 			return err
 		}
 		m.MoveOn()
+		past := m.Past()
 		if err := change(m); err != nil {
 			return err
 		}
@@ -126,6 +127,9 @@ func (s *Store) changeMarket(ctx context.Context, userID, today string, change f
 		}
 		t.settle()
 		if err := t.save(ctx, tx); err != nil {
+			return err
+		}
+		if err := s.keepPast(ctx, tx, t, past); err != nil {
 			return err
 		}
 		m, err = readMarket(ctx, tx, t)

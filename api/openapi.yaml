@@ -1564,6 +1564,8 @@ paths:
                 with_partner: { type: boolean, description: You had it together. Leave it out to keep what was there. }
                 share_photo: { type: boolean, description: Your partner may see the picture of a meal you had together. Leave it out to keep what was there. }
                 plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
+                drawn: { nullable: true, description: 'Ignored, for an app that sends back what it got. It changes with the picture.' }
+                drawing: { nullable: true, description: Ignored too. }
                 offer: { type: string, nullable: true, description: The ID from the partner's notes that this log answers. They aren't asked again. }
                 skipped: { type: boolean, description: 'They didn''t have this meal. It needs a `time_id`, 0 for every figure and no `plate`. `meal_id` and `name` are of the planned meal. Its picture goes, and `with_partner` counts as false.' }
                 eaten_at: { type: integer, nullable: true, minimum: 0, maximum: 1439, description: 'When they finished eating, in minutes after midnight. Ask for every meal they had, and fill in the time it is now. It gives the order of the day, and how long a fast really is. Left out counts as null.' }
@@ -2404,8 +2406,9 @@ components:
                 description: Meals of the last 7 days your partner says you had together, and you haven't added or said no to. No figures, apart from your part of a plate you shared.
                 items:
                   type: object
-                  required: [id, date, time_id, time_name, meal_id, name, photo, figures]
+                  required: [id, date, time_id, time_name, meal_id, name, photo, figures, estimated]
                   properties:
+                    estimated: { type: boolean, description: 'Those figures were worked out from a picture.' }
                     id: { $ref: '#/components/schemas/ID' }
                     date: { type: string, format: date }
                     time_id: { type: string, nullable: true }
@@ -3878,7 +3881,7 @@ components:
         minutes: { type: integer, minimum: 1, maximum: 1440 }
         planned: { type: boolean, description: The app may put it in their weeks. It never does that while some food values aren't known. }
         look: { type: string, description: The meal in the library whose drawing it has. }
-        plate: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PlatePart' }, description: 'What is on a plate of it, each part once.' }
+        plate: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PlatePart' }, description: 'What is on a plate of it, each part once. Left out, it stays as it was. An empty list takes it away.' }
         ahead: { type: integer, enum: [0, 2, 3], description: '2: it keeps in the fridge until the next day. 3: for three days, or in the freezer. 0 or left out: eat it fresh.' }
         from: { type: string, description: 'The meal it started from, from the library or your own. Not kept for a meal that everyone gets.' }
         in_pot: { type: boolean, description: 'Only when saving, and needs `from`. This is what they cooked where that meal was planned, so what is left of a pot that is cooked, or gets cooked today, is this meal now. It stays the same pot.' }

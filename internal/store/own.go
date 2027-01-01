@@ -232,6 +232,13 @@ func (s *Store) SetOwnPhoto(ctx context.Context, userID, today, id string, jpeg 
 		if _, ok := t.OwnMeal(id); !ok {
 			return ErrNotFound
 		}
+		var same bool // sent again, because the app didn't hear that it arrived
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) > 0 FROM kitchen_own_photos WHERE kitchen_id = ? AND meal_id = ? AND jpeg = ?", t.Kitchen, id, jpeg).Scan(&same); err != nil || same {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE kitchen_own SET updated_at = ? WHERE kitchen_id = ? AND id = ?", s.now(), t.Kitchen, id); err != nil { // the newest one stays when two kitchens become one
+			return err
+		}
 		_, err := tx.ExecContext(ctx, "INSERT INTO kitchen_own_photos (kitchen_id, meal_id, jpeg, tag) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET jpeg = excluded.jpeg, tag = excluded.tag, drawn = 0, drawing_id = NULL", t.Kitchen, id, jpeg, uuid.NewString())
 		return err
 	}, nil, nil)
@@ -245,8 +252,12 @@ func (s *Store) RemoveOwnPhoto(ctx context.Context, userID, today, id string) (*
 	}, nil, nil)
 }
 
-// copyOwn puts everything one kitchen added in another one too. Where both have the same thing, the newest stays.
+// copyOwn puts everything one kitchen added in another one too. Where both have the same thing, the newest stays, with its picture.
 func copyOwn(ctx context.Context, tx *sql.Tx, from, to string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM kitchen_own_photos WHERE kitchen_id = ?1 AND meal_id IN (SELECT n.id FROM kitchen_own n JOIN kitchen_own o ON o.id = n.id AND o.kitchen_id = ?1
+			JOIN kitchen_own_photos p ON p.kitchen_id = n.kitchen_id AND p.meal_id = n.id WHERE n.kitchen_id = ?2 AND n.updated_at > o.updated_at)`, to, from); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO kitchen_own (kitchen_id, id, kind, doc, added_at, updated_at) SELECT ?, id, kind, doc, added_at, updated_at FROM kitchen_own WHERE kitchen_id = ?
 		ON CONFLICT DO UPDATE SET doc = excluded.doc, updated_at = excluded.updated_at WHERE excluded.updated_at > updated_at`, to, from); err != nil {
 		return err

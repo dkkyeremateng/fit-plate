@@ -265,13 +265,19 @@ export function lookForDrawings() {
   }, looks < 12 ? 10e3 : 60e3);
 }
 let mealTurn = 0; // counts them, so an answer that was asked for earlier never takes the place of a newer one
-export function useMeals(answer: Meals) {
+export const sentSoFar = () => sends;
+// before: sentSoFar() when it was asked for. What they logged since then isn't in it yet, so that stays and it is asked for again.
+export function useMeals(answer: Meals, before = sends) {
   mealTurn++;
-  data.meals = answer;
+  const late = before !== sends && !!data.meals, id = data.me?.id;
+  data.meals = late ? { ...answer, logs: data.meals!.logs } : answer;
   catchUp(answer);
   saveCopies();
   lookForDrawings();
   market('GET').catch(() => { data.stale = true; }); // the list follows the plan
+  if (!late) return;
+  const turn = mealTurn, now = sends;
+  call('GET', '/v1/meals').then(next => { if (data.me?.id === id && mealTurn === turn) useMeals(next, now); }).catch(() => { data.stale = true; });
 }
 
 /* ---- The market ---- Ticks and things you add are kept here first. One request at a time, so an older answer never undoes a newer one. */

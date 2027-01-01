@@ -2,6 +2,7 @@ package market
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -98,8 +99,9 @@ func (m *Market) needsFor(s span) map[string]float64 {
 		}
 	}
 	for id, h := range m.Home {
-		// Enough for the week from the day they counted it, like something bought that day. The next days ask again after that.
-		if s.ahead && needs[id] > 0 && h.On < s.from && training.AddDays(h.On, 7) > s.from && m.sum(s.since(h.On))[id] <= 0 {
+		// Enough for the week from the day they counted it, like something bought that day. The days after it ask again shortly
+		// before, because not everything gets bought on the same day.
+		if s.ahead && needs[id] > 0 && h.On < s.from && training.AddDays(h.On, 5) > s.from && m.sum(s.since(h.On))[id] <= 0 {
 			delete(needs, id)
 		}
 	}
@@ -156,11 +158,7 @@ func (m *Market) extraRows(list, tickList string) (rows []Row) {
 // The rest has a row for every trip, so nothing waits in the fridge longer than it can.
 func (m *Market) rawRows(s span, needs map[string]float64, have map[string]bool) []Row {
 	ticks := m.Weeks[s.first]
-	dayNeeds := func(at string) (list []map[string]float64) {
-		to := s.to
-		if s.ahead {
-			to = training.AddDays(at, 6)
-		}
+	dayNeeds := func(at, to string) (list []map[string]float64) {
 		for _, date := range datesTo(at, to) {
 			if date < s.first {
 				list = append(list, nil)
@@ -195,10 +193,8 @@ func (m *Market) rawRows(s span, needs map[string]float64, have map[string]bool)
 		}
 		r, from := m.row(f, needs[f.ID], s.first, ticks[f.ID]), cmp.Or(m.boughtOn(s.first, f.ID), m.Today)
 		var soon float64
-		for i, need := range dayNeeds(from) {
-			if i <= coldDays {
-				soon += need[f.ID]
-			}
+		for _, need := range dayNeeds(from, min(s.to, training.AddDays(from, coldDays))) {
+			soon += need[f.ID]
 		}
 		if out := min(r.Amount, buy(f, soon)); out >= r.Amount {
 			r.CookBy = cookBy(from, coldDays)
@@ -209,7 +205,17 @@ func (m *Market) rawRows(s span, needs map[string]float64, have map[string]bool)
 	}
 
 	start = cmp.Or(start, m.Today)
-	days := dayNeeds(start)
+	days := dayNeeds(start, s.to)
+	// What is ticked covers the days from then on. What isn't has to be bought for the days from today.
+	for _, f := range cool {
+		from := cmp.Or(m.boughtOn(s.first, f.ID), m.Today)
+		for i, need := range days {
+			if training.AddDays(start, i) < from && need[f.ID] > 0 {
+				days[i] = maps.Clone(need)
+				delete(days[i], f.ID)
+			}
+		}
+	}
 	cold := func(f meals.Food) int { k, _ := m.keepOf(f); return k.Days }
 	// A new trip whenever something would have waited in the fridge longer than it can.
 	var trips []int
@@ -365,10 +371,10 @@ func (m *Market) bigger(b Big, week List) List {
 		}
 		l.Rows = append(l.Rows, r)
 	}
-	have, other := m.boughtBig(b.ID, m.Today), m.elsewhere(b.ID)
+	have, other, here := m.boughtBig(b.ID, m.Today), m.elsewhere(b.ID), m.elsewhere(ahead)
 	m.cover(&l, needs, func(f meals.Food) bool {
 		if have[f.ID].Bought > 0 {
-			return !m.buysOnce(f, b)
+			return !m.buysOnce(f, b) && here[f.ID]
 		}
 		return other[f.ID]
 	})

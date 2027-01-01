@@ -77,22 +77,40 @@ func (s *Store) passed(u User, minute int) string {
 	return ""
 }
 
+// passedToTrain is the same for training, where another time on this day only counts instead of the usual one.
+func (s *Store) passedToTrain(ctx context.Context, u User, minute int) (string, error) {
+	day, _, _ := clock(s.Now().In(u.Location()))
+	err := s.db.QueryRowContext(ctx, "SELECT coalesce(train_at, ?) FROM recovery_days WHERE user_id = ? AND on_date = ?", minute, u.ID, day).Scan(&minute)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return s.passed(u, minute), err
+}
+
 // SetReminder changes when to remind someone.
 func (s *Store) SetReminder(ctx context.Context, u User, r Reminder) error {
+	last, err := s.passedToTrain(ctx, u, r.Minute)
+	if err != nil {
+		return err
+	}
 	bits := 0
 	for _, day := range r.Days {
 		bits |= 1 << (day - 1)
 	}
 	// Only a new time starts tomorrow when it has gone by. Changing one of them leaves the other alone.
-	_, err := s.db.ExecContext(ctx, `INSERT INTO reminders (user_id, days, at_minute, last_day, kitchen_minute, kitchen_last_day) VALUES (?, ?, ?, ?, ?, ?)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO reminders (user_id, days, at_minute, last_day, kitchen_minute, kitchen_last_day) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT DO UPDATE SET last_day = excluded.last_day, kitchen_last_day = CASE WHEN kitchen_minute = excluded.kitchen_minute THEN kitchen_last_day ELSE excluded.kitchen_last_day END,
-			days = excluded.days, at_minute = excluded.at_minute, kitchen_minute = excluded.kitchen_minute`, u.ID, bits, r.Minute, s.passed(u, r.Minute), r.Kitchen, s.passed(u, r.Kitchen))
+			days = excluded.days, at_minute = excluded.at_minute, kitchen_minute = excluded.kitchen_minute`, u.ID, bits, r.Minute, last, r.Kitchen, s.passed(u, r.Kitchen))
 	return err
 }
 
 // MoveReminder is for someone who now trains at another time. Without reminders there is nothing to move.
 func (s *Store) MoveReminder(ctx context.Context, u User, minute int) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE reminders SET at_minute = ?, last_day = ? WHERE user_id = ? AND at_minute <> ?1", minute, s.passed(u, minute), u.ID)
+	last, err := s.passedToTrain(ctx, u, minute)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, "UPDATE reminders SET at_minute = ?, last_day = ? WHERE user_id = ? AND at_minute <> ?1", minute, last, u.ID)
 	return err
 }
 

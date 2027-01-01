@@ -4,7 +4,7 @@ import { everyones, fetchFood, foodOf, visiting, type Food } from '../core/food.
 import { changing } from '../core/meals.svelte';
 import { checking, fetchReview } from '../core/review.svelte';
 import { data } from '../core/store.svelte';
-import { useMeals } from '../core/sync.svelte';
+import { sentSoFar, useMeals } from '../core/sync.svelte';
 import type { CheckFood, Request, SharedItem, TypedFood } from '../core/types';
 import { ask, toast } from '../core/ui.svelte';
 import { listWords } from '../core/words';
@@ -68,8 +68,8 @@ async function answer(p: MealPage | FoodPage | ReasonPage, method: string, path:
     visit([]);
     // What everyone has is different now, on this phone too.
     await fetchFood();
-    const meals = await call('GET', '/v1/meals');
-    if (data.me?.id === id) useMeals(meals);
+    const before = sentSoFar(), meals = await call('GET', '/v1/meals');
+    if (data.me?.id === id) useMeals(meals, before);
   } catch (error) {
     const field = error instanceof Failed ? error.fields[0]?.field : '';
     if (error instanceof Failed && ['request_changed', 'not_found'].includes(error.code)) {

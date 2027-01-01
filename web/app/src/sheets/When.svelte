@@ -42,6 +42,7 @@
 <script lang="ts">
   import Choice from '../parts/Choice.svelte';
   import { ready } from '../core/meals.svelte';
+  import { doneToday } from '../core/session.svelte';
   import { today } from '../core/store.svelte';
   import { viewed } from '../today/day.svelte';
   const here = $derived(viewed() === today()), at = $derived(here ? suggestedAt() : null), better = $derived(here && betterWords()), rings = $derived(!!myReminders()?.this_device);
@@ -57,5 +58,5 @@
   <p class="sm muted">{d.often === 'today' ? `Your usual time stays ${clock(workoutAt())}.` : 'This is your usual time from now on.'}{rings ? ' Your reminder moves with it.' : ''}</p>
   <p role="alert" class="err">{d.wrong}</p>
   <button type="submit" disabled={d.busy} class="btn">Save</button>
-  {#if here && !restingToday()}<button type="button" onclick={() => { closeSheet('when'); restToday(); }} class="btn quiet">Make today a rest day</button>{/if}
+  {#if here && !restingToday() && !doneToday()}<button type="button" onclick={() => { closeSheet('when'); restToday(); }} class="btn quiet">Make today a rest day</button>{/if}
 </form>

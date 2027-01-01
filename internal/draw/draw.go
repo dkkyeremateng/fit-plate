@@ -42,6 +42,15 @@ var errNo = errors.New("the service won't draw this picture")
 // setupError is about the account with the service, so it goes wrong for every picture until someone looks at it.
 type setupError struct{ error }
 
+// busyError is a service that is down, or has too much to do.
+type busyError struct{ error }
+
+// Free says that nothing was paid for what went wrong: the service turned the question away before it looked at the picture.
+func Free(err error) bool {
+	setup, busy := setupError{}, busyError{}
+	return errors.As(err, &setup) || errors.As(err, &busy)
+}
+
 // Service sends pictures to one of the services.
 type Service struct {
 	Name   string
@@ -239,6 +248,9 @@ func (s *Service) send(ctx context.Context, path string, body io.Reader, head ht
 		return setupError{err}
 	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
 		return fmt.Errorf("%w: %w", errNo, err)
+	}
+	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500 {
+		return busyError{err}
 	}
 	return err
 }

@@ -208,21 +208,26 @@ func Plan(o Order) Days {
 	return out
 }
 
-// pool is what may go in a meal time: what suits everyone, else what suits the person who leads and nobody has to avoid.
+// pool is what may go in a meal time: what suits everyone, else what suits the person who leads and nobody has to avoid. When
+// there is nothing like that either, what suits someone else who eats then is still better than no meal.
 func (p *planner) pool(t KitchenTime) []Meal {
 	lead := t.Who
 	if i := slices.IndexFunc(t.Who, func(e Eater) bool { return e.ID == p.Leads }); i >= 0 {
 		lead = t.Who[i : i+1]
+	}
+	suited := [][]Eater{t.Who, lead}
+	for i := range t.Who {
+		suited = append(suited, t.Who[i:i+1])
 	}
 	groups := []string{t.Size}
 	if t.Size == Breakfast {
 		groups = append(groups, Main) // when no breakfast fits
 	}
 	for _, size := range groups {
-		for _, strict := range []bool{true, false} {
+		for _, who := range suited {
 			var list []Meal
 			for _, m := range p.Library.Meals {
-				if !m.OnlyChosen && m.suits(size) && (strict && p.suitsAll(m, t.Who) || !strict && p.suitsAll(m, lead) && !p.isAvoided(m, t.Who)) {
+				if !m.OnlyChosen && m.suits(size) && p.suitsAll(m, who) && !p.isRefused(m, t.Who) {
 					list = append(list, m)
 				}
 			}
@@ -291,8 +296,12 @@ func (p *planner) suitsAll(m Meal, who []Eater) bool {
 	return !slices.ContainsFunc(who, func(e Eater) bool { return e.misfit(m, p.plans[e.ID]).Why != "" })
 }
 
-func (p *planner) isAvoided(m Meal, who []Eater) bool {
-	return slices.ContainsFunc(who, func(e Eater) bool { return len(e.avoided(m, p.plans[e.ID])) > 0 })
+// isRefused says if one of these people avoids something in a meal, or is vegetarian and it is not.
+func (p *planner) isRefused(m Meal, who []Eater) bool {
+	return slices.ContainsFunc(who, func(e Eater) bool {
+		why := e.misfit(m, p.plans[e.ID]).Why
+		return why == HasAvoided || why == HasMeat
+	})
 }
 
 func has(list []Meal, id string) bool {
@@ -491,7 +500,7 @@ func (p *planner) day(day string, near map[string]bool) map[string]string {
 			}
 			return chosen
 		}
-		if tries++; (best != nil || !repeat) && tries > mostTries {
+		if tries++; tries > mostTries {
 			return nil
 		}
 		s := order[n]
@@ -547,11 +556,29 @@ func (p *planner) day(day string, near map[string]bool) map[string]string {
 		}
 		tries = 0
 	}
-	out := map[string]string{}
+	// Two people with a limit can each need another meal at the same time. Then it is the one with the fewest carbs for both.
+	out, today := map[string]string{}, []Meal{}
 	for i, s := range order {
 		out[s.ID] = ""
-		if len(options[i]) > 0 {
-			out[s.ID] = options[i][0].ID
+		least, found := math.Inf(1), Meal{}
+		for _, m := range options[i] {
+			var carbs float64
+			for _, l := range limits {
+				if l.who.has(s.ID) {
+					carbs += p.plans[l.who.ID].leastCarbs(m)
+				}
+			}
+			if now, ok := p.stays(day, s); ok && now.ID == m.ID {
+				carbs = -1
+			} else if has(today, m.ID) || has(later[i], m.ID) {
+				carbs += costSameDay
+			}
+			if carbs < least {
+				least, found = carbs, m
+			}
+		}
+		if found.ID != "" {
+			out[s.ID], today = found.ID, append(today, found)
 		}
 	}
 	return out
@@ -564,9 +591,11 @@ func btoi(b bool) int {
 	return 0
 }
 
-// Pick chooses a meal for one time: one that suits everyone, isn't there now and isn't used much. For a whole pot it is one
-// that lasts that many days, if there is any. Empty when nothing else fits.
-func Pick(o Order, day, time string, lasts, roll int) string {
+// Pick chooses a meal for one time: one that suits everyone, isn't there now and isn't used much. It goes in every place in
+// uses, and the first is the one they asked about. For a whole pot it is one that lasts that many days, if there is any, and for
+// someone with a carb limit one that the rest of those days leaves room for. Empty when nothing else fits.
+func Pick(o Order, plan Days, uses [][2]string, lasts, roll int) string {
+	day, time := uses[0][0], uses[0][1]
 	p := &planner{Order: o, plans: map[string]EatingPlan{}}
 	for _, e := range o.Eaters {
 		p.plans[e.ID] = Combine(e.Plans)
@@ -575,6 +604,12 @@ func Pick(o Order, day, time string, lasts, roll int) string {
 	i := slices.IndexFunc(times, func(t KitchenTime) bool { return t.ID == time })
 	if i < 0 {
 		return ""
+	}
+	who := []Eater{} // a pot can feed somebody at another time too
+	for _, e := range o.Eaters {
+		if slices.ContainsFunc(uses, func(x [2]string) bool { return e.has(x[1]) }) {
+			who = append(who, e)
+		}
 	}
 	planned := func(id string) (n int) {
 		for d, all := range o.Now {
@@ -590,11 +625,12 @@ func Pick(o Order, day, time string, lasts, roll int) string {
 	}
 	fits := []Meal{}
 	for _, m := range o.Library.Meals {
-		if m.ID != o.Now[day][time] && !m.OnlyChosen && m.suits(times[i].Size) && p.suitsAll(m, times[i].Who) {
+		if m.ID != o.Now[day][time] && !m.OnlyChosen && m.suits(times[i].Size) && p.suitsAll(m, who) {
 			fits = append(fits, m)
 		}
 	}
-	fits = wanted(instead(fits), times[i].Who)
+	fits = wanted(instead(fits), who)
+	fits = p.withinCarbs(fits, plan, uses)
 	tooShort := func(m Meal) bool { return !o.Cooking.Lasts(m, lasts) }
 	if lasts > 0 && !slices.ContainsFunc(fits, func(m Meal) bool { return !tooShort(m) }) {
 		lasts = 0
@@ -606,7 +642,7 @@ func Pick(o Order, day, time string, lasts, roll int) string {
 	}
 	fits = slices.DeleteFunc(fits, func(m Meal) bool { return planned(m.ID) > least+1 })
 	for _, m := range fits { // what someone wants more often comes up three times as easily
-		if wantsMore(m.ID, times[i].Who) {
+		if wantsMore(m.ID, who) {
 			fits = append(fits, m, m)
 		}
 	}
@@ -614,6 +650,51 @@ func Pick(o Order, day, time string, lasts, roll int) string {
 		return ""
 	}
 	return fits[roll%len(fits)].ID
+}
+
+// withinCarbs keeps the meals that leave everyone within their carb limit when they go in these places. When a day is over it
+// already, those that don't make it more. When there are none, the ones that come closest.
+func (p *planner) withinCarbs(list []Meal, plan Days, uses [][2]string) []Meal {
+	// by is how much the worst day goes over, and then how much more that is than now.
+	by := func(m Meal) (over, more float64) {
+		for _, e := range p.Eaters {
+			way := p.plans[e.ID]
+			if way.Carbs == 0 {
+				continue
+			}
+			for _, x := range uses {
+				var before, after float64
+				for _, t := range e.Times {
+					var least float64
+					if now, ok := p.Library.Find(plan[x[0]][t.ID]); ok {
+						least = way.leastCarbs(now)
+					}
+					before += least
+					if slices.Contains(uses, [2]string{x[0], t.ID}) {
+						least = way.leastCarbs(m)
+					}
+					after += least
+				}
+				over, more = max(over, after-way.Carbs), max(more, after-max(way.Carbs, before))
+			}
+		}
+		return over, more
+	}
+	closest := math.Inf(1)
+	for _, m := range list {
+		over, _ := by(m)
+		closest = min(closest, over)
+	}
+	for _, good := range []func(over, more float64) bool{
+		func(over, _ float64) bool { return over < 0.01 },
+		func(_, more float64) bool { return more < 0.01 },
+		func(over, _ float64) bool { return over < closest+3 },
+	} {
+		if kept := slices.DeleteFunc(slices.Clone(list), func(m Meal) bool { return !good(by(m)) }); len(kept) > 0 {
+			return kept
+		}
+	}
+	return list
 }
 
 // Fits counts the meals that suit someone, by size.

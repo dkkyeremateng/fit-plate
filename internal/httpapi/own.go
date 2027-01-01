@@ -138,12 +138,15 @@ func (s *server) setOwnMeal(w http.ResponseWriter, r *http.Request, u store.User
 			if in.InPot && in.From == "" {
 				return invalid(fieldError{"in_pot", "Say which meal it started from."})
 			}
-			_, old := t.OwnMeal(id)
+			was, old := t.OwnMeal(id)
 			if _, food := t.OwnFood(id); food {
 				return idTaken
 			}
 			if !old && len(t.Own.Meals) >= mostOwnMeals {
 				return problem{Status: http.StatusConflict, Code: "too_many", Title: "You have added 100 meals, which is the most. Delete some first."}
+			}
+			if m.Plate == nil { // an app from before there were words for the plate. To take them away, send an empty list
+				m.Plate = was.Plate
 			}
 			return wrongs(t.Library.CheckMeal(m))
 		})

@@ -134,6 +134,7 @@ test('a picture this phone cannot read holds nothing else up', async ({ ama, ope
   await expect(sheet(page).getByAltText('What you had')).toBeVisible();
   await tap(page, 'Save');
   await page.evaluate(() => { IDBObjectStore.prototype.get = () => { throw new DOMException('no', 'UnknownError'); }; });
+  await page.waitForTimeout(600); // a second tap in the same place right after saving does nothing
   await tap(page, 'Log something');
   await sheet(page).getByLabel("Today's weight in kg").fill('70');
   await sheet(page).getByRole('button', { name: 'Save', exact: true }).click();

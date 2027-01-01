@@ -246,13 +246,18 @@ export async function setHome(food: Food, stock: Stock) {
   const { id } = food, first = !atHome[id];
   atHome[id] = stock;
   if (!first) return;
-  for (const key of Object.keys(data.marketTicks)) if (key.endsWith(`/${id}`)) delete data.marketTicks[key]; // what was ticked is part of it
-  for (let sent: Stock | null = null, ok = true; ok && sent !== atHome[id];) {
+  const ticked = Object.entries(data.marketTicks).filter(([key]) => key.endsWith(`/${id}`));
+  for (const [key] of ticked) delete data.marketTicks[key]; // what was ticked is part of it
+  let ok = true;
+  for (let sent: Stock | null = null; ok && sent !== atHome[id];) {
     while (changing.busy) await new Promise(done => setTimeout(done, 50));
     sent = atHome[id];
     ok = await change('PUT', `/home/${id}`, sent);
   }
   delete atHome[id];
+  if (ok || !ticked.length) return;
+  for (const [key, was] of ticked) data.marketTicks[key] ??= was; // it didn't get there, so they still have what they ticked
+  save();
 }
 
 /* ---- Kitchen basics ---- Things for the whole house. A pack lasts for weeks, so no meal works out how much. */

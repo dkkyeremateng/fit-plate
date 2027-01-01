@@ -5,7 +5,7 @@ import { dropPicture, isPicture, keepPicture, pictureOf, placeOf } from './photo
 import { newID } from './session.svelte';
 import { addDays, data, dayWords, niceDay, now, save, saveCopies, today, weekOf } from './store.svelte';
 import { DAY_NAMES, trend, myDays } from './progress.svelte';
-import { lookForDrawings, putLog, syncSoon, useMeals } from './sync.svelte';
+import { lookForDrawings, putLog, sentSoFar, syncSoon, useMeals } from './sync.svelte';
 import { openTab, toast } from './ui.svelte';
 import type { MealLog, Meals, Misfit, Pictured, Planned, Plate } from './types';
 import { listWords, lower, plural, upper } from './words';
@@ -252,10 +252,10 @@ export async function change(method: string, path: string, body?: unknown, words
 // The same, for a page that says by itself what went wrong.
 export async function send(method: string, path: string, body?: unknown) {
   changing.busy = true;
-  const id = data.me?.id;
+  const id = data.me?.id, before = sentSoFar();
   try {
     const answer: Meals = await call(method, path, body);
-    if (data.me?.id === id) useMeals(answer);
+    if (data.me?.id === id) useMeals(answer, before);
   } finally { changing.busy = false; }
 }
 export const setMeals = (patch: Record<string, unknown>, words = '') => change('PATCH', '/v1/meals/settings', patch, words);

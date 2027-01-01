@@ -59,7 +59,10 @@ export const estimate = (look: Look, name: string, picture: Blob) => fill(look, 
 const asNow = ({ now, ...f }: Food & { now: number | null }): Food => { const by = (now || 0) / f.grams; return { ...f, grams: now || 0, parts: f.parts.map(p => ({ ...p, grams: p.grams * by })), kcal: f.kcal * by, protein_g: f.protein_g * by, carbs_g: f.carbs_g * by, fat_g: f.fat_g * by }; };
 const counted = (look: Look) => ($state.snapshot(look.foods) || []).map(asNow).filter(f => f.grams > 0);
 export const correct = (look: Look, name: string) => fill(look, 'fix', () => send('/v1/meals/estimate/correct', { name: name.trim(), foods: counted(look), said: look.said.trim() }));
-export function totals(look: Look) {
+export interface Totals { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null }
+// What the foods we know come to. Null when there are none of those, which isn't the same as nothing at all.
+export function totals(look: Look): Totals | null {
+  if (!counted(look).some(f => f.parts.length)) return null;
   const sum = (key: 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g') => counted(look).reduce((n, f) => n + f[key], 0);
   return { kcal: Math.min(5000, Math.round(sum('kcal') / 10) * 10), protein: Math.min(500, Math.round(sum('protein_g'))), carbs: Math.min(1000, Math.round(sum('carbs_g'))), fat: Math.min(500, Math.round(sum('fat_g'))) };
 }

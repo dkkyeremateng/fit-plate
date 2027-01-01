@@ -221,7 +221,7 @@ func TestInsteadOfOurs(t *testing.T) {
 					case "mine":
 						theirs++
 					}
-					if got := Pick(Order{Library: l, Eaters: []Eater{e}, Now: days}, "2026-03-03", time, 0, turn); mine.Instead && m.Planned && len(m.Foods) == len(mine.Foods) && got == waakye.ID {
+					if got := Pick(Order{Library: l, Eaters: []Eater{e}, Now: days}, days, [][2]string{{"2026-03-03", time}}, 0, turn); mine.Instead && m.Planned && len(m.Foods) == len(mine.Foods) && got == waakye.ID {
 						t.Fatal("picked the one that hers took the place of")
 					}
 				}
@@ -293,5 +293,27 @@ func TestPlansFor(t *testing.T) {
 				t.Errorf("%s: says %v for %s, and the planner %v", m.ID, says, p.ID, fits)
 			}
 		}
+	}
+}
+
+// A portion is only called small when it is smaller than what someone without a plan gets on a usual day.
+func TestSmallPortions(t *testing.T) {
+	usual := Eater{Times: FirstTimes()}
+	for _, m := range BuiltIn().Meals {
+		for _, f := range PlansFor(m) {
+			if p, _ := FindPlan(f.ID); p.Carbs > 0 && f.With != InPlace {
+				if small := float64(usual.PlateFor(m, usual.TimeOf(m.Suits[0])).Carbs) > p.carbLimit(m); small != (f.With == Small) {
+					t.Errorf("%s: %+v, and the usual portion is small: %v", m.ID, f, small)
+				}
+			}
+		}
+	}
+}
+
+func TestSharedMeat(t *testing.T) {
+	everyone := BuiltIn().Wider(Own{Foods: []OwnFood{{ID: "f", Name: "Turkey sausage", Category: Proteins, Count: "piece", Has: []string{OtherMeat}, Like: "eggs", Grams: 50, Keep: &Keeping{"fridge", 7}}}})
+	m, _ := everyone.With(Own{Meals: []OwnMeal{{ID: "m", Name: "Sausage stew", Suits: Main, Serves: 2, Minutes: 5, Foods: []Amount{{"f", 2}, {"tomatoes", 2}}}}}).Find("m")
+	if m.Vegetarian {
+		t.Error("a meal with meat is called vegetarian")
 	}
 }

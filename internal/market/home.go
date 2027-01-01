@@ -66,7 +66,7 @@ func (m *Market) lessHome(needs map[string]float64, from, to string, part func(i
 		if first > last {
 			continue
 		}
-		if needs[id] -= min(m.homeAt(f, first), part(id, first, last)); needs[id] < 1e-9 {
+		if needs[id] -= min(m.homeAt(f, first), part(id, first, last)); needs[id] < 0.005 { // less than a list can show
 			delete(needs, id)
 		}
 	}
@@ -169,6 +169,24 @@ func (m *Market) sayHome(lists, bare []List) {
 			}
 		}
 	}
+}
+
+// bringHome is for who buys for two weeks or a month. They buy what doesn't keep that long for seven days from the day they
+// shop, not for the week, so when a new week begins they still have the rest of it.
+func (m *Market) bringHome(now string) {
+	last := training.AddDays(now, -7)
+	if !IsBig(m.ShopFor()) {
+		return
+	}
+	for id, t := range m.Weeks[last] {
+		f, ok := m.Library.FindFood(id)
+		if !ok || t.Bought <= 0 || f.UsualWeeks > 0 || m.fromPack(f) || training.AddDays(t.On, 7) <= m.Today {
+			continue
+		}
+		m.Home[id] = Home{m.homeAt(f, t.On) + t.Bought, t.On}
+		delete(m.Weeks[last], id)
+	}
+	clear(m.net)
 }
 
 // tidyHome moves what they counted long ago on to the first day a list can still ask about, and drops what is used up.

@@ -36,6 +36,8 @@ type togetherReply struct {
 	Name     string         `json:"name"`
 	Photo    *string        `json:"photo"`
 	Figures  *store.Figures `json:"figures"`
+	// Estimated says those figures were worked out from a picture.
+	Estimated bool `json:"estimated"`
 }
 
 // correctionReply is new figures for a meal you added already, because your partner corrected the plate you shared.

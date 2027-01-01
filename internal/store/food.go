@@ -514,6 +514,10 @@ func (s *Store) changeTable(ctx context.Context, userID, today string, change fu
 		if t, err = s.readTable(ctx, tx, userID, kitchen, today); err != nil {
 			return err
 		}
+		past, err := s.past(ctx, tx, t)
+		if err != nil {
+			return err
+		}
 		checked, err := change(tx, t)
 		if err != nil {
 			return err
@@ -527,8 +531,44 @@ func (s *Store) changeTable(ctx context.Context, userID, today string, change fu
 		if err := saveProfile(ctx, tx, t.Me); err != nil {
 			return err
 		}
-		return t.save(ctx, tx)
+		if err := t.save(ctx, tx); err != nil {
+			return err
+		}
+		return s.keepPast(ctx, tx, t, past)
 	})
+}
+
+// past is what the days that are over took out of a kitchen, before something changes.
+func (s *Store) past(ctx context.Context, tx *sql.Tx, t *Table) (map[string]map[string]float64, error) {
+	m, err := readMarket(ctx, tx, t)
+	if err != nil {
+		return nil, err
+	}
+	return m.Past(), nil
+}
+
+// pastOf reads it for someone who is about to share a kitchen, or to stop sharing one.
+func (s *Store) pastOf(ctx context.Context, tx *sql.Tx, userID, kitchen string) (*Table, map[string]map[string]float64, error) {
+	var u User
+	if err := tx.QueryRowContext(ctx, "SELECT timezone FROM users WHERE id = ?", userID).Scan(&u.Timezone); err != nil {
+		return nil, nil, err
+	}
+	today, _, _ := clock(s.Now().In(u.Location()))
+	t, err := s.readTable(ctx, tx, userID, kitchen, today)
+	if err != nil {
+		return nil, nil, err
+	}
+	past, err := s.past(ctx, tx, t)
+	return t, past, err
+}
+
+// keepPast remembers that, when the days would be worked out in another way now.
+func (s *Store) keepPast(ctx context.Context, tx *sql.Tx, t *Table, past map[string]map[string]float64) error {
+	m, err := readMarket(ctx, tx, t)
+	if err != nil || !m.KeepPast(past) {
+		return err
+	}
+	return saveMarket(ctx, tx, t.Kitchen, m)
 }
 
 // SetTaste says how often someone wants a meal planned: meals.More, meals.Never, or empty for as usual. With change, the days
@@ -558,6 +598,22 @@ func (t *Table) leaveOut(meal string) {
 	for day, all := range t.Plan {
 		for time, now := range all {
 			if now == meal && t.isToCome(day, time) && slices.ContainsFunc(t.Me.Times, func(x meals.Time) bool { return x.ID == time }) {
+				delete(all, time)
+				t.forget(day, time)
+			}
+		}
+	}
+}
+
+// NewTimes looks at the plan again after someone changed their meal times. A partner may have a meal planned at a time they now eat
+// too, and where nothing suited both, something may suit the one who still eats then.
+func (t *Table) NewTimes(before []meals.Time) {
+	for day, all := range t.Plan {
+		for time, meal := range all {
+			m, _ := t.Library.Find(meal)
+			at := func(x meals.Time) bool { return x.ID == time }
+			starts := slices.ContainsFunc(t.Me.Times, at) && !slices.ContainsFunc(before, at)
+			if day >= t.Today && len(t.had[[2]string{day, time}]) == 0 && (meal == "" || starts && t.Me.Eater().Misfit(m).Why != "") {
 				delete(all, time)
 				t.forget(day, time)
 			}
@@ -649,6 +705,10 @@ func (s *Store) JoinKitchen(ctx context.Context, userID string) error {
 		if err != nil {
 			return err
 		}
+		t, past, err := s.pastOf(ctx, tx, p.User.ID, kitchen)
+		if err != nil {
+			return err
+		}
 		if err := copyOwn(ctx, tx, old, kitchen); err != nil {
 			return err
 		}
@@ -664,7 +724,10 @@ func (s *Store) JoinKitchen(ctx context.Context, userID string) error {
 				return err
 			}
 		}
-		return nil
+		if t, err = s.readTable(ctx, tx, p.User.ID, kitchen, t.Today); err != nil {
+			return err
+		}
+		return s.keepPast(ctx, tx, t, past)
 	})
 }
 
@@ -680,6 +743,10 @@ func (s *Store) leaveKitchen(ctx context.Context, tx *sql.Tx, userID string) err
 	}
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM kitchen_members WHERE kitchen_id = ?", old).Scan(&n); err != nil || n < 2 {
+		return err
+	}
+	t, past, err := s.pastOf(ctx, tx, userID, old)
+	if err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM kitchen_members WHERE user_id = ?", userID); err != nil {
@@ -703,7 +770,23 @@ func (s *Store) leaveKitchen(ctx context.Context, tx *sql.Tx, userID string) err
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO kitchen_markets (kitchen_id, state) SELECT ?, state FROM kitchen_markets WHERE kitchen_id = ?", own, old)
-	return err
+	if err != nil {
+		return err
+	}
+	// Where nothing suited both, something may suit each of them.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM planned_meals WHERE kitchen_id IN (?, ?) AND on_date >= ? AND meal_id IS NULL", own, old, t.Today); err != nil {
+		return err
+	}
+	for person, kitchen := range map[string]string{userID: own, t.Partner.UserID: old} {
+		now, err := s.readTable(ctx, tx, person, kitchen, t.Today)
+		if err != nil {
+			return err
+		}
+		if err := s.keepPast(ctx, tx, now, past); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 /* ---- What someone ate ---- */
@@ -836,6 +919,10 @@ func (s *Store) SetMealPhoto(ctx context.Context, userID, id string, jpeg []byte
 		}
 		if all >= most {
 			return ErrTaken
+		}
+		// The app sends a picture again when it didn't hear that it arrived. Its drawing stays.
+		if err := tx.QueryRowContext(ctx, "SELECT tag FROM meal_photos WHERE log_id = ? AND jpeg = ?", id, jpeg).Scan(&tag); !errors.Is(err, sql.ErrNoRows) {
+			return err
 		}
 		tag = uuid.NewString()
 		_, err := tx.ExecContext(ctx, "INSERT INTO meal_photos (log_id, jpeg, tag) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET jpeg = excluded.jpeg, tag = excluded.tag, drawn = 0, drawing_id = NULL", id, jpeg, tag)

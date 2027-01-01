@@ -67,7 +67,7 @@ func (a *Artist) Work(ctx context.Context) {
 
 // Next draws one picture. It says false when there is nothing to do now.
 func (a *Artist) Next(ctx context.Context) bool {
-	job, err := a.store.NextDrawing(ctx, a.Service(), 2*patience)
+	job, err := a.store.NextDrawing(ctx, a.Service(), a.Month, 2*patience)
 	if err != nil {
 		if !errors.Is(err, store.ErrNotFound) && ctx.Err() == nil {
 			a.log.ErrorContext(ctx, "could not look for a picture to draw", "error", err)
@@ -96,7 +96,7 @@ func (a *Artist) Next(ctx context.Context) bool {
 	} else {
 		a.log.WarnContext(ctx, "a meal wasn't drawn", "error", err, "try", job.Tries)
 	}
-	if err := a.store.MissDrawing(ctx, job, again); err != nil {
+	if err := a.store.MissDrawing(ctx, job, again, Free(err)); err != nil {
 		a.log.ErrorContext(ctx, "could not put a picture back in the line", "error", err)
 		return false
 	}
