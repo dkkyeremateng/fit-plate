@@ -351,6 +351,24 @@ test('a meal you skipped is kept as skipped, counts as nothing, and can be put r
   await expect.poll(kept).toEqual([['lunch', lunch.meal_id, false, Math.round(lunch.plate.kcal / 10) * 10, false]]);
 });
 
+test('the marks of logged, skipped and extra meals have one size and place, and open what was logged', async ({ ama, open }) => {
+  const page = await open(ama), date = await today(page), log = more => ama.api('PUT', `/v1/meals/logs/${crypto.randomUUID()}`, { date, planned: false, meal_id: null, amount: 'all', kcal: 300, protein_g: 9, carbs_g: 40, fat_g: 9, ...more });
+  await log({ time_id: 'breakfast', time_name: 'Breakfast', name: 'Oats' });
+  await log({ time_id: 'lunch', time_name: 'Lunch', name: 'Lunch', kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, skipped: true });
+  await log({ time_id: null, time_name: 'Extra', name: 'Bofrot' });
+  await page.reload();
+  await tab(page, 'Meals');
+  const marks = page.locator('.mrow .tock');
+  await expect(marks).toHaveCount(3);
+  const boxes = await marks.evaluateAll(all => all.map(el => { const { width, height, right } = el.getBoundingClientRect(); return [width, height, right]; }));
+  expect(boxes[1]).toEqual(boxes[0]);
+  expect(boxes[2]).toEqual(boxes[0]);
+  const swap = await page.getByRole('button', { name: 'Swap dinner' }).boundingBox();
+  expect([swap.width, swap.height]).toEqual(boxes[0].slice(0, 2));
+  await page.getByRole('button', { name: 'Edit your bofrot log' }).click();
+  await expect(sheet(page).getByLabel('What was it?')).toHaveValue('Bofrot');
+});
+
 test('something extra has nothing to skip, and skipping works without a connection', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Meals');

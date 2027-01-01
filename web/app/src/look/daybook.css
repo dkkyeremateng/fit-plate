@@ -104,7 +104,7 @@ html:not(.keys) :is(button, .sheet, summary):focus-visible { outline: 0; } /* th
 .chip { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; font-weight: 700; white-space: nowrap; background: var(--mint-2); color: var(--ink); }
 .chip .ico { width: 18px; height: 18px; }
 .chip.glass { background: var(--glass); color: var(--on); } .chip.lime { background: var(--lime); color: var(--deep, var(--forest)); }
-.chip.round { width: 44px; padding: 0; } .chip.round .ico { width: 20px; height: 20px; }
+.chip.round { width: 44px; height: 44px; padding: 0; } .chip.round .ico { width: 20px; height: 20px; }
 .chip.on-berry { background: var(--paper); color: #A81F51; }
 .chip.kind[aria-pressed="true"] { background: var(--pick); color: var(--pick-ink); }
 .chip .cut { overflow: hidden; text-overflow: ellipsis; }

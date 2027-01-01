@@ -87,7 +87,6 @@
 @media (max-width: 349px) {
   .mrow-do { flex-direction: column-reverse; align-items: flex-end; }
 }
-.mrow > .tock { margin-right: 9px; }
 .day-total { display: grid; gap: 12px; }
 .day-total .fig { font-size: 26px; }
 .fast-card { display: grid; gap: 14px; padding: 20px; border-radius: 28px; background: var(--berry); color: #fff; --on: #fff; --act: #fff; --act-ink: #A81F51; }
