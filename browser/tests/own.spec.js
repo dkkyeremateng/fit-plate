@@ -348,3 +348,41 @@ test('without a connection your own meal is still there, and saving says why it 
   await tap(page, 'Save changes');
   await says(page, 'Meal saved');
 });
+
+test('the plate shows a meal as it is eaten, and the recipe what goes in the pot', async ({ ama, open }) => {
+  await ama.api('PUT', `/v1/kitchen/meals/${randomUUID()}`, { name: 'Plantain and chicken', suits: 'main', serves: 1, steps: ['Fry it.'], minutes: 40, planned: false, foods: [{ food: 'chicken', amount: 300 }, { food: 'plantain', amount: 2 }, { food: 'cucumber', amount: 0.5 }, { food: 'ginger', amount: 1 }, { food: 'cooking_oil', amount: 6 }] });
+  const page = await open(ama), plate = sheet(page).locator('.served');
+  await tab(page, 'Meals');
+  await allMeals(page);
+  await page.locator('.library').getByRole('button', { name: /^Plantain and chicken/ }).click();
+  await expect(plate.locator('dt')).toHaveText(['Protein', 'Starch', 'Veg']);
+  await expect(plate.locator('dd').first()).toContainText(/Skinless chicken\s*About \d+ g cooked, without bones/);
+  await expect(plate.locator('dd')).toHaveCount(3);
+  await expect(plate).toContainText('Also in it: ginger and cooking oil.');
+  await tap(page, 'Cook');
+  await expect(plate).toHaveCount(0);
+  const raw = sheet(page).locator('.food-row');
+  await expect(raw).toHaveCount(5);
+  await expect(raw.filter({ hasText: 'Cooking oil' })).toContainText(/tsp|tbsp/);
+  await expect(raw.first()).not.toContainText('cooked');
+  // Koose is made from beans, and nobody sees the beans.
+  await back(page);
+  await page.locator('.library').getByRole('button', { name: /Pan-Baked Koose/ }).click();
+  await tap(page, 'Plate');
+  await expect(plate.locator('dd').first()).toContainText(/Koose\s*Made with .* of dry black-eyed peas/);
+});
+
+test('two people with a plate of the same meal each see how much is theirs', async ({ ama, kofi, server, open }) => {
+  server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
+  await ama.api('PUT', '/v1/kitchen/ask');
+  await kofi.api('POST', '/v1/kitchen/join');
+  const page = await open(ama), date = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+  await ama.api('PUT', `/v1/meals/plan/${date}/breakfast`, { meal_id: 'hausa_koko_egg' });
+  await page.reload();
+  await tab(page, 'Meals');
+  await page.locator('.mrow').filter({ hasText: 'Breakfast' }).locator('.mrow-main').click();
+  const plate = sheet(page).locator('.served');
+  await expect(plate.getByRole('heading', { name: 'On your plates' })).toBeVisible();
+  await expect(plate.locator('dd').filter({ hasText: 'Eggs' })).toContainText(/Each of you: \d|You: .*Kofi: /s);
+  await expect(plate.locator('dd').filter({ hasText: 'koko' })).toContainText(/Each of you: .*cup|You: .*cup.*Kofi: .*cup/s);
+});

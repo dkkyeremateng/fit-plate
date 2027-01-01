@@ -132,6 +132,7 @@
 .portion .fig { font-size: 20px; line-height: 1.2; }
 .food-row { display: flex; align-items: center; gap: 13px; padding: 8px 0; line-height: 1.3; }
 .food-row .muted { text-align: right; max-width: 46%; }
+.served { display: grid; gap: 14px; } .served h3 { margin: 0; } .served dl { display: grid; gap: 14px; } .served dt { font-weight: 600; }
 .meal-in .food { background: var(--mint); }
 .meal-in h3 { margin-bottom: 6px; }
 .mover { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
