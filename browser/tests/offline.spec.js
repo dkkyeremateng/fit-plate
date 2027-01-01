@@ -1,10 +1,10 @@
 // In a gym without a signal. Everything in a workout works, and it is sent later.
 import { randomUUID } from 'node:crypto';
-import { bodyOnly, card, everySet, expect, next, says, setsDone, tab, tap, test, trainTogether } from '../fitplate.js';
+import { bodyOnly, card, everySet, expect, next, onPhone, says, setsDone, tab, tap, test, trainTogether } from '../fitplate.js';
 
 // Once the app has its copy on the phone.
 async function loseConnection(page) {
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await onPhone(page);
   await page.context().setOffline(true);
 }
 async function wholeWorkout(page) {
@@ -15,7 +15,7 @@ async function wholeWorkout(page) {
 
 test('a phone with data from before there were meals opens as usual', async ({ ama, open }) => {
   const page = await open(ama);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   await page.evaluate(() => {
     localStorage.removeItem('fitplate:food');
     for (const key of Object.keys(localStorage).filter(k => /:(own|copies)$/.test(k))) {
@@ -44,7 +44,7 @@ test('a phone with data from before meals were had together opens as usual', asy
   await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, lunch);
   await page.reload();
   await expect(page.locator('.tl.meal.done')).toBeVisible();
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   // A meal logged with the old version waits to be sent as well.
   await page.context().setOffline(true);
   await page.evaluate(([id, log]) => {
@@ -70,7 +70,7 @@ test('a phone with data from before meals were had together opens as usual', asy
 
 test('a phone with data from before people chose how often they cook opens as usual', async ({ ama, open }) => {
   const page = await open(ama);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   await page.evaluate(() => {
     const food = JSON.parse(localStorage.getItem('fitplate:food'));
     for (const m of food.meals) for (const name of ['ahead', 'freezes', 'side_ahead', 'basics']) delete m[name];
@@ -115,7 +115,7 @@ test('a phone with data from before people chose how often they cook opens as us
 
 test('a phone with data from before people could add their own food opens as usual', async ({ ama, open }) => {
   const page = await open(ama);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   await page.evaluate(() => {
     const food = JSON.parse(localStorage.getItem('fitplate:food'));
     for (const f of food.foods) delete f.spoon;
@@ -142,7 +142,7 @@ test('a phone with data from before things could be added for everyone opens as 
   const id = randomUUID();
   await ama.api('PUT', `/v1/kitchen/meals/${id}`, { name: "Auntie's okro stew", suits: 'main', serves: 4, side: 'banku', steps: ['Cut the okro.', 'Cook it.'], minutes: 40, planned: true, foods: [{ food: 'okro', amount: 2 }] });
   const page = await open(ama);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage).filter(k => /:(own|copies)$/.test(k))) {
       const kept = JSON.parse(localStorage.getItem(key));
@@ -171,7 +171,7 @@ for (const old of [false, true]) {
     await trainTogether(page);
     await expect(page.getByRole('dialog').getByText(/your own version/)).toBeVisible();
     await tap(page, 'Done');
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+    await onPhone(page);
     if (old) await page.evaluate(() => {
       const strip = x => { if (x && typeof x === 'object') { delete x.instead; delete x.bodyweight_only; delete x.weight_is_a_guess; delete x.loads; Object.values(x).forEach(strip); } };
       for (const key of Object.keys(localStorage).filter(k => k.startsWith('fitplate:'))) {
@@ -194,7 +194,7 @@ for (const old of [false, true]) {
 
 test('a phone with data from before there was a market opens as usual', async ({ ama, open }) => {
   const page = await open(ama);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   await page.evaluate(() => {
     const food = JSON.parse(localStorage.getItem('fitplate:food'));
     food.foods = food.foods.map(({ id, name, category, unit }) => ({ id, name, category, unit, keeps: 'soon' }));
@@ -224,6 +224,7 @@ test('two workouts without a connection are both sent later', async ({ ama, open
   await tap(page, 'Train again today');
   await wholeWorkout(page);
   await tab(page, 'You');
+  await tap(page, 'Training');
   await expect(card(page, 'Past workouts').getByText('Saved on this phone')).toHaveCount(2);
   expect(await ama.history()).toEqual([]);
   await page.context().setOffline(false);
@@ -234,7 +235,7 @@ test('two workouts without a connection are both sent later', async ({ ama, open
 
 test('the app opens without a connection, in the middle of a workout', async ({ ama, server, open }) => {
   const page = await open(ama);
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await onPhone(page);
   await tap(page, 'Start workout');
   await next(page, 'Set 1 done');
   await server.off(); // nothing answers any more
@@ -251,6 +252,7 @@ test('a weight and a walk without a connection', async ({ ama, open }) => {
   await page.getByLabel("Today's weight in kg").fill('70.4');
   await tap(page, 'Save');
   await says(page, 'Saved 70.4 kg');
+  await tap(page, 'Training');
   const walk = page.getByRole('button', { name: /^Walk on/ }).and(page.locator(':enabled')).last();
   await walk.click();
   await expect(walk).toHaveAttribute('aria-pressed', 'true');

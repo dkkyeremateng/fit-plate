@@ -20,6 +20,7 @@
   import Path from './Path.svelte';
   import PlanRow from './PlanRow.svelte';
   import WeekDots from './WeekDots.svelte';
+  import { wide } from '../core/wide.svelte';
   const list = $derived(exercises()), all = $derived(workout().slots.length), lengths = $derived(lengthsToday()), short = $derived(shortToday()), advice = $derived(adviceToday()), back = $derived(!!backWords());
   const other = $derived(data.training[workout().mode].workouts.find((w: any) => w.label !== workout().label));
 </script>
@@ -39,11 +40,11 @@
       <div class="hero-links"><button type="button" onclick={() => switchWorkout(other.label)} aria-label="Do {other.name} instead" class="chip glass"><Icon name="swap" />Switch</button><button type="button" onclick={openOptions} class="chip glass only-narrow"><Icon name="sliders" /><span class="cut">{optionWords()}</span></button></div>
     </div>
   </section>
-  <section class="train-path"><div class="split"><h2>Step by step</h2><button type="button" onclick={changeWorkouts} class="link">Change exercises</button></div><Path /></section>
+  <section class="train-path">{#if !wide.current}<Needs {list} />{/if}<div class="split"><h2>Step by step</h2><button type="button" onclick={changeWorkouts} class="link">Change exercises</button></div><Path /></section>
   <div class="train-side">
     <section class="sec options only-wide"><h2>How it runs</h2><Options /></section>
     <Harder />
-    <Needs {list} />
+    {#if wide.current}<Needs {list} />{/if}
     <WeekDots />
     <PlanRow />
   </div>

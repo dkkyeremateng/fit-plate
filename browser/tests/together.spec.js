@@ -1,6 +1,6 @@
 // A meal two people had together. The partner is asked, sees the name and the time, and nothing else.
 import { randomUUID } from 'node:crypto';
-import { expect, says, tab, tap, test } from '../fitplate.js';
+import { expect, onPhone, says, tab, tap, test } from '../fitplate.js';
 
 const logs = async who => (await who.api('GET', '/v1/meals/logs')).logs;
 const sheet = page => page.getByRole('dialog').last();
@@ -98,7 +98,7 @@ test('adding a meal had together without a connection', async ({ ama, kofi, serv
   await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, had(date, {}));
   await his.reload();
   await expect(card).toBeVisible();
-  await his.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(his);
   await his.context().setOffline(true);
   await tap(his, 'Add to my day');
   await tap(his, 'Save');
@@ -211,7 +211,7 @@ test('a meal had together that is changed before it was sent is not asked about 
   await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, had(date, {}));
   await his.reload();
   await expect(card).toBeVisible();
-  await his.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(his);
   await his.context().setOffline(true);
   await tap(his, 'Add to my day');
   await tap(his, 'Save');

@@ -63,7 +63,7 @@
 {:else if log && other && see === 'recipe' && mealOf(log.meal_id)}{@render back()}<Detail id={log.meal_id!} />
 {:else if log && other && !(see === 'plan' && meal && first)}<Had {log} plan={meal && first ? fullName(meal, first.plate.side) : ''} see={what => { see = what; }} />
 {:else if !meal || !first}
-  <div class="empty"><Dish id={null} /><p>Nothing in the app fits this meal yet. Choose one yourself, or change your eating plan or foods to avoid.</p>{#if day && canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn">Choose a meal</button>{/if}</div>
+  <div class="empty"><Dish id="plain" /><p>Nothing in the app fits this meal yet. Choose one yourself, or change your eating plan or foods to avoid.</p>{#if day && canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn">Choose a meal</button>{/if}</div>
 {:else}
   <section class="meal-top">{#if photo}<img src={photo} alt="Your picture of {log!.name}" class="log-photo" />{:else}<Dish id={meal.id} look="huge" />{/if}
     <div class="mt-words">{#if day}<p class="at">{dayName(day)}, {lower(slot!.name)}{mine ? '' : ` for ${name}`}</p>{/if}<h2>{fullName(meal, first.plate.side)}</h2>

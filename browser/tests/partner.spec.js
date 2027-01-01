@@ -71,13 +71,13 @@ test('a waist measurement is private until its own switch is on', async ({ ama, 
   await expect(his.getByText('83.7')).toHaveCount(0);
 });
 
-test('the settings icon on the Us page opens partner and sharing', async ({ ama, kofi, server, open }) => {
+test('the settings icon on the Us page opens partner and sharing, and your own settings on your own page', async ({ ama, kofi, server, open }) => {
   server.run('partner', 'link', ama.email, kofi.email);
   for (const viewport of [undefined, { width: 1440, height: 900 }]) {
     const page = await open(ama), top = page.getByRole('banner'), icon = top.getByRole('button', { name: /^Partner and sharing/ });
     if (viewport) await page.setViewportSize(viewport);
     await tab(page, 'Us');
-    for (const who of ['Together', 'Kofi', 'Just me']) {
+    for (const who of ['Together', 'Kofi']) {
       await tap(page, who);
       await expect(page.getByRole('main').getByText('Partner and sharing')).toHaveCount(0);
       await icon.click();
@@ -85,8 +85,10 @@ test('the settings icon on the Us page opens partner and sharing', async ({ ama,
       await tap(page, 'Done');
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
-    // Your own page keeps a way to your account.
-    await expect(page.getByRole('main').getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+    await tap(page, 'Just me');
+    await expect(icon).toHaveCount(0);
+    await account(page);
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   }
 });
 

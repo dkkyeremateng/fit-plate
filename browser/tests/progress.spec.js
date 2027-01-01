@@ -1,7 +1,8 @@
-import { back, card, expect, question, says, tab, tap, test, zone } from '../fitplate.js';
+import { back, card, expect, onPhone, question, says, tab, tap, test, zone } from '../fitplate.js';
 
 const editPast = async page => {
   await tab(page, 'You');
+  await tap(page, 'Training');
   await card(page, 'Past workouts').locator('summary').first().click();
   await tap(page, 'Edit');
 };
@@ -28,6 +29,7 @@ test('deleting a past workout', async ({ ama, open }) => {
   await ama.did(1, 'A', { goblet_squat: [9, 11, 10] });
   const page = await open(ama);
   await tab(page, 'You');
+  await tap(page, 'Training');
   await card(page, 'Past workouts').locator('summary').first().click();
   await tap(page, 'Delete');
   await question(page).getByRole('button', { name: 'Delete' }).click();
@@ -38,6 +40,7 @@ test('deleting a past workout', async ({ ama, open }) => {
 test('adding a workout from before', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'You');
+  await tap(page, 'Training');
   await tap(page, 'Add one');
   await page.getByLabel('Dumbbell Goblet Squat, set 1, reps').fill('0');
   await tap(page, 'Add workout');
@@ -54,7 +57,7 @@ test('the waist: saved offline, compared with a month ago, and taken back', asyn
   await ama.api('PUT', `/v1/waists/${ago(40)}`, { waist_cm: 84 });
   await ama.api('PUT', `/v1/waists/${ago(5)}`, { waist_cm: 83 });
   const page = await open(ama), waist = card(page, 'Waist');
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   await tab(page, 'You');
   await expect(waist).toContainText('Down 1.0 cm since');
   // A phone that still has a copy from before the app kept it.
@@ -101,4 +104,31 @@ test('the guide about height is only for who it suits', async ({ ama, open }) =>
     await expect(guide).toHaveCount(0);
     await expect(page.getByText(/under half their height/)).toHaveCount(0);
   }
+});
+
+test('your own page shows one part at a time, and asks for a weight once a day', async ({ ama, open }) => {
+  await ama.did(1, 'A', { goblet_squat: [9, 11, 10] });
+  const page = await open(ama), parts = page.getByRole('group', { name: 'What to see' }), box = page.getByLabel("Today's weight in kg");
+  await tab(page, 'You');
+  await expect(parts.getByRole('button')).toHaveText(['Body', 'Training', 'Food']);
+  await expect(card(page, 'Waist')).toBeVisible();
+  await expect(card(page, 'Past workouts')).toHaveCount(0);
+  await box.fill('70.4');
+  await tap(page, 'Save');
+  await says(page, 'Saved 70.4 kg');
+  await expect(box).toHaveCount(0);
+  await tap(page, 'All weights'); // a wrong one can still be taken back
+  await page.getByRole('button', { name: /^Remove the weight for/ }).click();
+  await back(page);
+  await expect(box).toBeVisible();
+  await parts.getByRole('button', { name: 'Training' }).click();
+  await expect(card(page, 'Past workouts')).toBeVisible();
+  await expect(card(page, 'Personal bests')).toBeVisible();
+  await expect(box).toHaveCount(0);
+  await parts.getByRole('button', { name: 'Food' }).click();
+  await expect(card(page, 'Weekly check-in')).toBeVisible();
+  // A computer has room for all of it.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(parts).toHaveCount(0);
+  for (const name of ['Waist', 'Past workouts', 'Weekly check-in']) await expect(card(page, name)).toBeVisible();
 });

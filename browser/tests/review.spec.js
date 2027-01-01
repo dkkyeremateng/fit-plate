@@ -1,6 +1,6 @@
 // Asking to add something for everyone, and the page of the person who checks it. Ama runs this app.
 import { randomUUID } from 'node:crypto';
-import { account, back, expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
+import { account, allMeals, back, closeAll, expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
 
 const sheet = page => page.getByRole('dialog').last();
 const catfish = { name: 'Smoked catfish', category: 'Proteins', count: 'one', has: ['fish'], like: 'smoked_mackerel', grams: 200, keep: { place: 'fridge', days: 7 } };
@@ -95,6 +95,7 @@ test('checking a meal: a look at what we have, a correction, a new food, and the
 
   // It is one of the meals now, on her phone too.
   await tab(page, 'Meals');
+  await allMeals(page);
   await page.locator('.library').getByRole('button', { name: /^Okro stew with catfish/ }).click();
   await expect(sheet(page).getByText('Someone who uses the app added this meal.')).toBeVisible();
   // One that was added for everyone can be changed too, for yourself.
@@ -112,7 +113,10 @@ test('checking a meal: a look at what we have, a correction, a new food, and the
   // Kofi keeps his own, and sees the answer once.
   const his = await open(kofi);
   await tab(his, 'Meals');
+  await allMeals(his);
+  await expect(his.locator('.library .meal-card').first()).toBeVisible();
   await expect(his.locator('.library').getByRole('button', { name: /^Okro stew with catfish/ })).toBeHidden();
+  await closeAll(his);
   await expect(his.getByRole('button', { name: 'Your own meals and foods, with an answer' })).toBeVisible();
   await openOwn(his);
   await expect(row(his, "Auntie's okro stew")).toContainText('Everyone has it');

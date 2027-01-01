@@ -1,6 +1,6 @@
 <script lang="ts">
   import { addDays, data, today } from '../core/store.svelte';
-  import { openWeights, trend, type Weight } from '../core/progress.svelte';
+  import { openWeights, trend, weighedToday, type Weight } from '../core/progress.svelte';
   import Chart from '../parts/Chart.svelte';
   import Choice from '../parts/Choice.svelte';
   import WeighIn from '../parts/WeighIn.svelte';
@@ -17,6 +17,6 @@
   {#if long}<Choice label="How far back" options={[[SHORT, '3 months'], [366, '1 year']]} value={span} pick={v => { span = v; }} />{/if}
   {#if shown.length}<Chart days={shown.map(w => ({ day: w.logged_on, value: w.weight_kg, average: w.average_kg }))} label="Weight" unit="kg" />
   {:else}<p class="muted">{list.length ? 'No weights in the last three months.' : mine ? 'Save your first weight to start the chart.' : 'No weights yet.'}</p>{/if}
-  {#if mine}<WeighIn />{/if}
+  {#if mine && !weighedToday()}<WeighIn />{/if}
   {#if list.length || mine}<button type="button" onclick={() => openWeights(mine)} class="link start">{list.length ? 'All weights' : 'Another day'}</button>{/if}
 </section>

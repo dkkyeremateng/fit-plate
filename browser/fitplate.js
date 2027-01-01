@@ -130,7 +130,11 @@ export async function signIn(page, who) {
 export const tap = (page, name, exact = true) => page.getByRole('button', { name, exact }).click();
 export const tab = (page, name) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
 export const says = (page, words) => expect(page.getByRole('status').filter({ hasText: words })).toBeVisible();
+// The app itself is on the phone now. `ready` comes a moment before it answers for this page, and the browser sometimes cancels a reload in between.
+export const onPhone = page => page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
 export const account = page => tap(page, 'Settings');
+// Every meal there is: a page of its own on a phone.
+export const allMeals = page => page.getByRole('button', { name: /^All \d+ meals/ }).click();
 // Closes every sheet, from the top one down.
 export async function closeAll(page) {
   const open = page.getByRole('dialog');

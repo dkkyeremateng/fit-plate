@@ -19,7 +19,7 @@
   <p class="note info">These are the meals {name} planned{weeksAhead() ? ` for ${theWeek()}` : ''}. Copied meals use your own portions.</p>
   {#each days as d (d.date)}{const left = $derived(d.meals.filter(x => canCopy(d.date, x)))}
     <section class="their-day"><div class="split base"><h2>{dayName(d.date)}</h2>{#if left.length > 1}<button type="button" onclick={() => copy(d.date, left)} disabled={changing.busy} class="link">Copy this day</button>{/if}</div>
-      <ul style:--n={Math.min(3, d.meals.length)}>{#each d.meals as x (x.time_name)}{const meal = $derived(mealOf(x.meal_id))}{const words = $derived(meal?.short_name || x.name)}{#if words}<li><Dish id={meal?.id} later /><p class="sm muted">{x.time_name}</p><p class="b">{words}</p>
+      <ul style:--n={Math.min(3, d.meals.length)}>{#each d.meals as x (x.time_name)}{const meal = $derived(mealOf(x.meal_id))}{const words = $derived(meal?.short_name || x.name)}{#if words}<li><Dish id={meal?.id || 'plain'} later /><p class="sm muted">{x.time_name}</p><p class="b">{words}</p>
         {#if copied(d.date, x.time_name, x.meal_id)}<p class="sm muted">Same as yours</p>{:else if !meal}<p class="sm muted">Their own meal</p>{:else if !mineOf(x.time_name)}<p class="sm muted">You don't have this meal time</p>{:else}<button type="button" onclick={() => copy(d.date, [x])} disabled={changing.busy} aria-label="Copy {words} to your {dayName(d.date)}" class="chip">Copy</button>{/if}</li>{/if}{/each}</ul></section>
-  {:else}<div class="empty"><Dish id={null} /><p>{name} has nothing planned here yet.</p></div>{/each}
+  {:else}<div class="empty"><Dish id="plain" /><p>{name} has nothing planned here yet.</p></div>{/each}
 </div>

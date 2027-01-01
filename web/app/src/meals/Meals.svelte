@@ -3,11 +3,13 @@
   import { BIG, isBig, shopFor, shopping } from '../core/market.svelte';
   import { openPartner } from '../core/partner.svelte';
   import { data, sub, today, weekOf } from '../core/store.svelte';
+  import { library } from '../core/food.svelte';
   import { ask } from '../core/ui.svelte';
   import { wide } from '../core/wide.svelte';
   import { plural, shortName, upper } from '../core/words';
   import Ask from '../parts/Ask.svelte';
   import Choice from '../parts/Choice.svelte';
+  import GoRow from '../parts/GoRow.svelte';
   import { openDiary } from '../sheets/Diary.svelte';
   import { openLog } from '../sheets/Log.svelte';
   import Board from './Board.svelte';
@@ -17,7 +19,7 @@
   import Extras from './Extras.svelte';
   import FastCard from './FastCard.svelte';
   import { openFood } from './food.svelte';
-  import Library from './Library.svelte';
+  import Library, { openLibrary } from './Library.svelte';
   import { answersToSee, openOwn } from './own.svelte';
   import MealRow from './MealRow.svelte';
   import { picked, type Picked } from './picked.svelte';
@@ -69,12 +71,12 @@
   <div class="zone tang">{@render week()}<Board /></div>
   <div class="page-in">{@render who()}{@render asks()}
     <section class="day-meals"><h2>{dayName(day)}</h2>
-      <ul class="mrows">{#each kitchenTimes() as time (time.id)}<MealRow {day} {time} />{/each}<Extras {day} /></ul>
-      <div class="chips">{@render chips()}</div></section>
-    <CookCard {day} />
+      <ul class="mrows">{#each kitchenTimes() as time (time.id)}<MealRow {day} {time} />{/each}<Extras {day} /></ul></section>
     <DayTotal {day} />
+    <section class="day-meals"><div class="chips">{@render chips()}</div></section>
+    <CookCard {day} />
     {#if eatingHours()}<FastCard />{/if}
+    <section class="slab"><GoRow name="All {library()!.meals.length} meals" about="Find one by its name, or by a food in it" icon="meals" colour="var(--tang)" go={openLibrary} /></section>
   </div>
-  <Library />
 {/if}
 {#if ready()}<p class="sm muted food-from">Food values come from the FAO/INFOODS Food Composition Table for Western Africa (2019) and published studies. They are a guide.</p>{/if}

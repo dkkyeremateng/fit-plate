@@ -20,7 +20,7 @@
 </script>
 
 {#if x}<section class="from-them them-shout them-meal" aria-label="A meal with {name}">
-  {#if url && url !== failed}<span class="dish photo"><img src={url} alt="" onerror={() => { failed = url; }} /></span>{:else}<Dish id={mealOf(x.meal_id) ? x.meal_id : null} />{/if}
+  {#if url && url !== failed}<span class="dish photo"><img src={url} alt="" onerror={() => { failed = url; }} /></span>{:else}<Dish id={mealOf(x.meal_id) ? x.meal_id : 'plain'} />{/if}
   <div class="grow"><b>{name} says you had this together</b><br />{mealOf(x.meal_id)?.short_name || x.name}, {x.time_id ? `${lower(x.time_name)} ` : ''}{when}</div>
   <div class="them-do"><button type="button" onclick={() => openOffer(x)} class="chip on-berry">Add to my day</button><button type="button" onclick={() => no(x.id, x)} disabled={busy} class="chip glass">Not now</button></div>
 </section>{/if}

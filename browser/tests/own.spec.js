@@ -1,6 +1,6 @@
 // Meals and foods people add themselves: only their kitchen sees them, and what nobody knows is never made up.
 import { randomUUID } from 'node:crypto';
-import { back, expect, question, says, tab, tap, test } from '../fitplate.js';
+import { allMeals, back, closeAll, expect, question, says, tab, tap, test } from '../fitplate.js';
 
 const sheet = page => page.getByRole('dialog').last();
 const meals = who => who.api('GET', '/v1/meals');
@@ -60,12 +60,13 @@ test('a meal of your own: what is missing, a new food on the way, a photo, and c
   expect(sizes[meal.id].plates.main.kcal).toBeGreaterThan(100);
   await tap(page, 'Done');
   // It is with the other meals, with its photo and its recipe.
+  await allMeals(page);
   await page.locator('.library').getByRole('button', { name: /^Auntie's garden egg stew/ }).click();
   await expect.poll(() => page.locator('.meal-top .photo img').evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
   await sheet(page).getByRole('button', { name: 'Cook', exact: true }).click();
   await expect(sheet(page).locator('ol li')).toHaveCount(3);
   await expect(sheet(page).getByText('Smoked catfish')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await closeAll(page);
   await page.getByRole('button', { name: 'Swap dinner', exact: true }).click();
   await sheet(page).getByRole('button', { name: /^Auntie's garden egg stew/ }).click();
   await says(page, 'Meal changed');
@@ -75,6 +76,7 @@ test('a meal of your own: what is missing, a new food on the way, a photo, and c
 test('other ingredients for one of our meals, and leaving without saving', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Meals');
+  await allMeals(page);
   await page.locator('.library').getByLabel('Find a meal or a food').fill('jollof');
   await page.locator('.library .meal-card').first().click();
   await tap(page, 'Change the ingredients');
@@ -107,7 +109,8 @@ test('other ingredients for one of our meals, and leaving without saving', async
   await expect(question(page)).toContainText('and the app goes back to Jollof');
   await question(page).getByRole('button', { name: 'Delete' }).click();
   await says(page, 'Meal deleted');
-  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(1); // back in the list of all meals
+  await closeAll(page);
   expect((await meals(ama)).own.meals).toEqual([]);
 });
 
@@ -150,9 +153,10 @@ test('your version of a planned meal takes its place, until you delete it', asyn
   expect((await meals(ama)).own.meals).toHaveLength(1);
   await page.keyboard.press('Escape');
   // The old one says so.
+  await allMeals(page);
   await page.locator('.library').getByRole('button', { name: /^Kontomire & Agushi Stew/ }).click();
   await expect(sheet(page).getByText('The app plans Kontomire & Agushi, my way instead of this one.')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await closeAll(page);
   await tap(page, 'Your own meals and foods');
   const row = sheet(page).getByRole('button', { name: /^Kontomire & Agushi, my way/ });
   await expect(row).toContainText('In place of Kontomire & Agushi');
@@ -228,7 +232,9 @@ test('food values nobody knows are never shown as figures, and never logged', as
   await ama.api('PUT', `/v1/kitchen/meals/${meal}`, { ...stew, foods: [...stew.foods, { food, amount: 3 }] });
   const page = await open(ama), date = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
   await tab(page, 'Meals');
+  await allMeals(page);
   await expect(page.locator('.library').getByRole('button', { name: /^Auntie's okro stew/ })).toContainText('Food values not known, 40 min');
+  await closeAll(page);
   await tap(page, 'Swap lunch');
   await sheet(page).getByRole('button', { name: /^Auntie's okro stew/ }).click();
   const row = page.locator('.mrow').filter({ hasText: 'Lunch' });
@@ -316,7 +322,10 @@ test('two kitchens: a partner sees the name of a planned meal, and nothing more 
   await expect(theirs).toContainText('Their own meal');
   await expect(theirs.getByRole('button')).toHaveCount(0);
   await tap(page, 'Your meals');
+  await allMeals(page);
+  await expect(page.locator('.library').getByRole('button', { name: /^Okro/ }).first()).toBeVisible();
   await expect(page.locator('.library').getByRole('button', { name: /^Auntie's okro stew/ })).toHaveCount(0);
+  await closeAll(page);
   // One kitchen: both have it.
   await ama.api('PUT', '/v1/kitchen/ask');
   await kofi.api('POST', '/v1/kitchen/join');

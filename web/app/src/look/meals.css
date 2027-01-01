@@ -20,6 +20,8 @@
 .dish svg, .dish img { width: 100%; height: 100%; }
 .dish.photo { border-radius: 50%; overflow: hidden; }
 .dish.photo img { object-fit: cover; }
+.dish.typed { position: relative; } .dish.typed .dish { width: 100% !important; max-width: none; margin: 0; filter: none; } .dish.typed .ico { position: absolute; inset: 29%; width: 42%; height: 42%; color: #4E6A5D; }
+.dish.none { border: 2px dashed var(--ink-2); border-radius: 50%; opacity: .55; }
 .dish.gone > * { filter: grayscale(1) contrast(.55) brightness(1.2); }
 .food { flex: none; width: 48px; height: 48px; padding: 5px; border-radius: 50%; background: var(--card); overflow: hidden; }
 .food svg { width: 100%; height: 100%; }
@@ -93,6 +95,7 @@
 .fb-ends { position: relative; height: 20px; margin-top: 10px; font-weight: 600; }
 .fb-ends span { position: absolute; transform: translateX(-50%); white-space: nowrap; } .fb-ends.near span:first-child { transform: translateX(calc(-100% + 12px)); }
 .library { padding: 34px 0 0 var(--pad); display: grid; gap: 12px; }
+.sheet-body > .library { padding: 0; margin-right: calc(var(--pad) * -1); }
 .library h3 { margin-top: 8px; }
 .lib-top p { margin-top: 3px; }
 .lib-top { padding-right: var(--pad); }

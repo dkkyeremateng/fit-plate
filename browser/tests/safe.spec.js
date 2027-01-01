@@ -1,6 +1,6 @@
 // What people put in stays: when the server is slow, says no, or a phone can't do something.
 import { randomUUID } from 'node:crypto';
-import { expect, question, says, tab, tap, test } from '../fitplate.js';
+import { allMeals, expect, onPhone, question, says, tab, tap, test } from '../fitplate.js';
 
 // For tests that stand between the page and the server: in Safari's engine the service worker hides the requests from them.
 const DIRECT = { serviceWorkers: 'block' };
@@ -127,7 +127,7 @@ test('saving waits for a picture that is still being made ready', async ({ ama, 
 
 test('a picture this phone cannot read holds nothing else up', async ({ ama, open }) => {
   const page = await open(ama);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   await page.context().setOffline(true);
   await other(page);
   await sheet(page).locator('input[type=file]').setInputFiles(DOT);
@@ -261,6 +261,7 @@ test('a version of a meal that is in the pot now: is that what they cooked?', as
   expect([was.meal_id, was.cook_on]).toEqual(['goat_light_soup', day]);
   await page.reload();
   await tab(page, 'Meals');
+  await allMeals(page);
   await page.getByLabel('Find a meal').fill('goat');
   await page.locator('.lib .meal-card, .library .meal-card, .meal-card').filter({ hasText: 'Goat Light Soup' }).first().click();
   await tap(page, 'Change the ingredients');

@@ -15,7 +15,7 @@
   import Dish from '../parts/Dish.svelte';
   import LogPic from '../parts/LogPic.svelte';
   import Tock from '../parts/Tock.svelte';
-  import { show } from '../us/whose.svelte';
+  import { part, show } from '../us/whose.svelte';
   import { openLog } from './Log.svelte';
   import GoRow from '../parts/GoRow.svelte';
   import Icon from '../parts/Icon.svelte';
@@ -25,7 +25,7 @@
   // What is already in for today isn't asked for again. A walk ticked just now stays until this closes, so it can be taken back.
   const walked = walkedOn(today()), walk = $derived(!walked), past = $derived(!!data.training.solo && !doneToday());
   function log(time: string | null) { closeSheet('plus'); openLog(day, time); }
-  function checkIn() { closeSheet('plus'); show('me'); openTab('progress'); bring('#check-in', 'start'); }
+  function checkIn() { closeSheet('plus'); show('me'); part.now = 'food'; openTab('progress'); bring('#check-in', 'start'); }
 </script>
 
 {#if ready()}<section class="slab"><h3>A meal from today</h3>

@@ -144,7 +144,34 @@ test('without a connection it still works, and is sent later', async ({ ama, ope
   await choose(page, 'Hours of sleep last night', '8');
   await tap(page, 'Back');
   await expect(page.getByRole('button', { name: 'Back, a bit' })).toBeVisible();
+  await tap(page, 'Done');
+  await expect(page.getByText('8 hours of sleep, sore back')).toBeVisible();
   await ama.api('PATCH', `/v1/recovery/${await page.evaluate(() => new Date().toLocaleDateString('en-CA'))}`, { easy_moves_minutes: 3 }); // another phone, meanwhile
   await page.context().setOffline(false);
   await expect.poll(() => today(ama)).toMatchObject({ sleep_hours: 8, sore: { back: 1 }, easy_moves_minutes: 3 });
+});
+
+test('Recovery only shows what still matters, and the rest is one tap away', async ({ ama, open }) => {
+  await ama.did(1, 'A', legs);
+  const page = await open(ama), muscles = page.locator('.sec').filter({ has: page.getByRole('heading', { name: 'Each muscle' }) }).locator('.rec-m'), week = page.getByRole('heading', { name: 'Your last 7 days' });
+  await tab(page, 'Recovery');
+  await expect(page.getByText(/^The other \d+ are ready\.$/)).toBeVisible();
+  const few = await muscles.count();
+  for (const words of await muscles.allTextContents()) expect(words).not.toMatch(/Ready$/);
+  await tap(page, 'Show all');
+  await expect.poll(() => muscles.count()).toBeGreaterThan(few);
+  await tap(page, 'Show fewer');
+  await expect(muscles).toHaveCount(few);
+  // Seven empty days say nothing. What to do when it goes wrong is always there.
+  await expect(week).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'When to stop and get help' })).toBeVisible();
+  await choose(page, 'Hours of sleep last night', '7');
+  await choose(page, 'How you feel', 'All right');
+  await expect(week).toBeVisible();
+  await tab(page, 'Today');
+  await tab(page, 'Recovery');
+  await expect(page.getByText('7 hours of sleep, feeling all right')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'How you feel' })).toHaveCount(0);
+  await tap(page, 'Change how you are today');
+  await expect(page.getByRole('group', { name: 'How you feel' }).getByRole('button', { name: 'All right' })).toHaveAttribute('aria-pressed', 'true');
 });

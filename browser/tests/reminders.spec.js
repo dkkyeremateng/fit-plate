@@ -1,4 +1,4 @@
-import { account, expect, openRow, says, tap, test } from '../fitplate.js';
+import { account, expect, onPhone, openRow, says, tap, test } from '../fitplate.js';
 
 // The test browsers can't reach a push service, so this phone makes up an address and nothing is ever sent.
 const pushes = page => page.addInitScript(() => {
@@ -67,7 +67,7 @@ test('a message shows what the server says, and always something', async ({ ama,
   test.skip(browserName !== 'chromium', 'only there can a test look inside the service worker');
   const page = await open(ama);
   const worker = page.context().serviceWorkers()[0] || await page.context().waitForEvent('serviceworker');
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   const arrives = notices => worker.evaluate(async notices => {
     const real = self.fetch;
     if (notices) self.fetch = async path => path === '/v1/me/reminders/now' ? Response.json({ notices }) : Promise.reject();

@@ -154,7 +154,7 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await fits('the last week of the month');
     await tab(page, 'Us');
     await fits('Us');
-    for (const name of ['Just me', 'Kofi']) {
+    for (const name of ['Just me', ...(width < 1100 ? ['Food', 'Training'] : []), 'Kofi']) {
       await tap(page, name);
       await fits(name);
     }

@@ -13,8 +13,8 @@
   const togo = $derived([you && `You have ${you}`, them && `${data.partner.name} has ${them}`].filter(Boolean).join(', and '));
 </script>
 
-<section class="duo" aria-label="This week, both of you">
-  <div class="halves"><Half mine week={mine} /><Half mine={false} week={theirs} />{#if streak}<p class="streak-disc"><b class="fig">{streak.weeks}</b><span>{streak.weeks === 1 ? 'week' : 'weeks'}<br />in a row</span></p>{/if}</div>
+<section class={['duo', { fresh: !streak?.weeks }]} aria-label="This week, both of you">
+  <div class="halves"><Half mine week={mine} /><Half mine={false} week={theirs} />{#if streak?.weeks}<p class="streak-disc"><b class="fig">{streak.weeks}</b><span>{streak.weeks === 1 ? 'week' : 'weeks'}<br />in a row</span></p>{/if}</div>
   {#if streak}<div class="duo-words"><h2>{streak.weeks ? `${plural(streak.weeks, 'week')} in a row together` : waits ? 'Your streak starts on Monday' : 'Start a streak together'}</h2>
     <p>{togo ? `${togo} to go this week.` : 'You have both met your goals this week.'}{streak.best > streak.weeks ? ` Your best is ${plural(streak.best, 'week')}.` : streak.weeks ? '' : ' It counts the weeks when you both meet your goals.'}</p></div>{/if}
 </section>

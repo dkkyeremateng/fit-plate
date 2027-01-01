@@ -1,5 +1,5 @@
 // A workout logged by hand, and what comes of it.
-import { back, card, dock, everySet, expect, next, openTrain, openWorkout, question, says, session, setsDone, tab, tap, test } from '../fitplate.js';
+import { back, card, dock, everySet, expect, next, onPhone, openTrain, openWorkout, question, says, session, setsDone, tab, tap, test } from '../fitplate.js';
 
 test('logging a whole workout by hand', async ({ ama, open }) => {
   await ama.did(3, 'A', { goblet_squat: [9, 11, 10] });
@@ -25,6 +25,7 @@ test('logging a whole workout by hand', async ({ ama, open }) => {
   expect(saved.exercises[0].sets.map(s => [s.weight_kg, s.reps])).toEqual([[11.5, 13], [11.5, 12], [11.5, 12]]);
   // It shows under past workouts.
   await tab(page, 'You');
+  await tap(page, 'Training');
   await expect(card(page, 'Past workouts').getByText('12 sets')).toBeVisible();
 });
 
@@ -219,7 +220,7 @@ test('back after two weeks, the app asks about lighter weights wherever the work
 test('back after two weeks without a connection, the workout still starts', async ({ ama, open }) => {
   await ama.did(20, 'A', { goblet_squat: [9, 12, 12] });
   const page = await open(ama);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+  await onPhone(page);
   await page.context().setOffline(true);
   await tap(page, 'Start workout');
   await question(page).getByRole('button', { name: 'Start lighter' }).click();

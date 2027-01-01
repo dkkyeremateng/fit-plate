@@ -1,5 +1,5 @@
 // Meals: making them fit, logging, pictures, swapping, two people, and what is never shown.
-import { account, back, expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
+import { account, allMeals, back, expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
 
 const today = page => page.evaluate(() => new Date().toLocaleDateString('en-CA'));
 const plan = async who => (await who.api('GET', '/v1/meals')).weeks.flatMap(w => w.days);
@@ -291,6 +291,7 @@ test("meals that don't suit someone say so in one line, and why when opened", as
   await ama.api('PATCH', '/v1/meals/settings', { eating_plans: ['keto'] });
   const page = await open(ama);
   await tab(page, 'Meals');
+  await allMeals(page);
   // One card with a long story would leave an empty space under all the others.
   const lines = await page.locator('.dish-row .warn').evaluateAll(all => all.map(w => w.offsetHeight / parseFloat(getComputedStyle(w).lineHeight)));
   expect(lines.length).toBeGreaterThan(5);
@@ -497,6 +498,7 @@ test('a meal you want more often, and one the app should leave out', async ({ am
   await tab(page, 'Meals');
   const card = name => page.locator('.library .meal-card').filter({ hasText: name }), taste = page.locator('.taste').filter({ visible: true }).last();
   const where = async () => (await plan(ama)).filter(d => d.date >= date).flatMap(d => d.meals).filter(m => m.meal_id === 'jollof_chicken').length;
+  await allMeals(page);
   await card('Jollof').first().click();
   await taste.getByRole('button', { name: 'More often' }).click();
   await says(page, "You'll see it more often");
@@ -515,6 +517,26 @@ test('a meal you want more often, and one the app should leave out', async ({ am
   // Whoever shares the kitchen sees why.
   const his = await open(kofi);
   await tab(his, 'Meals');
+  await allMeals(his);
   await expect(his.getByRole('heading', { name: 'Left out' })).toBeVisible();
   await expect(his.locator('.library .meal-card').filter({ hasText: 'Ama left it out' })).toHaveCount(1);
+});
+
+test("the day's total in one line on Today, and never for who hides figures", async ({ ama, open }) => {
+  await target(ama);
+  const page = await open(ama), date = await today(page), line = page.locator('.eaten');
+  await expect(line).toHaveCount(0); // nothing logged yet
+  await ama.api('PUT', `/v1/meals/logs/${crypto.randomUUID()}`, { date, time_id: 'breakfast', time_name: 'Breakfast', planned: false, meal_id: null, name: 'Oats', amount: 'all', kcal: 480, protein_g: 28, carbs_g: 55 });
+  await page.reload();
+  await expect(line).toHaveText(/^480 of \d+ kcal, 28 g protein$/);
+  await line.click();
+  await expect(page.getByRole('heading', { level: 1, name: "This week's meals" })).toBeVisible();
+  // A meal they typed in is a plate with a mark, and a day before they joined is an empty place.
+  await expect(page.locator('.mrow').filter({ hasText: 'Oats' }).locator('.dish.typed')).toBeVisible();
+  const total = await page.locator('.day-total').boundingBox(), chips = await page.locator('.day-meals .chips').boundingBox();
+  expect(total.y + total.height).toBeLessThanOrEqual(chips.y);
+  await ama.api('PATCH', '/v1/meals/settings', { hide_kcal: true });
+  await page.reload();
+  await expect(page.locator('.tl.meal, .now-block.tang').first()).toBeVisible();
+  await expect(line).toHaveCount(0);
 });
