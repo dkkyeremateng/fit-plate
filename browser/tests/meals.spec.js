@@ -430,9 +430,23 @@ test('the day is in the order they had it, with the time of an extra', async ({ 
   await box.fill('');
   await tap(page, 'Save changes');
   await page.getByRole('button', { name: 'Log lunch' }).click();
-  await expect(sheet(page).getByLabel(/^When did you/)).toHaveCount(0); // it has its own hour
+  // Dinner has come, so this is a late log of a lunch at its usual hour.
+  await expect(box).toHaveValue('13:00');
   await tap(page, 'Save');
-  await expect.poll(order).toEqual(['Breakfast', 'Lunch', 'Extra', 'Dinner']);
+  await expect.poll(order).toEqual(['Breakfast', 'Lunch, 1:00 pm', 'Extra', 'Dinner']);
+  await page.getByRole('button', { name: 'Log dinner' }).click();
+  await expect(box).toHaveValue(/^20:/);
+  await box.fill('12:20');
+  await tap(page, 'Save');
+  await expect.poll(order).toEqual(['Breakfast', 'Dinner, 12:20 pm', 'Lunch, 1:00 pm', 'Extra']);
+  await tab(page, 'Today');
+  await expect(page.locator('.tl.meal.done').first()).toContainText('Dinner, 12:20 pm');
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Edit your lunch log' }).click();
+  await sheet(page).getByRole('radio', { name: /^I skipped it/ }).click();
+  await expect(box).toHaveCount(0);
+  await tap(page, 'Save changes');
+  await expect.poll(order).toContain('Lunch');
 });
 
 test('something extra has nothing to skip, and skipping works without a connection', async ({ ama, open }) => {
@@ -502,7 +516,7 @@ test('a late dinner shows how long the fast really is, and you can start later o
   await expect(card.getByRole('button')).toHaveCount(0);
 });
 
-test('the app only asks when you ate outside your eating hours', async ({ ama, open }) => {
+test('the app only asks about the fast when you eat outside your eating hours', async ({ ama, open }) => {
   await fasts(ama, 16);
   const page = await open(ama), card = page.locator('.fast-card'), when = sheet(page).getByLabel('When did you finish eating?');
   await setClock(page, 13, 0);
@@ -511,18 +525,15 @@ test('the app only asks when you ate outside your eating hours', async ({ ama, o
   await expect(sheet(page).getByRole('button', { name: 'Save' })).toBeVisible();
   await expect(when).toHaveCount(0);
   await tap(page, 'Save');
-  // In the evening, dinner was at seven after all. Lunch says nothing about when, and can stay like that.
+  // In the evening, dinner was at seven after all.
   await setClock(page, 21, 0);
-  await page.getByRole('button', { name: 'Edit your lunch log' }).click();
-  await expect(when).toHaveValue('');
-  await tap(page, 'Save changes');
   await page.getByRole('button', { name: 'Log dinner' }).click();
   await sheet(page).getByRole('radio', { name: /^I skipped it/ }).click();
   await expect(when).toHaveCount(0);
   await sheet(page).getByRole('radio').first().click();
   await when.fill('19:00');
   await tap(page, 'Save');
-  await expect.poll(async () => (await logs(ama)).map(l => [l.time_id, l.eaten_at]).sort()).toEqual([['dinner', 1140], ['lunch', null]]);
+  await expect.poll(async () => (await logs(ama)).map(l => [l.time_id, l.eaten_at]).sort()).toEqual([['dinner', 1140], ['lunch', expect.any(Number)]]);
   await expect(card).not.toContainText('You last ate');
 });
 

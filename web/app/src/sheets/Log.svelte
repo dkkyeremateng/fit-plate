@@ -1,7 +1,7 @@
 <script lang="ts" module>
   // What you had: the planned meal or something else, how much of it, and a picture if you like. Only you see it, apart from the name of a meal you had with your partner, and their part of a plate you shared.
   import { mealOf, type Meal } from '../core/food.svelte';
-  import { clock, eatingHours, fullName, logged, lowWeight, minuteNow, myTimes, numbers, pictureUrl, planned, plateFor } from '../core/meals.svelte';
+  import { clock, eatingHours, fullName, logged, lowWeight, mealHours, minuteNow, myTimes, numbers, pictureUrl, planned, plateFor } from '../core/meals.svelte';
   import { shrink } from '../core/photos';
   import { addDays, data, today } from '../core/store.svelte';
   import type { MealLog, MealOffer, Plate, SharedPlate } from '../core/types';
@@ -46,10 +46,12 @@
     const minute = minuteOf(d.opened), eat = eatingHours(today())!;
     return d.date === today() ? minute < eat.from || minute >= eat.to : d.date === addDays(today(), -1) && minute < eat.from;
   }
-  // Something extra has no usual hour, so the time they had it says where it goes in the day.
-  const asksTime = (d: Draft) => d.what !== 'skip' && !d.time_id || asksWhen(d);
-  // A new one of today starts at the time it is now. Nobody knows when they had an older one.
-  const eatenOf = (d: Draft) => d.eaten ?? (d.old ? d.old.eaten_at != null ? boxOf(d.old.eaten_at) : '' : d.date === today() ? d.opened : '');
+  // A new one of today starts at the time it is now, or at its usual hour when the hour of the next meal has come: then they log it late. Nobody knows when they had an older one.
+  function startsAt(d: Draft) {
+    const hours = mealHours(d.date), own = d.time_id ? hours[d.time_id] : undefined, minute = minuteOf(d.opened);
+    return own !== undefined && own < minute && Object.values(hours).some(h => h > own && h <= minute) ? boxOf(own) : d.opened;
+  }
+  const eatenOf = (d: Draft) => d.eaten ?? (d.old && !d.old.skipped ? d.old.eaten_at != null ? boxOf(d.old.eaten_at) : '' : d.date === today() ? startsAt(d) : '');
   // What would be lost by leaving now.
   const typedIn = (d: Draft) => [d.eaten, d.meal_id, d.name.trim(), d.kcal, d.protein, d.carbs, d.fat].join('|');
   function stay() {
@@ -148,7 +150,7 @@
     event.preventDefault();
     if (!d || d.busy || d.loading) return;
     if (d.what === 'skip') return skip(d);
-    const eaten = asksTime(d) && eatenOf(d) ? minuteOf(eatenOf(d)) : null;
+    const eaten = eatenOf(d) ? minuteOf(eatenOf(d)) : null;
     if (eaten !== null && d.date === today() && eaten > minuteNow()) { d.wrong = `It isn't ${clock(eaten)} yet. Enter when you had it.`; return; }
     const whole = base(d);
     if (typeof whole === 'string') { d.wrong = whole; return; }
@@ -194,7 +196,7 @@
           <div class="three">{@render grams('Protein', 500, () => d.protein, n => { d.protein = n; })}{@render grams('Carbs', 1000, () => d.carbs, n => { d.carbs = n; })}{@render grams('Fat', 500, () => d.fat, n => { d.fat = n; })}</div>
           <p class="sm muted">{split ? 'For the whole plate, in grams.' : 'In grams, for example from the packet.'} Leave empty what you don't know.</p>{/if}{/if}{/if}
     {#if d.what === 'plan' || d.meal_id}<div class="stack" style="gap:8px"><p class="b">How much of it?</p><Choice label="How much" options={Object.entries(AMOUNTS).map(([key, [words]]) => [key as MealLog['amount'], words])} value={d.amount} pick={v => { d.amount = v; }} /></div>{/if}</section>
-  {#if asksTime(d)}{const eat = $derived(asksWhen(d) ? eatingHours(d.date) : null)}<section class="slab"><label class="field-l">{eat ? 'When did you finish eating?' : 'When did you have it?'}<input type="time" value={eatenOf(d)} oninput={event => { d.eaten = event.currentTarget.value; d.wrong = ''; }} class="input" /></label>
+  {#if d.what !== 'skip'}{const eat = $derived(asksWhen(d) ? eatingHours(d.date) : null)}<section class="slab"><label class="field-l">{eat ? 'When did you finish eating?' : 'When did you have it?'}<input type="time" value={eatenOf(d)} oninput={event => { d.eaten = event.currentTarget.value; d.wrong = ''; }} class="input" /></label>
     <p class="sm muted">{#if eat}Your eating hours are {clockWords(eat.from)} to {clockWords(eat.to)}. {d.old && d.old.eaten_at == null || d.date !== today() ? 'You can leave this empty if you ate in that time.' : 'Change this if you ate earlier.'} It sets how long your fast shows, and the order of your day.{:else}It sets the order of your day. {eatenOf(d) ? 'Change it if you had it at another time.' : 'You can leave it empty if you don\'t remember.'}{/if}</p></section>{/if}
   {#if d.what !== 'skip'}{#if d.who}<section class="slab"><SwitchRow name="{d.who} had it too" about={first ? `They logged it first, so they have it in their day.` : `They can add it to their own day with one tap. They see the meal and the time${split ? ', and their part of the plate' : ', not how much you had or your calories'}.`} on={d.together} toggle={() => { d.together = !d.together; }} />
     {#if typed && d.together && !first && !quiet}<SwitchRow name="We shared one plate" about="Enter the whole plate above. {d.who}'s part is filled in for them, so they see those figures." on={d.shared} toggle={() => { d.shared = !d.shared; }} />

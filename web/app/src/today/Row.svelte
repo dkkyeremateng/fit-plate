@@ -3,7 +3,7 @@
   import { adviceToday, trainWords } from '../core/advice.svelte';
   import { fromWords } from '../core/cooking.svelte';
   import { setCount } from '../core/history.svelte';
-  import { clock, kcalWords, logWords, planned } from '../core/meals.svelte';
+  import { clock, kcalWords, logWords, planned, timeWords } from '../core/meals.svelte';
   import { minutes } from '../core/pace.svelte';
   import { exercises } from '../core/session.svelte';
   import { data, today } from '../core/store.svelte';
@@ -22,7 +22,7 @@
   let { x, day, said = false }: { x: Item; day: string; said?: boolean } = $props();
   const off = $derived(x.kind === 'workout' && x.state === 'rest'), wait = $derived(adviceToday()?.wait), name = $derived(x.kind === 'extra' ? x.log.time_name : x.name), plate = $derived(x.kind === 'meal' ? planned(day, x.id)?.plate : null);
   const line = $derived.by(() => {
-    if (x.kind !== 'workout') return x.log ? [name, lower(logWords(x.log))].filter(Boolean).join(', ') : x.kind === 'meal' ? upper([kcalWords(plate, x.meal, true), fromWords(day, x.id)].filter(Boolean).join(', ')) : '';
+    if (x.kind !== 'workout') return x.log ? [name + timeWords(x.log), lower(logWords(x.log))].filter(Boolean).join(', ') : x.kind === 'meal' ? upper([kcalWords(plate, x.meal, true), fromWords(day, x.id)].filter(Boolean).join(', ')) : '';
     if (off) return 'Your workout waits for you';
     if (x.done) return x.did ? plural(setCount(x.did), 'set') : 'Done';
     const advice = x.state === 'todo' && !said && adviceToday();

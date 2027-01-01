@@ -2,7 +2,7 @@
   // One meal of the chosen day: tap it for the plate and the recipe, or log and swap right here.
   import { toMake } from '../core/cooking.svelte';
   import { mealOf } from '../core/food.svelte';
-  import { canSwap, kcalWords, logged, logTitle, logWords, planned, shared } from '../core/meals.svelte';
+  import { canSwap, kcalWords, logged, logTitle, logWords, planned, shared, timeWords } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import { lower, upper } from '../core/words';
   import Dish from '../parts/Dish.svelte';
@@ -18,7 +18,7 @@
 </script>
 
 <li class={['mrow', { done: !!log }]}>
-  <button type="button" onclick={() => openBlock({ kind: 'meal', day, time: time.id }, time.name)} class="mrow-main">{#if log}<LogPic {log} />{:else}<Dish id={meal?.id} />{/if}<span class="grow"><span class="at">{time.name}{who}</span><b>{log ? logTitle(log) : meal?.short_name || 'Nothing planned'}</b>{#if line}<span class="sm">{line}</span>{/if}</span></button>
+  <button type="button" onclick={() => openBlock({ kind: 'meal', day, time: time.id }, time.name)} class="mrow-main">{#if log}<LogPic {log} />{:else}<Dish id={meal?.id} />{/if}<span class="grow"><span class="at">{time.name}{who}{timeWords(log)}</span><b>{log ? logTitle(log) : meal?.short_name || 'Nothing planned'}</b>{#if line}<span class="sm">{line}</span>{/if}</span></button>
   <span class="mrow-do">{#if log}<button type="button" onclick={() => openLog(day, time.id)} aria-label="Edit your {lower(time.name)} log" class={['tock big', { skip: log.skipped }]}><Icon name={log.skipped ? 'minus' : 'check'} heavy={3.2} /></button>{:else}
     {#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time.id)} aria-label="Swap {lower(time.name)}" class="chip round"><Icon name="swap" /></button>{/if}
     {#if time.me && day <= today()}<button type="button" onclick={() => openLog(day, time.id)} aria-label="Log {lower(time.name)}" class="chip strong">Log</button>{/if}{/if}</span>

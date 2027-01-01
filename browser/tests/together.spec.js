@@ -33,7 +33,7 @@ test('a meal had together: typed in with its figures, added by the partner with 
   await tap(hers, 'Save');
   await says(hers, 'Lunch logged with Kofi');
   await expect.poll(async () => (await logs(ama)).map(l => [l.name, l.kcal, l.protein_g, l.carbs_g, l.fat_g, l.with, l.share_photo, !!l.photo])).toEqual([['Jollof with fried chicken', 1150, 50, 140, 45, 'Kofi', true, true]]);
-  await expect(hers.locator('.tl.meal.done')).toContainText('Lunch, 1150 kcal, with Kofi');
+  await expect(hers.locator('.tl.meal.done')).toContainText(/Lunch, \d+:\d\d [ap]m, 1150 kcal, with Kofi/);
   await tab(hers, 'Meals');
   await expect(hers.getByText('140 g of carbs, 45 g of fat logged')).toBeVisible();
 
@@ -55,7 +55,7 @@ test('a meal had together: typed in with its figures, added by the partner with 
   await expect(card).toBeHidden();
   await expect.poll(async () => (await logs(kofi)).map(l => [l.time_id, l.kcal, l.with, !!l.photo])).toEqual([['lunch', null, 'Ama', true]]);
   await his.reload();
-  await expect(his.locator('.tl.meal.done')).toContainText('Lunch, with Ama');
+  await expect(his.locator('.tl.meal.done')).toContainText(/Lunch, \d+:\d\d [ap]m, with Ama/);
   await expect(card).toHaveCount(0);
   await hers.reload();
   await expect(hers.locator('.tl.meal.done')).toBeVisible();
@@ -144,7 +144,7 @@ test('one plate for two: each gets their part of its figures', async ({ ama, kof
   await tap(hers, 'Save');
   await says(hers, 'Lunch logged with Kofi');
   await expect.poll(async () => (await logs(ama)).map(l => [l.kcal, l.protein_g, l.carbs_g, l.fat_g, l.plate])).toEqual([[575, 25, null, 23, { part: 'half', kcal: 1150, protein_g: 50, carbs_g: null, fat_g: 45 }]]);
-  await expect(hers.locator('.tl.meal.done')).toContainText('Lunch, 575 kcal, with Kofi');
+  await expect(hers.locator('.tl.meal.done')).toContainText(/Lunch, \d+:\d\d [ap]m, 575 kcal, with Kofi/);
 
   // Opened again it is the whole plate, so saving it twice doesn't halve it twice.
   await tab(hers, 'Meals');

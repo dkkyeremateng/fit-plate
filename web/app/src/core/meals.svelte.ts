@@ -172,6 +172,7 @@ export const fullName = (meal: Meal, side?: string | null) => nameOf(meal, side)
 
 /* ---- The hours of the day ---- In minutes after midnight. */
 export const clock = (minute: number) => { const m = ((Math.round(minute) % 1440) + 1440) % 1440, h = Math.floor(m / 60); return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+export const timeWords = (l?: MealLog) => l && !l.skipped && typeof l.eaten_at === 'number' ? `, ${clock(l.eaten_at)}` : ''; // when they had it, after the name of the meal
 export const clockWords = (minute: number) => minute === 720 ? '12 noon' : minute === 1440 ? 'midnight' : clock(minute);
 export const minuteNow = () => { const [h, m] = now().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: data.me?.timezone }).split(':').map(Number); return h % 24 * 60 + m; };
 // As usual, or on one day. After a late meal they can start later once, and still get all their hours.
@@ -182,7 +183,8 @@ export function eatingHours(day = '') {
   const from = day && later_start?.date === day ? later_start.from : eating_from;
   return { from, to: Math.min(1440, from + fast.eating_hours * 60) };
 }
-const ateAt = (day: string) => logsOn(day).filter(l => !l.skipped && typeof l.eaten_at === 'number').map(l => l.eaten_at!);
+// Nobody whose weight is low hears that a fast could be longer.
+const ateAt = (day: string) => lowWeight() ? [] : logsOn(day).filter(l => !l.skipped && typeof l.eaten_at === 'number').map(l => l.eaten_at!);
 // The last meal after the eating hours of a day, and the first one before them.
 export const ateLate = (day: string) => { const eat = eatingHours(day), last = Math.max(-1, ...ateAt(day)); return eat && last > eat.to ? last : null; };
 export const ateEarly = (day: string) => { const eat = eatingHours(day), first = Math.min(1440, ...ateAt(day)); return eat && first < eat.from ? first : null; };

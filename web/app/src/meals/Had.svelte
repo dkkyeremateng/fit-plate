@@ -1,7 +1,7 @@
 <script lang="ts">
   // What someone had instead of the planned meal: their picture, their figures, its plate and recipe when the app has them, and the way to the plan.
   import { mealOf } from '../core/food.svelte';
-  import { clock, dayName, logWords, myTimes, numbers, pictureUrl, showsPhoto } from '../core/meals.svelte';
+  import { dayName, logWords, myTimes, numbers, pictureUrl, showsPhoto, timeWords } from '../core/meals.svelte';
   import type { MealLog } from '../core/types';
   import { listWords, lower, upper } from '../core/words';
   import LogDraw from '../parts/LogDraw.svelte';
@@ -15,7 +15,7 @@
 </script>
 
 <section class="meal-top">{#if photo}<img src={photo} alt="Your picture of {log.name}" class="log-photo" />{:else}<LogPic {log} look="huge" />{/if}
-  <div class="mt-words"><p class="at">{dayName(log.date)}, {lower(log.time_name)}{typeof log.eaten_at === 'number' ? `, ${clock(log.eaten_at)}` : ''}</p><h2>{log.name}</h2>{#if logWords(log)}<p>{logWords(log)}</p>{/if}</div>
+  <div class="mt-words"><p class="at">{dayName(log.date)}, {lower(log.time_name)}{timeWords(log)}</p><h2>{log.name}</h2>{#if logWords(log)}<p>{logWords(log)}</p>{/if}</div>
   <button type="button" onclick={() => editLog(log)} class="btn">Edit log</button>
 </section>
 <section class="meal-in">
