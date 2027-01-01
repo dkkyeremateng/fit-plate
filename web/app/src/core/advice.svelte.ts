@@ -7,12 +7,13 @@ import { SHORT_NIGHT } from './rested';
 import { closeSheet, isOpen, openTab } from './ui.svelte';
 import { setShort, startWorkout } from './workout.svelte';
 
-export interface Do { words: string; act: () => void }
+// again: done once today already, so it doesn't ask for it any more.
+export interface Do { words: string; act: () => void; again?: boolean }
 // brief: one line for Today and Train. Without it, train as planned. wait: training now is against the advice.
 export interface Advice { title: string; text: string; brief?: string; wait?: 'resting' | 'chosen'; go: Do; also?: Do }
 
 const goTrain = (words: string): Do => ({ words, act: () => openTab('workout') });
-const stretch = (): Do => ({ words: gentleDone('stretch') ? 'Stretch again' : `Stretch for ${stretching.minutes} min`, act: () => begin('stretch') });
+const stretch = (): Do => ({ words: gentleDone('stretch') ? 'Stretch again' : `Stretch for ${stretching.minutes} min`, act: () => begin('stretch'), again: gentleDone('stretch') });
 export function restToday() {
   keep({ rest_day: true });
   if (isOpen('block')) closeSheet('block');
