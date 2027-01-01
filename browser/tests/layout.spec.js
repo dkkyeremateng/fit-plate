@@ -43,6 +43,7 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
 
 for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844, 100], [390, 844, 200], [1280, 800, 100]]) {
   test(`${width} wide with ${text}% text`, async ({ ama, kofi, server, open }) => {
+    test.setTimeout(60_000); // it opens every page
     server.run('partner', 'link', '-log-for-each-other', ama.email, kofi.email);
     const food = randomUUID();
     await ama.api('PUT', `/v1/kitchen/foods/${food}`, { name: 'Smoked, salted barracuda from the coast', category: 'Proteins', count: 'packet', has: ['fish'], keep: { place: 'fridge', days: 7 } });
