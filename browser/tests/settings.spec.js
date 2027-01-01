@@ -124,8 +124,22 @@ test('looking for a newer version, and getting it', async ({ ama, open }) => {
   await tap(page, /^Update FitPlate/);
   await says(page, 'FitPlate is up to date');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.unroute('**/sw.js'); // it would answer without a connection too
   await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
   await account(page);
   await tap(page, /^Check for updates/);
   await says(page, 'Connect to the internet to check');
+});
+
+test('a tap while it is already looking for a new version gets its answer', async ({ ama, open }) => {
+  const page = await open(ama, { serviceWorkers: 'block' });
+  let go;
+  const wait = new Promise(yes => { go = yes; });
+  await page.route('**/sw.js', async route => { await wait; await route.continue(); });
+  await account(page);
+  await expect(row(page, 'Check for updates')).toContainText('Checking…');
+  await tap(page, /^Check for updates/);
+  go();
+  await says(page, 'You have the latest version');
 });

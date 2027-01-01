@@ -7,20 +7,23 @@ const mine = document.querySelector<HTMLMetaElement>('meta[name="version"]')?.co
 export const version = mine.slice(0, 6);
 export const update = $state<{ at: '' | 'looking' | 'latest' | 'ready' | 'getting' }>({ at: '' });
 
-// Quietly when Settings opens, and with an answer when someone taps.
+// Quietly when Settings opens, and with an answer when someone taps, also when they tap while it is still looking.
+let answer = false;
 export async function lookForUpdate(asked = false) {
-  if (update.at === 'looking' || update.at === 'getting') return;
+  if (update.at === 'looking') { answer ||= asked; return; }
+  if (update.at === 'getting') return;
   if (!sub.online) { if (asked) toast('Connect to the internet to check'); return; }
   const was = update.at;
+  answer = asked;
   update.at = 'looking';
   try {
-    const answer = await fetch('/sw.js', { cache: 'no-store', signal: AbortSignal.timeout(8000) }), newest = answer.ok && (await answer.text()).match(/fitplate-([0-9a-f]+)/)?.[1];
+    const reply = await fetch('/sw.js', { cache: 'no-store', signal: AbortSignal.timeout(8000) }), newest = reply.ok && (await reply.text()).match(/fitplate-([0-9a-f]+)/)?.[1];
     if (!newest) throw new Error('No version in the answer');
     update.at = newest === mine ? 'latest' : 'ready';
-    if (asked) toast(update.at === 'latest' ? 'You have the latest version' : 'There is a new version');
+    if (answer) toast(update.at === 'latest' ? 'You have the latest version' : 'There is a new version');
   } catch (error) {
     update.at = was;
-    if (asked) toast("Couldn't check. Try again in a moment");
+    if (answer) toast(error instanceof TypeError ? 'Connect to the internet to check' : "Couldn't check. Try again in a moment"); // fetch fails that way without a connection
     else console.info('Could not look for a new version', error);
   }
 }
