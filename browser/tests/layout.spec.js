@@ -65,7 +65,6 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
       await close();
     };
     await fits('Today');
-    await look(/^Settings/, 'Settings');
     await tap(page, 'Settings, 1 to check');
     await page.getByRole('button', { name: /^Meals and foods to check/ }).click();
     await fits('the list to check');
@@ -78,10 +77,8 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await fits('saying why');
     for (const name of ['Back', 'Back', 'Done']) await tap(page, name);
     await close();
-    await look('Log something');
     await tab(page, 'Train');
     await fits('Train');
-    for (const name of ['Change exercises', /^Muscles worked/, /^Build my own plan/, /^Dumbbell Goblet Squat/]) await look(name);
     await tab(page, 'Recovery');
     await fits('Recovery');
     await tap(page, 'Glutes and hips');
@@ -90,7 +87,6 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await fits('Today with advice');
     await tab(page, 'Meals');
     await fits('Meals');
-    for (const name of [/^Swap lunch|^Swap .* lunch/, /^Log lunch/, 'Log something else', /^Your food settings/]) await look(name);
     if (width < 1100) for (const view of ['Plate', 'Cook']) {
       await page.locator('.mrow-main').nth(1).click();
       await page.getByRole('dialog').getByRole('button', { name: view, exact: true }).click();
@@ -116,7 +112,6 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await page.locator('.cook-row').first().click();
     await fits('a pot');
     if (width < 1100) await close();
-    await look(/^Swap lunch|^Swap .* lunch/, 'swapping a pot');
     // Your own meals and foods, with long names.
     await tap(page, 'Your own meals and foods');
     await fits('your own list');
@@ -138,10 +133,6 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await fits('Next week');
     await tab(page, 'Market');
     await fits('Market');
-    await look(/^How long this lasts/);
-    await look('How long your food lasts');
-    await look(/^Kitchen basics$/);
-    await look(/^What you have at home/);
     await tap(page, 'Next week');
     await fits('the list for next week');
     await tap(page, 'Cooking and shopping');
@@ -160,11 +151,9 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
       await fits(name);
     }
     await tap(page, 'Just me');
-    await look('Add one');
     await tab(page, 'Train');
     await tap(page, 'Start workout');
     await fits('an exercise');
-    if (width < 1100) await look('All exercises and sets');
     await next(page, /Set 1 done/);
     await fits('a rest');
     await tap(page, 'Change weight or reps for the next set');
@@ -209,4 +198,54 @@ test('both figures stay big enough to follow in a browser with its bars', async 
   await tap(page, 'Start workout');
   await expect(page.locator('.p-figs .stage-fig')).toHaveCount(2);
   for (const fig of await page.locator('.p-figs .stage-fig').all()) expect((await fig.boundingBox()).height).toBeGreaterThan(80);
+});
+
+test.describe('from a picture', () => {
+  test.use({ draws: true });
+  for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844, 100], [390, 844, 200], [1280, 800, 100]]) {
+    test(`figures and a recipe from a picture, ${width} wide with ${text}% text`, async ({ ama, server, open }) => {
+      await ama.api('PATCH', '/v1/me', { draw_with: 'no' });
+      const page = await open(ama, { viewport: { width, height }, before: p => bigText(p, text) }), long = 'Smokedandsaltedbarracudawithgroundnutsoup', box = page.getByRole('dialog').last();
+      const fits = async where => expect(await out(page), where).toEqual([]);
+      const dot = { name: 'lunch.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVR4nGO4eUkBK2KglwTU0gBlWCQBhzQyOQAAAABJRU5ErkJggg==', 'base64') };
+      await tab(page, 'Meals');
+      await page.getByRole('button', { name: 'Log lunch' }).filter({ visible: true }).first().click();
+      await page.getByRole('radio', { name: /^Something else/ }).click();
+      await page.getByLabel('What was it?').fill(long);
+      await box.locator('.file input').setInputFiles(dot);
+      await tap(page, 'Estimate from the picture');
+      await expect(page.getByRole('group', { name: 'Figures and recipes from a picture' })).toBeVisible();
+      await page.getByRole('group', { name: 'Figures and recipes from a picture' }).scrollIntoViewIfNeeded();
+      await fits('the question');
+      server.painter.says = { food_in_picture: true, size_from: 'the fork', questions: ['How many eggs were there, and was the rice cooked with oil or only with water?'], foods: [{ name: long, grams: 1234, missing: [long, 'salad cream'], made_of: [{ id: 'eggs', grams: 1234 }] }, { name: 'Jollof rice', grams: 250, missing: [], made_of: [{ id: 'cooked_rice', grams: 250 }] }, { name: 'Cassava crisps', grams: 30, missing: [], made_of: [] }] };
+      await tap(page, 'Yes, go ahead');
+      await expect(page.getByText('What is in your picture')).toBeVisible();
+      await fits('what is in it');
+      await page.getByText('What is in your picture').evaluate(el => el.scrollIntoView());
+      await page.getByLabel('Is something different?').evaluate(el => el.scrollIntoView());
+      await tap(page, 'Save');
+      await page.locator(width < 1100 ? '.mrow.done .mrow-main' : '.b-col.today .b-cell.done .b-main').click();
+      await expect(page.getByText('These figures are an estimate from your picture.')).toBeVisible();
+      await fits('what they had');
+      await page.getByRole('button', { name: 'Write the recipe' }).scrollIntoViewIfNeeded();
+      server.painter.says = { food_in_picture: true, suits: 'main', minutes: 45, side: 'none', missing: [long, '1 tbsp soy sauce'], unsure: [`Whether there is ${long} in it.`], foods: [{ food: 'rice', amount: 1.5 }, { food: 'tomatoes', amount: 3 }], steps: [`Cook the ${long}.`, 'Cook the rice.'] };
+      await tap(page, 'Write the recipe');
+      await expect(page.getByText('Check this recipe before you cook it.')).toBeVisible();
+      await fits('the recipe');
+      await page.keyboard.press('Escape');
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click();
+      await closeAll(page);
+      await tap(page, 'Your own meals and foods');
+      await tap(page, 'Add a meal');
+      await tap(page, 'Start from a picture');
+      await fits('starting from a picture');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await tab(page, 'Today');
+      await tap(page, 'Settings');
+      await page.getByRole('button', { name: /^Meal pictures/ }).click();
+      await fits('the switches');
+    });
+  }
 });

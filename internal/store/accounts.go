@@ -31,6 +31,8 @@ type User struct {
 	CanReview     bool    // checks what people ask to add for everyone
 	CanDraw       bool    // may have their pictures of meals drawn
 	DrawWith      *string // the service they agreed to send those pictures to, or NoDrawings. Nil until they are asked
+	CanEstimate   bool    // may have figures and recipes made from their pictures of meals
+	EstimateWith  *string // the service they agreed to send pictures to for that, or NoDrawings. Nil until they are asked
 }
 
 // Countdowns are the seconds someone chose, by name. A missing one means the usual time.
@@ -45,25 +47,25 @@ func (u User) Location() *time.Location {
 	return loc
 }
 
-const userColumns = "id, name, email, password_hash, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite, can_review, can_draw, draw_with"
+const userColumns = "id, name, email, password_hash, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite, can_review, can_draw, draw_with, can_estimate, estimate_with"
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var countdowns []byte
-	if err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Timezone, &u.Experience, &u.WarmUp, &u.FollowAlong, &u.Voice, &u.PairExercises, &u.CoolDown, &countdowns, &u.SetUp, &u.CanInvite, &u.CanReview, &u.CanDraw, &u.DrawWith); err != nil {
+	if err := row.Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.Timezone, &u.Experience, &u.WarmUp, &u.FollowAlong, &u.Voice, &u.PairExercises, &u.CoolDown, &countdowns, &u.SetUp, &u.CanInvite, &u.CanReview, &u.CanDraw, &u.DrawWith, &u.CanEstimate, &u.EstimateWith); err != nil {
 		return u, missing(err)
 	}
 	return u, json.Unmarshal(countdowns, &u.Countdowns)
 }
 
-// AddUser creates an account with what the standard workouts need: dumbbells and a chair. The first one can invite others, checks what people send in, and can have pictures of meals drawn.
+// AddUser creates an account with what the standard workouts need: dumbbells and a chair. The first one can invite others, checks what people send in, and can have things made from pictures of meals.
 func (s *Store) AddUser(ctx context.Context, u User) (User, error) {
 	u.ID, u.SetUp = uuid.NewString(), true
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, "SELECT NOT EXISTS (SELECT 1 FROM users)").Scan(&u.CanInvite); err != nil {
 			return err
 		}
-		u.CanReview, u.CanDraw = u.CanInvite, u.CanInvite
+		u.CanReview, u.CanDraw, u.CanEstimate = u.CanInvite, u.CanInvite, u.CanInvite
 		var err error
 		if u, err = s.addUser(ctx, tx, u); err != nil {
 			return err
@@ -82,8 +84,8 @@ func (s *Store) addUser(ctx context.Context, tx *sql.Tx, u User) (User, error) {
 	} else if !errors.Is(err, ErrNotFound) {
 		return u, err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO users (id, name, email, password_hash, timezone, experience, warm_up, set_up, can_invite, can_review, can_draw, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		u.ID, u.Name, u.Email, u.PasswordHash, u.Timezone, u.Experience, u.WarmUp, u.SetUp, u.CanInvite, u.CanReview, u.CanDraw, s.now()); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO users (id, name, email, password_hash, timezone, experience, warm_up, set_up, can_invite, can_review, can_draw, can_estimate, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		u.ID, u.Name, u.Email, u.PasswordHash, u.Timezone, u.Experience, u.WarmUp, u.SetUp, u.CanInvite, u.CanReview, u.CanDraw, u.CanEstimate, s.now()); err != nil {
 		return u, err
 	}
 	return scanUser(tx.QueryRowContext(ctx, "SELECT "+userColumns+" FROM users WHERE id = ?", u.ID))
@@ -111,8 +113,8 @@ func (s *Store) ChangeProfile(ctx context.Context, userID string, change func(*U
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE users SET name = ?, timezone = ?, experience = ?, warm_up = ?, follow_along = ?, voice = ?, pair_exercises = ?, cool_down = ?, countdowns = ?, draw_with = ? WHERE id = ?",
-			u.Name, u.Timezone, u.Experience, u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, string(countdowns), u.DrawWith, u.ID)
+		_, err = tx.ExecContext(ctx, "UPDATE users SET name = ?, timezone = ?, experience = ?, warm_up = ?, follow_along = ?, voice = ?, pair_exercises = ?, cool_down = ?, countdowns = ?, draw_with = ?, estimate_with = ? WHERE id = ?",
+			u.Name, u.Timezone, u.Experience, u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, string(countdowns), u.DrawWith, u.EstimateWith, u.ID)
 		return err
 	})
 	return u, err

@@ -2,11 +2,12 @@
 // The pages lie on top of each other, so a new food goes back to the meal it was for. Saving needs a connection.
 import { tick } from 'svelte';
 import { Failed, why } from '../core/api';
+import { lookUnasked, lookWrong, writeRecipe } from '../core/estimates.svelte';
 import { avoidOf, everyones, foodOf, library, lookOf, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type Per, type Size } from '../core/food.svelte';
 import { canChangePot, lowerDay } from '../core/cooking.svelte';
 import { basicOf } from '../core/market.svelte';
 import { canSwap, change, changing, logged, plannedOn, send, shared, weeksLeft } from '../core/meals.svelte';
-import { shrink } from '../core/photos';
+import { pictureAt, shrink } from '../core/photos';
 import { newID } from '../core/session.svelte';
 import { data, niceDay, save, today } from '../core/store.svelte';
 import type { Alike, Asked, CheckFood, TypedFood, TypedMeal } from '../core/types';
@@ -30,7 +31,9 @@ export interface Checking { request?: { id: string; version: number; from: strin
 interface Base { id: string; isNew: boolean; was: string; wrong: { field: string; words: string } | null; top: number; check?: Checking }
 // brief: only the ingredients, for a meal that is there already. slot: the planned meal it was opened from.
 export interface Slot { day: string; time: string }
-export type MealPage = Base & { kind: 'meal'; d: MealDraft; copied: boolean; brief: boolean; slot?: Slot };
+export type MealPage = Base & { kind: 'meal'; d: MealDraft; copied: boolean; brief: boolean; slot?: Slot; photo?: PhotoStep; notes?: { missing: string[]; unsure: string[] } };
+// photo: it starts from a picture, and the recipe isn't there yet. notes: what the recipe that came back says about itself.
+export interface PhotoStep { busy: boolean; asking: boolean }
 export type FoodPage = Base & { kind: 'food'; d: FoodDraft };
 export type ReasonPage = Base & { kind: 'reason'; d: { reason: string }; about: MealPage | FoodPage };
 export type Page = { kind: 'list'; top: number } | { kind: 'start'; top: number } | { kind: 'review'; top: number } | MealPage | FoodPage | ReasonPage;
@@ -98,6 +101,7 @@ export function goTo(p: Page, focus?: string) {
 }
 export const goMeal = (id: string | null) => goTo(id ? mealPage(id) : { kind: 'start', top: 0 });
 export const goBlank = () => goTo(mealPage(null));
+export const goPhoto = () => goTo({ ...mealPage(null), photo: { busy: false, asking: false } });
 export const goFood = (id: string | null) => goTo(foodPage(id));
 export const newFood = (typed: string) => goTo(foodPage(null, upper(typed.trim().replace(/\s+/g, ' ').slice(0, 40))), '#own-name');
 
@@ -180,6 +184,40 @@ export function changeFoods(m: Meal, slot?: Slot) {
 export const startFrom = (m: Meal) => goTo({ ...mealPage(null, copyOf(m)), brief: true });
 // Their own meal that the app plans where it would plan this one.
 export const insteadOf = (id: string) => ownThings().meals.find(x => x.typed.instead && x.typed.from === id && !x.meal.only_chosen)?.meal;
+
+/* ---- From a picture ---- A draft to check. Nothing is saved before they do that themselves. */
+export async function recipeFrom(name: string, url: string) {
+  const p: MealPage = { ...mealPage(null, { ...draftMeal(null), name: name.slice(0, 50) }), photo: { busy: false, asking: false } };
+  open(p);
+  const now = page() as MealPage;
+  try {
+    const picture = await pictureAt(url);
+    if (page() !== now) return;
+    Object.assign(now.d, { picture, url: URL.createObjectURL(picture) });
+    now.was = JSON.stringify(now.d);
+  } catch { return wrong(now, 'picture', "The picture couldn't be read. Add it again."); }
+  cookFrom(now);
+}
+export async function cookFrom(p: MealPage) {
+  if (!p.photo || p.photo.busy) return;
+  p.wrong = null;
+  if (!p.d.picture) return wrong(p, 'picture', 'Add a picture of the meal first.');
+  if (!p.d.name.trim()) return wrong(p, 'name', 'Say what it is first. The name makes the recipe a lot better.');
+  if (lookUnasked()) { p.photo.asking = true; return; }
+  p.photo.busy = true;
+  try {
+    const { missing, unsure, steps, ...draft } = await writeRecipe(p.d.name, $state.snapshot(p.d.picture) as Blob);
+    if (!own.pages.includes(p)) return; // closed while it was written
+    Object.assign(p.d, { ...draft, steps: steps.join('\n'), planned: false }); // nobody has cooked it yet, so they choose it themselves
+    p.notes = { missing, unsure };
+    p.photo = undefined;
+    p.top = 0;
+    if (page() === p) turn();
+  } catch (error) {
+    if (p.photo) p.photo.busy = false;
+    if (page() === p) wrong(p, 'picture', lookWrong(error));
+  }
+}
 
 export async function takeFood(p: MealPage, food: string) {
   p.d.foods.push({ food, amount: null });

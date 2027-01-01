@@ -2,6 +2,7 @@
   // Settings: you, your training and food, other people, this phone and your account.
   import { openName, openPrivacy, setZone, signOut, zone } from '../core/account.svelte';
   import { drawer, drawOn } from '../core/drawings.svelte';
+  import { looker, lookOn } from '../core/estimates.svelte';
   import { openGear } from '../core/gear.svelte';
   import { openInvites } from '../core/invites.svelte';
   import { toCheck } from '../core/review.svelte';
@@ -14,6 +15,7 @@
   import { setLook, theme } from '../core/theme.svelte';
   import { openSheet } from '../core/ui.svelte';
   import { getUpdate, lookForUpdate, update, version } from '../core/update.svelte';
+  import { upper } from '../core/words';
   import { clockWords, ready } from '../core/meals.svelte';
   import { openFood } from '../meals/food.svelte';
   import { openReview } from '../meals/review.svelte';
@@ -35,7 +37,7 @@
 {#if zone && zone !== me.timezone}<section class="slab"><h3>Your days</h3><p class="muted">Your days follow {me.timezone}. This phone is on {zone}.</p><button type="button" onclick={setZone} class="btn quiet">Use this phone's time zone</button></section>{/if}
 <section class="slab"><h3>Training and food</h3>
   <div class="go-rows">{#if ready()}<GoRow name="Your food" about="Calories, meal times, cooking and shopping, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/if}
-    {#if drawer()}<GoRow name="Meal drawings" about={drawOn() ? 'Your meal pictures become drawings' : 'Off, your photos show as they are'} icon="camera" colour="var(--berry-soft)" go={() => openSheet('drawings', { title: 'Meal drawings', pop: true })} />{/if}
+    {#if drawer() || looker()}<GoRow name="Meal pictures" about={upper([drawOn() && 'drawings', lookOn() && 'figures and recipes'].filter(Boolean).join(', ')) || 'Drawings, figures and recipes are off'} icon="camera" colour="var(--berry-soft)" go={() => openSheet('drawings', { title: 'Meal pictures', pop: true })} />{/if}
     <GoRow name="Your plan" about="Goal, time, lifting experience and exercises" icon="flag" go={() => openPlan()} />
     <GoRow name="Your equipment" about="What your workouts can use" icon="train" colour="var(--lime)" go={openGear} />
     {#if data.training && !underWay()}<GoRow name="Workout options" about={me.follow_along ? 'Hands-free, warm-up, cool-down and countdowns' : 'By hand, warm-up, cool-down and rest times'} icon="clock" go={openRoutine} />{/if}

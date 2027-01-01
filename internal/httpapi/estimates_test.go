@@ -1,0 +1,201 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"mime/multipart"
+	"net/http/httptest"
+	"net/textproto"
+	"strings"
+	"testing"
+	"time"
+
+	"fitplate/internal/draw"
+)
+
+// looks sets up a service that answers with these words.
+func (a *app) looks(service string, month int) *painter {
+	a.t.Helper()
+	p := &painter{}
+	at := httptest.NewServer(p)
+	a.t.Cleanup(at.Close)
+	s, err := draw.New(service, "a-secret-key", at.URL)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	a.http = New(a.store, Options{Log: log, Push: a.sender, Look: draw.NewReader(s, month, log)})
+	return p
+}
+
+// says is an answer of the service in the form of both of them.
+func (p *painter) says(what any) {
+	raw, _ := json.Marshal(what)
+	all, _ := json.Marshal(obj{"steps": []obj{{"type": "thought"}, {"type": "model_output", "content": []obj{{"type": "text", "text": string(raw)}}}},
+		"output": []obj{{"type": "reasoning"}, {"type": "message", "content": []obj{{"type": "output_text", "text": string(raw)}}}}})
+	p.say(200, string(all))
+}
+
+// sendsPhoto sends a picture of a meal with its name.
+func (p person) sendsPhoto(path, name string, picture []byte) answer {
+	p.t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	_ = form.WriteField("name", name)
+	w, _ := form.CreatePart(textproto.MIMEHeader{"Content-Disposition": {`form-data; name="picture"; filename="meal.jpg"`}, "Content-Type": {"image/jpeg"}})
+	_, _ = w.Write(picture)
+	_ = form.Close()
+	r := httptest.NewRequest("POST", path, &body)
+	r.Header.Set("Content-Type", form.FormDataContentType())
+	r.Header.Set("Authorization", "Bearer "+p.token)
+	return p.send(r)
+}
+
+func (p person) estimates(status int, code, path, name string, picture []byte) answer {
+	p.t.Helper()
+	got := p.sendsPhoto(path, name, picture)
+	if got.Status != status || code != "" && got.str("code") != code {
+		p.t.Fatalf("%s: %d, want %d %s\n%s", path, got.Status, status, code, got.Raw)
+	}
+	return got
+}
+
+var eggsAndRice = obj{"food_in_picture": true, "size_from": "the fork", "questions": []string{"How many eggs?", ""}, "foods": []obj{
+	{"name": "Boiled eggs", "grams": 100.4, "missing": []string{}, "made_of": []obj{{"id": "eggs", "grams": 100}, {"id": "no_such_food", "grams": 50}}},
+	{"name": "Boiled rice", "grams": 200, "missing": []string{"salad {cream}"}, "made_of": []obj{{"id": "cooked_rice", "grams": 200}}},
+	{"name": "Nothing", "grams": 0, "missing": []string{}, "made_of": []obj{}},
+}}
+
+func TestEstimates(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	const path, fix = "/v1/meals/estimate", "/v1/meals/estimate/correct"
+	same(t, "no service, no offer", ama.want(200, "GET", "/v1/me", nil).get("estimate_service"), nil)
+	p, photo := a.looks("gemini", 100), picture(t, 300)
+	p.says(eggsAndRice)
+	same(t, "the first account can", ama.want(200, "GET", "/v1/me", nil).get("estimate_service"), "gemini")
+	same(t, "and was not asked", ama.want(200, "GET", "/v1/me", nil).get("estimate_with"), nil)
+	same(t, "the next can't", kofi.want(200, "GET", "/v1/me", nil).get("estimate_service"), nil)
+	ama.refused(422, "invalid", "PATCH", "/v1/me", obj{"estimate_with": "someone"}, "estimate_with")
+
+	// Nothing leaves before they agreed to this. Drawings are another question.
+	ama.estimates(409, "estimates_off", path, "Eggs and rice", photo)
+	for _, answer := range []obj{{"draw_with": "gemini"}, {"estimate_with": "no"}, {"estimate_with": "openai"}} {
+		ama.want(200, "PATCH", "/v1/me", answer)
+		ama.estimates(409, "estimates_off", path, "Eggs and rice", photo)
+		ama.estimates(409, "estimates_off", "/v1/kitchen/recipe", "Eggs and rice", photo)
+	}
+	kofi.want(200, "PATCH", "/v1/me", obj{"estimate_with": "gemini"})
+	kofi.estimates(409, "estimates_off", path, "Eggs and rice", photo)
+	same(t, "nothing was sent", p.asked(), 0)
+
+	ama.want(200, "PATCH", "/v1/me", obj{"estimate_with": "gemini"})
+	ama.estimates(422, "invalid", path, " ", photo)
+	ama.estimates(422, "invalid", path, "Eggs", []byte("not a picture"))
+	same(t, "nothing was sent for a mistake", p.asked(), 0)
+	got := ama.estimates(200, "", path, "Eggs \"and\" rice", photo)
+	same(t, "foods", len(got.list("foods")), 2)
+	same(t, "the figures are ours", []any{got.get("foods", 0, "grams"), got.get("foods", 0, "kcal"), got.get("foods", 0, "protein_g"), got.get("foods", 0, "fat_g")}, []any{100.0, 150.0, 13.5, 10.6})
+	same(t, "only what we know", len(got.get("foods", 0, "parts").([]any)), 1)
+	same(t, "what is left out is named", got.get("foods", 1, "left_out", 0), "salad cream")
+	same(t, "one question", len(got.list("questions")), 1)
+	sent := p.got[0]
+	for _, want := range []string{`/v1beta/interactions a-secret-key`, `"store":false`, `"model":"gemini-helium"`, `They call it: \"Eggs and rice\".`, `cooked_rice`, `"mime_type":"image/jpeg"`} {
+		if !strings.Contains(sent, want) {
+			t.Errorf("%s wasn't sent", want)
+		}
+	}
+	for _, private := range []string{"Ama", "ama@", ama.id, "2026"} {
+		if strings.Contains(sent, private) {
+			t.Errorf("%s was sent", private)
+		}
+	}
+
+	// A correction sends words, no picture, and the grams as they are now.
+	foods := got.Body.(obj)["foods"].([]any)
+	foods[0].(obj)["grams"] = 50
+	p.says(obj{"food_in_picture": true, "size_from": "", "questions": []string{}, "foods": []obj{{"name": "Boiled egg", "grams": 75, "missing": []string{}, "made_of": []obj{{"id": "eggs", "grams": 75}}}}})
+	fixed := ama.want(200, "POST", fix, obj{"name": "Eggs and rice", "foods": foods, "said": "one and a half eggs"})
+	same(t, "one and a half", fixed.get("foods", 0, "kcal"), 112.5)
+	if s := p.got[1]; strings.Contains(s, "image/jpeg") || !strings.Contains(s, "one and a half eggs") || !strings.Contains(s, `\"grams\":50`) {
+		t.Error("the correction was sent in another way:", s[len(s)-900:])
+	}
+	ama.refused(422, "invalid", "POST", fix, obj{"name": "Eggs", "foods": foods, "said": " "}, "said")
+	ama.refused(422, "invalid", "POST", fix, obj{"name": "Eggs", "foods": []any{}, "said": "no eggs"}, "foods")
+
+	// No food, an answer that can't be read, and a service that is down.
+	p.says(obj{"food_in_picture": false, "size_from": "", "questions": []string{}, "foods": []obj{}})
+	ama.estimates(422, "no_food", path, "Eggs", photo)
+	p.say(200, `{"steps":[{"type":"model_output","content":[{"type":"text","text":"I can't"}]}]}`)
+	ama.estimates(502, "estimate_failed", path, "Eggs", photo)
+	p.say(500, "{}")
+	ama.estimates(502, "estimate_failed", path, "Eggs", photo)
+
+	// Who sees no figures gets none, but can have a recipe.
+	before := p.asked()
+	ama.want(200, "PATCH", "/v1/meals/settings", obj{"health_condition": true})
+	ama.estimates(409, "figures_off", path, "Eggs", photo)
+	ama.refused(409, "figures_off", "POST", fix, obj{"name": "Eggs", "foods": foods, "said": "no eggs"})
+	same(t, "nothing was sent for her", p.asked(), before)
+}
+
+func TestRecipeFromPicture(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	p, photo := a.looks("openai", 100), picture(t, 300)
+	ama.want(200, "PATCH", "/v1/me", obj{"estimate_with": "openai"})
+	p.says(obj{"food_in_picture": true, "suits": "main", "minutes": 45, "side": "jollof", "missing": []string{"1 tbsp soy sauce"}, "unsure": []string{},
+		"foods": []obj{{"food": "rice", "amount": 1.25}, {"food": "rice", "amount": 2}, {"food": "gold", "amount": 1}, {"food": "eggs", "amount": 0}, {"food": "tomatoes", "amount": 2.3333}}, "steps": []string{"Wash the rice.", " ", "Cook it."}})
+	got := ama.estimates(200, "", "/v1/kitchen/recipe", "Jollof", photo)
+	same(t, "foods we have, once each", got.Body.(obj)["foods"], []any{obj{"food": "rice", "amount": 1.25}, obj{"food": "tomatoes", "amount": 2.33}})
+	same(t, "a side that cooks in the pot is none", got.get("side"), "")
+	same(t, "steps", got.Body.(obj)["steps"], []any{"Wash the rice.", "Cook it."})
+	for _, want := range []string{"/v1/responses Bearer a-secret-key", `"store":false`, "data:image/jpeg;base64,", `"strict":true`} {
+		if !strings.Contains(p.got[0], want) {
+			t.Errorf("%s wasn't sent", want)
+		}
+	}
+	// It fits the form of an own meal as it is.
+	d := got.Body.(obj)
+	ama.want(200, "PUT", "/v1/kitchen/meals/"+testID(1), obj{"name": "Sunday jollof", "suits": d["suits"], "serves": d["serves"], "foods": d["foods"], "steps": d["steps"], "minutes": d["minutes"], "planned": false})
+	p.says(obj{"food_in_picture": true, "suits": "main", "minutes": 45, "side": "none", "missing": []string{}, "unsure": []string{}, "foods": []obj{}, "steps": []string{"Cook it."}})
+	ama.estimates(422, "no_food", "/v1/kitchen/recipe", "Jollof", photo)
+}
+
+func TestEstimateLimits(t *testing.T) {
+	a := newApp(t)
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	p, photo := a.looks("gemini", draw.LooksADay+1), picture(t, 100)
+	p.says(eggsAndRice)
+	if err := a.store.LetEstimate(t.Context(), kofi.id, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []person{ama, kofi} {
+		who.want(200, "PATCH", "/v1/me", obj{"estimate_with": "gemini"})
+	}
+	for range draw.LooksADay {
+		ama.estimates(200, "", "/v1/meals/estimate", "Eggs", photo)
+	}
+	ama.estimates(409, "too_many_estimates", "/v1/meals/estimate", "Eggs", photo)
+	kofi.estimates(200, "", "/v1/meals/estimate", "Eggs", photo)
+	kofi.estimates(409, "too_many_estimates", "/v1/meals/estimate", "Eggs", photo) // everyone together
+	a.later(25 * time.Hour)
+	ama.estimates(409, "too_many_estimates", "/v1/meals/estimate", "Eggs", photo)
+	a.later(30 * 24 * time.Hour)
+	ama = ama.signIn()
+	ama.estimates(200, "", "/v1/meals/estimate", "Eggs", photo)
+	same(t, "asked", p.asked(), draw.LooksADay+2)
+}
+
+func TestEstimatedLog(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	log := but(ate("2026-03-02", nil, "Eggs and rice"), obj{"kcal": 400, "estimated": true})
+	ama.want(204, "PUT", logPath(1), log)
+	same(t, "kept", ama.logOf(1).get("estimated"), true)
+	ama.want(204, "PUT", logPath(1), but(log, obj{"estimated": false, "kcal": 380}))
+	same(t, "changed by hand", ama.logOf(1).get("estimated"), false)
+	ama.refused(422, "invalid", "PUT", logPath(2), but(log, obj{"kcal": nil, "protein_g": nil, "carbs_g": nil, "fat_g": nil}), "estimated")
+}

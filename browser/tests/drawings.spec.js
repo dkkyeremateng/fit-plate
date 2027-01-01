@@ -9,7 +9,7 @@ async function lunch(page, name) {
   await page.getByRole('button', { name: 'Log lunch' }).click();
   await page.getByRole('radio', { name: /^Something else/ }).click();
   await page.getByLabel('What was it?').fill(name);
-  await sheet(page).locator('input[type=file]').setInputFiles(DOT);
+  await sheet(page).locator('.file input').setInputFiles(DOT);
   await expect(sheet(page).getByAltText('What you had')).toBeVisible();
 }
 const shows = (place, what) => expect(place.locator('.dish.photo img')).toHaveAttribute('src', what === 'drawing' ? /\/drawing\?v=/ : /^blob:|\/photo\?v=/);
@@ -78,7 +78,7 @@ test('someone who says no keeps photos, and can change their mind under Settings
   await openRow(page, 'What FitPlate keeps');
   await expect(sheet(page)).toContainText('go to Google, which makes the drawing');
   await page.keyboard.press('Escape');
-  await openRow(page, 'Meal drawings');
+  await openRow(page, 'Meal pictures');
   const on = sheet(page).getByRole('switch', { name: /^Turn my meal pictures into drawings/ });
   await expect(on).toHaveAttribute('aria-checked', 'false');
 
@@ -103,7 +103,7 @@ test('a meal of the app uses the drawing it has, and sends nothing', async ({ am
   const page = await open(ama);
   await tab(page, 'Meals');
   await page.getByRole('button', { name: 'Log lunch' }).click();
-  await sheet(page).locator('input[type=file]').setInputFiles(DOT);
+  await sheet(page).locator('.file input').setInputFiles(DOT);
   await expect(sheet(page)).toContainText('Our drawing of this meal shows in your day.');
   await tap(page, 'Save');
   await expect.poll(async () => (await logs(ama))[0]?.drawn).toBe(true);
@@ -128,7 +128,7 @@ test('the photo of a meal of your own becomes a drawing too', async ({ ama, open
   await page.keyboard.type('2');
   await sheet(page).getByLabel('Steps').fill('Cook it all.');
   await sheet(page).getByLabel('Minutes to make').fill('35');
-  await sheet(page).locator('input[type=file]').setInputFiles(DOT);
+  await sheet(page).locator('.file input').setInputFiles(DOT);
   await expect(sheet(page)).toContainText('Google gets it if it draws the meal.');
   await tap(page, 'Save this meal');
   await expect.poll(async () => (await own())?.drawing?.state).toBe('ready');
@@ -143,7 +143,7 @@ test('the photo of a meal of your own becomes a drawing too', async ({ ama, open
   await page.getByRole('button', { name: 'Log lunch' }).click();
   await page.getByRole('radio', { name: /^Something else/ }).click();
   await sheet(page).getByRole('combobox').first().selectOption({ label: 'Saturday waakye' });
-  await sheet(page).locator('input[type=file]').setInputFiles(DOT);
+  await sheet(page).locator('.file input').setInputFiles(DOT);
   await tap(page, 'Save');
   await ready(ama);
   expect(server.painter.got.length).toBe(1);
@@ -159,7 +159,7 @@ test('without the switch for this person, nothing is offered', async ({ kofi, op
   await tab(page, 'Today');
   await account(page);
   await expect(page.getByRole('button', { name: /^Your plan/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Meal drawings/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Meal pictures/ })).toHaveCount(0);
   await openRow(page, 'What FitPlate keeps');
   await expect(sheet(page)).not.toContainText('makes the drawing');
   expect(server.painter.got.length).toBe(0);

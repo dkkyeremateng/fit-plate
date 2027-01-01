@@ -15,12 +15,12 @@ export class Failed extends Error {
   get later() { return this.status === 0 || this.status === 429 || this.status >= 500; }
 }
 
-export async function call(method: string, path: string, body?: unknown): Promise<any> {
+export async function call(method: string, path: string, body?: unknown, wait = 20000): Promise<any> {
   let answer: Response, data: any = null;
   try {
     answer = await fetch(path, {
-      method, signal: AbortSignal.timeout(20000),
-      ...(body instanceof Blob ? { headers: { 'Content-Type': body.type }, body } : body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      method, signal: AbortSignal.timeout(wait),
+      ...(body instanceof FormData ? { body } : body instanceof Blob ? { headers: { 'Content-Type': body.type }, body } : body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     });
     if (answer.headers.get('Content-Type')?.includes('json')) data = await answer.json();
   } catch {

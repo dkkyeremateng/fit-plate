@@ -1,0 +1,51 @@
+// Figures and recipes from a picture of a meal, by a service elsewhere. Only for people who have it, only after they said yes, and only
+// when they tap for it. The service says what is on the plate and about how much. The API works out the figures, and the person corrects the amounts.
+import { call, Failed } from './api';
+import { WHO } from './drawings.svelte';
+import { data } from './store.svelte';
+import { changeMe, sync } from './sync.svelte';
+
+export const looker = () => WHO[data.me?.estimate_service as keyof typeof WHO] as typeof WHO.gemini | undefined;
+export const lookOn = () => !!looker() && data.me!.estimate_with === data.me!.estimate_service;
+// Not asked yet, or asked about another company than the one that looks now.
+export const lookUnasked = () => !!looker() && !lookOn() && data.me!.estimate_with !== 'no';
+export const setLooking = (on: boolean) => changeMe({ estimate_with: on ? data.me!.estimate_service : 'no' });
+export const lookWords = () => { const { name, days } = looker()!; return `Only when you tap for it, the picture, the name you give the meal and what you type to correct it go to ${name}. Your name, the day and your own figures don't. ${name} says it keeps them for up to ${days} days to check for misuse, and doesn't train on them. Keep people and papers out of the picture.`; };
+
+export interface Food { name: string; grams: number; parts: { food: string; grams: number }[]; left_out: string[]; kcal: number; protein_g: number; carbs_g: number; fat_g: number }
+export interface Look { foods: (Food & { now: number | null })[] | null; questions: string[]; said: string; busy: '' | 'look' | 'fix'; wrong: string } // now: the grams they changed it to
+export interface Draft { suits: 'breakfast' | 'main' | 'snack'; serves: number; foods: { food: string; amount: number }[]; side: string; steps: string[]; minutes: number; missing: string[]; unsure: string[] }
+export const newLook = (): Look => ({ foods: null, questions: [], said: '', busy: '', wrong: '' });
+
+const WAIT = 65e3; // a little longer than the API waits itself
+async function send<T>(path: string, body: unknown): Promise<T> {
+  if (data.mePatch) await sync(); // they said yes a moment ago
+  return call('POST', path, body, WAIT);
+}
+function form(name: string, picture: Blob) {
+  const f = new FormData();
+  f.append('name', name.trim());
+  f.append('picture', picture, 'meal.jpg');
+  return f;
+}
+export const lookWrong = (error: unknown) => error instanceof Failed ? error.status === 0 ? 'No answer. Check your connection and try again.' : error.fields[0]?.message || error.message : 'That didn\'t work. Try again, or fill it in yourself.';
+export const writeRecipe = (name: string, picture: Blob) => send<Draft>('/v1/kitchen/recipe', form(name, picture));
+
+async function fill(look: Look, busy: 'look' | 'fix', get: () => Promise<{ foods: Food[]; questions: string[] }>) {
+  if (look.busy) return false;
+  Object.assign(look, { busy, wrong: '' });
+  try {
+    const { foods, questions } = await get();
+    Object.assign(look, { foods: foods.map(f => ({ ...f, now: f.grams })), questions, said: '' });
+    return true;
+  } catch (error) { look.wrong = lookWrong(error); return false; } finally { look.busy = ''; }
+}
+export const estimate = (look: Look, name: string, picture: Blob) => fill(look, 'look', () => send('/v1/meals/estimate', form(name, picture)));
+// Each food as it is now, with everything in it in the same proportion.
+const asNow = ({ now, ...f }: Food & { now: number | null }): Food => { const by = (now || 0) / f.grams; return { ...f, grams: now || 0, parts: f.parts.map(p => ({ ...p, grams: p.grams * by })), kcal: f.kcal * by, protein_g: f.protein_g * by, carbs_g: f.carbs_g * by, fat_g: f.fat_g * by }; };
+const counted = (look: Look) => ($state.snapshot(look.foods) || []).map(asNow).filter(f => f.grams > 0);
+export const correct = (look: Look, name: string) => fill(look, 'fix', () => send('/v1/meals/estimate/correct', { name: name.trim(), foods: counted(look), said: look.said.trim() }));
+export function totals(look: Look) {
+  const sum = (key: 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g') => counted(look).reduce((n, f) => n + f[key], 0);
+  return { kcal: Math.min(5000, Math.round(sum('kcal') / 10) * 10), protein: Math.min(500, Math.round(sum('protein_g'))), carbs: Math.min(1000, Math.round(sum('carbs_g'))), fat: Math.min(500, Math.round(sum('fat_g'))) };
+}

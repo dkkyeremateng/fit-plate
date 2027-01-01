@@ -33,6 +33,10 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **Drawings.** A photo of a meal can show as a drawing in the style of the app, for people who have this and said yes. A meal from the library uses the drawing it has. Another meal is drawn once from its photo and name, and the same meal uses that again. The photo is kept, and the person chooses which one shows. Someone else sees a drawing only where they may see its photo, and it goes when the last photo that uses it goes. It says nothing about figures: the service can add or change a food on the plate.
 
+**Figures from a picture.** For people who have this and said yes, a service names the foods on a photo and guesses the grams. The person corrects them, and the app works out the figures from its own food values. A food it has no values for is left out and named. In a test on 1 January 2027, the weight of 22 weighed Ghanaian portions was 17% off on average, mostly too low, and piles of rice were 26% to 39% too low. On 20 weighed American plates the calories were 22% off. So it only fills in the boxes, the app says amounts often come out low, and the entry says it is an estimate. It is never there for someone with a yes to the health question or with hidden calories.
+
+**Recipes from a picture.** The same service can write a draft of someone's own meal. They check it before they save it, the app doesn't put it in their weeks unless they say so, and it goes to everyone only after the usual review. No cook has checked what it writes.
+
 **One plate for two.** For a meal that was typed in, someone can enter the whole plate and say which part was theirs: a third, half or two thirds. That part goes in their day. The rest is filled in for their partner, who can change it before saving. It is off until someone turns it on, and the server sends no figures to a partner with a yes to the health question or with hidden calories.
 
 **No pressure.** Diet apps are linked with eating disorder symptoms, though not shown to cause them [16]. So there are no streaks or praise for eating less, figures can be hidden, and very low logs get a kind word instead of a well done.

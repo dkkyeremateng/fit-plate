@@ -36,6 +36,7 @@ const usage = `Usage:
   fitplate user invites on|off EMAIL                   let someone make links for new accounts, or stop that
   fitplate user reviews on|off EMAIL                   let someone check what people ask to add for everyone, or stop that
   fitplate user drawings on|off EMAIL                  let someone have their pictures of meals drawn, or stop that
+  fitplate user estimates on|off EMAIL                 let someone have figures and recipes made from their pictures of meals, or stop that
   fitplate partner link [-log-for-each-other] EMAIL EMAIL
   fitplate partner unlink EMAIL
   fitplate backup FILE                                 copy the database while the API runs
@@ -47,10 +48,11 @@ Settings, from the environment:
   FITPLATE_HTTPS         set to 1 when people reach it over HTTPS
   FITPLATE_BEHIND_PROXY  set to 1 only behind a proxy that sets X-Forwarded-For
   FITPLATE_CONTACT       where Apple, Google or Mozilla can reach you about reminders, such as mailto:you@example.com (optional)
-  PICTURE_SERVICE        who draws pictures of meals in the style of the app: gemini or openai (gemini)
-  GEMINI_API_KEY         its key. Without the key of the service above, nothing is sent and drawings are off
+  PICTURE_SERVICE        who draws pictures of meals, and works out figures and recipes from them: gemini or openai (gemini)
+  GEMINI_API_KEY         its key. Without the key of the service above, nothing is sent and all of that is off
   OPENAI_API_KEY         the same for openai
   PICTURES_A_MONTH       the most drawings in 30 days for everyone together (200)
+  ESTIMATES_A_MONTH      the most estimates, corrections and recipes in 30 days for everyone together (300)
 `
 
 func main() {
@@ -79,7 +81,7 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 	if command == "health" {
 		return health(ctx)
 	}
-	if !slices.Contains([]string{"serve", "user add", "user password", "user invites", "user reviews", "user drawings", "partner link", "partner unlink", "backup"}, command) {
+	if !slices.Contains([]string{"serve", "user add", "user password", "user invites", "user reviews", "user drawings", "user estimates", "partner link", "partner unlink", "backup"}, command) {
 		fmt.Fprint(out, usage)
 		if command == "" || command == "help" {
 			return nil
@@ -108,6 +110,8 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 		return letReview(ctx, st, rest, out)
 	case "user drawings":
 		return letDraw(ctx, st, rest, out)
+	case "user estimates":
+		return letEstimate(ctx, st, rest, out)
 	case "partner link":
 		return link(ctx, st, rest, out)
 	case "partner unlink":
@@ -129,10 +133,10 @@ func serve(ctx context.Context, st *store.Store) error {
 	if err != nil {
 		return fmt.Errorf("get reminders ready: %w", err)
 	}
-	artist := newArtist(st, log)
+	artist, reader := newPictures(st, log)
 	srv := &http.Server{
 		Addr:              env("FITPLATE_ADDR", "127.0.0.1:8080"),
-		Handler:           httpapi.New(st, httpapi.Options{SecureCookies: os.Getenv("FITPLATE_HTTPS") == "1", BehindProxy: os.Getenv("FITPLATE_BEHIND_PROXY") == "1", Log: log, Push: sender, Draw: artist}),
+		Handler:           httpapi.New(st, httpapi.Options{SecureCookies: os.Getenv("FITPLATE_HTTPS") == "1", BehindProxy: os.Getenv("FITPLATE_BEHIND_PROXY") == "1", Log: log, Push: sender, Draw: artist, Look: reader}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       20 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -160,27 +164,30 @@ func serve(ctx context.Context, st *store.Store) error {
 	return srv.Shutdown(last) // lets requests under way finish
 }
 
-// newArtist prepares the drawings of meals. A mistake in these settings only turns them off: the rest of the app has to go on.
-func newArtist(st *store.Store, log *slog.Logger) *draw.Artist {
+// newPictures prepares what is made from pictures of meals. A mistake in these settings only turns that off: the rest of the app has to go on.
+func newPictures(st *store.Store, log *slog.Logger) (*draw.Artist, *draw.Reader) {
 	name := env("PICTURE_SERVICE", "gemini")
 	key := strings.TrimSpace(os.Getenv(strings.ToUpper(name) + "_API_KEY"))
 	if slices.Contains(draw.Services, name) && key == "" {
-		log.Info("meal drawings are off, because their service has no key", "service", name)
-		return nil
+		log.Info("meal drawings and estimates are off, because their service has no key", "service", name)
+		return nil, nil
 	}
 	service, err := draw.New(name, key, os.Getenv("PICTURE_TEST_ADDR"))
-	most := draw.UsualAMonth
-	if err == nil && os.Getenv("PICTURES_A_MONTH") != "" {
-		if most, err = strconv.Atoi(os.Getenv("PICTURES_A_MONTH")); err != nil {
-			err = errors.New("PICTURES_A_MONTH has to be a whole number")
+	most := func(setting string, usual int) int {
+		n, bad := strconv.Atoi(env(setting, strconv.Itoa(usual)))
+		if bad != nil {
+			err = errors.Join(err, errors.New(setting+" has to be a whole number"))
 		}
+		return n
 	}
+	drawings, looks := most("PICTURES_A_MONTH", draw.UsualAMonth), most("ESTIMATES_A_MONTH", draw.UsualLooksAMonth)
 	if err != nil {
-		log.Warn("meal drawings are off", "error", err)
-		return nil
+		log.Warn("meal drawings and estimates are off", "error", err)
+		return nil, nil
 	}
-	log.Info("meal drawings are on", "service", name, "a_month", most)
-	return draw.NewArtist(service, st, most, log)
+	log.Info("meal drawings are on", "service", name, "a_month", drawings)
+	log.Info("meal estimates are on", "service", name, "a_month", looks)
+	return draw.NewArtist(service, st, drawings, log), draw.NewReader(service, looks, log)
 }
 
 func health(ctx context.Context) error {
@@ -356,6 +363,25 @@ func letDraw(ctx context.Context, st *store.Store, args []string, out io.Writer)
 		fmt.Fprintf(out, "%s can have pictures of meals drawn. The app asks them before it sends one\n", u.Name)
 	} else {
 		fmt.Fprintf(out, "%s can't have pictures of meals drawn. The drawings they have stay\n", u.Name)
+	}
+	return nil
+}
+
+func letEstimate(ctx context.Context, st *store.Store, args []string, out io.Writer) error {
+	if len(args) != 2 || (args[0] != "on" && args[0] != "off") {
+		return errors.New("say on or off, then one email")
+	}
+	u, err := find(ctx, st, args[1])
+	if err != nil {
+		return err
+	}
+	if err := st.LetEstimate(ctx, u.ID, args[0] == "on"); err != nil {
+		return err
+	}
+	if args[0] == "on" {
+		fmt.Fprintf(out, "%s can have figures and recipes made from pictures of meals. The app asks them before it sends one\n", u.Name)
+	} else {
+		fmt.Fprintf(out, "%s can't have figures and recipes made from pictures of meals. What they saved stays\n", u.Name)
 	}
 	return nil
 }

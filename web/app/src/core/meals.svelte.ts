@@ -8,7 +8,7 @@ import { DAY_NAMES, trend, myDays } from './progress.svelte';
 import { lookForDrawings, putLog, syncSoon, useMeals } from './sync.svelte';
 import { openTab, toast } from './ui.svelte';
 import type { MealLog, Meals, Misfit, Pictured, Planned, Plate } from './types';
-import { listWords, lower, plural } from './words';
+import { listWords, lower, plural, upper } from './words';
 
 export const ready = () => !!data.meals && !!library();
 export const settings = () => data.meals!.settings;
@@ -62,7 +62,7 @@ export function hadLately(day = today()) {
 }
 export const AMOUNTS = { half: ['About half', 0.5], all: ['All of it', 1], more: ['Extra', 1.5] } as const;
 export const logTitle = (l: MealLog) => mealOf(l.meal_id)?.short_name || l.name;
-export const logWords = (l: MealLog) => l.skipped ? 'Skipped' : [l.amount === 'all' ? '' : AMOUNTS[l.amount][0], numbers() && l.kcal !== null ? `${l.kcal} kcal` : '', l.with ? `with ${l.with}` : ''].filter(Boolean).join(', ').replace(/^with/, 'With');
+export const logWords = (l: MealLog) => l.skipped ? 'Skipped' : [l.amount === 'all' ? '' : AMOUNTS[l.amount][0], numbers() && l.kcal !== null ? `${l.estimated ? 'about ' : ''}${l.kcal} kcal` : '', l.with ? `with ${l.with}` : ''].filter(Boolean).join(', ').replace(/^(with|about)/, word => upper(word));
 
 const pictures = $state<Record<string, string>>({}); // of logs whose picture still waits on this phone
 export function pictureUrl(log: MealLog) {

@@ -2,7 +2,8 @@
   // What you had: the planned meal or something else, how much of it, and a picture if you like. Only you see it, apart from the name of a meal you had with your partner, and their part of a plate you shared.
   import { mealOf, type Meal } from '../core/food.svelte';
   import { clock, eatingHours, fullName, logged, lowWeight, mealHours, minuteNow, myTimes, numbers, pictureUrl, planned, plateFor } from '../core/meals.svelte';
-  import { shrink } from '../core/photos';
+  import { newLook, type Look } from '../core/estimates.svelte';
+  import { pictureAt, shrink } from '../core/photos';
   import { addDays, data, today } from '../core/store.svelte';
   import type { MealLog, MealOffer, Plate, SharedPlate } from '../core/types';
   import { ask, closeSheet, openSheet, toast } from '../core/ui.svelte';
@@ -15,6 +16,7 @@
     who: string; together: boolean; show: boolean; shared: boolean; share: SharedPlate['part']; offer: MealOffer | null; extra: string; // who: the partner it can be with. show: they may see the picture. shared: the figures are of one plate for two, and share is your part of it
     amount: MealLog['amount']; picture: Blob | null | undefined; url: string; wrong: string; busy: boolean;
     eaten: string | null; opened: string; // when they finished eating, as in a time box. Null until they touch it. opened: the time it was then
+    look: Look; guess: string; // guess: the figures that were estimated, to know if they were changed by hand since
     first: string; loading: boolean; coming: Promise<unknown> | null; // first: what was typed when it opened. loading: a picture is being made ready. coming: your partner's picture
   }
   const open = $state<{ now: Draft | null }>({ now: null });
@@ -52,6 +54,7 @@
     return own !== undefined && own < minute && Object.values(hours).some(h => h > own && h <= minute) ? boxOf(own) : d.opened;
   }
   const eatenOf = (d: Draft) => d.eaten ?? (d.old && !d.old.skipped ? d.old.eaten_at != null ? boxOf(d.old.eaten_at) : '' : d.date === today() ? startsAt(d) : '');
+  const figuresOf = (d: Draft) => [d.kcal, d.protein, d.carbs, d.fat].join('|');
   // What would be lost by leaving now.
   const typedIn = (d: Draft) => [d.eaten, d.meal_id, d.name.trim(), d.kcal, d.protein, d.carbs, d.fat].join('|');
   function stay() {
@@ -70,8 +73,9 @@
     open.now = {
       old, date, time_id, time_name, plan, was, what: old?.skipped ? 'skip' : other || !plan ? 'other' : 'plan', meal_id: other ? listed : '', name: other && !listed ? from!.name.slice(0, 60) : '',
       kcal: typed?.kcal ?? null, protein: typed?.protein_g ?? null, carbs: typed?.carbs_g ?? null, fat: typed?.fat_g ?? null,
-      who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, shared: !!(old?.with && old.plate), share: old?.plate?.part || 'half', offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false, eaten: null, opened: boxOf(minuteNow()), first: '', loading: false, coming: null
+      who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, shared: !!(old?.with && old.plate), share: old?.plate?.part || 'half', offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false, eaten: null, opened: boxOf(minuteNow()), look: newLook(), guess: '', first: '', loading: false, coming: null
     };
+    if (old?.estimated) open.now.guess = figuresOf(open.now);
     open.now.first = typedIn(open.now);
     openSheet('log', { title: time_name === 'Extra' ? 'Something else you had' : time_name, close: 'Cancel', stay, onClose() { if (open.now?.picture) URL.revokeObjectURL(open.now.url); open.now = null; } });
   }
@@ -79,6 +83,7 @@
 
 <script lang="ts">
   import { drawer, drawOn, drawUnasked } from '../core/drawings.svelte';
+  import { looker, lookOn, lookUnasked } from '../core/estimates.svelte';
   import { hasArt, library } from '../core/food.svelte';
   import { AMOUNTS, clockWords, everyLog, hadLately, logTitle, removeLog, saveLog, settings } from '../core/meals.svelte';
   import { niceDay } from '../core/store.svelte';
@@ -88,6 +93,7 @@
   import SwitchRow from '../parts/SwitchRow.svelte';
   import NumInput from '../parts/NumInput.svelte';
   import DrawAsk from '../parts/DrawAsk.svelte';
+  import Estimate from '../parts/Estimate.svelte';
   import LogDraw from '../parts/LogDraw.svelte';
   import LogPic from '../parts/LogPic.svelte';
   const d = $derived(open.now), quiet = $derived(!numbers()), first = $derived(!!d && (!!d.offer || !!d.old?.partner_first)); // first: they logged it before you
@@ -105,6 +111,7 @@
   function again(l: MealLog) {
     const whole = (n?: number | null) => typeof n === 'number' ? Math.round(n / BY[l.amount]) : null, listed = mealOf(l.meal_id)?.id || '';
     Object.assign(d!, { what: 'other', wrong: '', meal_id: listed, amount: 'all', shared: false, ...(listed ? { name: '', kcal: null, protein: null, carbs: null, fat: null } : { name: l.name, kcal: whole(l.kcal), protein: whole(l.protein_g), carbs: whole(l.carbs_g), fat: whole(l.fat_g) }) });
+    Object.assign(d!, { look: newLook(), guess: l.estimated ? figuresOf(d!) : '' });
   }
   async function add(event: Event & { currentTarget: HTMLInputElement }) {
     const box = event.currentTarget, file = box.files?.[0], mine = open.now;
@@ -114,14 +121,16 @@
       const picture = await shrink(file);
       if (open.now !== mine) return; // closed while it was loading
       if (mine.picture) URL.revokeObjectURL(mine.url);
-      Object.assign(mine, { picture, url: URL.createObjectURL(picture) });
+      Object.assign(mine, { picture, url: URL.createObjectURL(picture), look: newLook() });
     } catch { mine.wrong = "That picture couldn't be opened. Try another one."; }
     mine.loading = false;
     box.value = ''; // so the same one can be chosen again
   }
+  // The picture itself, for an estimate: a new one, or the one that was saved.
+  const photo = async () => d!.picture ? $state.snapshot(d!.picture) as Blob : pictureAt(d!.url);
   function drop() {
     if (d!.picture) URL.revokeObjectURL(d!.url);
-    Object.assign(d!, { picture: d!.old && pictureUrl(d!.old) ? null : undefined, url: '' });
+    Object.assign(d!, { picture: d!.old && pictureUrl(d!.old) ? null : undefined, url: '', look: newLook() });
   }
   // The whole portion of what was chosen.
   function base(d: Draft): Base | string {
@@ -148,7 +157,7 @@
   }
   async function keep(event: SubmitEvent) {
     event.preventDefault();
-    if (!d || d.busy || d.loading) return;
+    if (!d || d.busy || d.loading || d.look.busy) return;
     if (d.what === 'skip') return skip(d);
     const eaten = eatenOf(d) ? minuteOf(eatenOf(d)) : null;
     if (eaten !== null && d.date === today() && eaten > minuteNow()) { d.wrong = `It isn't ${clock(eaten)} yet. Enter when you had it.`; return; }
@@ -163,7 +172,7 @@
     const answers = d.offer?.id || d.old?.offer; // also when it is changed before it was sent
     const log: MealLog = { id: d.old?.id || newID(), date: d.date, time_id: d.time_id, time_name: d.time_name, planned: d.what === 'plan', meal_id: whole.meal_id, name: whole.name, amount,
       kcal: had(all.kcal), protein_g: had(all.protein_g), carbs_g: had(all.carbs_g), fat_g: had(all.fat_g), plate, photo: d.old?.photo ?? null,
-      eaten_at: eaten,
+      eaten_at: eaten, estimated: d.what === 'other' && !whole.meal_id && figuresOf(d) === d.guess && Object.values(all).some(n => n !== null),
       drawn: d.old?.drawn, drawing: d.old?.drawing, with: d.together && d.who || null, share_photo: d.together && d.show, partner_first: d.old?.partner_first || !!d.offer, ...(answers && { offer: answers }) };
     try { await saveLog(log, $state.snapshot(d.picture) as Blob | null | undefined); } catch (error) {
       console.error('A meal could not be kept', error);
@@ -190,8 +199,8 @@
       {#if lately.length}<div class="stack" style="gap:8px"><p class="b">Have it again</p><div class="plus-meals again">{#each lately as l (l.id)}
         <button type="button" onclick={() => again(l)} aria-pressed={isAgain(l)} class="plus-meal"><LogPic log={l} /><span class="b">{logTitle(l)}</span>{#if !quiet && !mealOf(l.meal_id) && l.kcal !== null}<span class="sm">{Math.round(l.kcal / BY[l.amount])} kcal</span>{/if}</button>{/each}</div></div>{/if}
       <label class="field-l">A meal from the list<select bind:value={d.meal_id} class="input"><option value="">Not on the list</option>{#each list as m (m.id)}<option value={m.id}>{m.short_name}</option>{/each}</select></label>
-      {#if !d.meal_id}<label class="field-l">What was it?<input bind:value={d.name} maxlength="60" autocomplete="off" placeholder="Jollof and chicken, for example" class="input" /></label>
-        {#if !quiet}{#if d.offer?.figures}<p class="note info">{d.who} filled in your part of the plate. Change it if you had more or less.</p>{/if}
+      {#if !d.meal_id}<label class="field-l">What was it?<input bind:value={d.name} data-field="name" maxlength="60" autocomplete="off" placeholder="Jollof and chicken, for example" class="input" /></label>
+        {#if !quiet}{#if d.offer?.figures}<p class="note info">{d.who} filled in your part of the plate. Change it if you had more or less.</p>{:else}<Estimate look={d.look} name={d.name} has={!!d.url} picture={photo} {add} filled={n => { Object.assign(d, n); d.guess = figuresOf(d); }} />{/if}
           <label class="field-l">{split ? 'Calories on the whole plate' : 'Calories, if you know them'}<NumInput whole bind:value={d.kcal} class="input" /></label>
           <div class="three">{@render grams('Protein', 500, () => d.protein, n => { d.protein = n; })}{@render grams('Carbs', 1000, () => d.carbs, n => { d.carbs = n; })}{@render grams('Fat', 500, () => d.fat, n => { d.fat = n; })}</div>
           <p class="sm muted">{split ? 'For the whole plate, in grams.' : 'In grams, for example from the packet.'} Leave empty what you don't know.</p>{/if}{/if}{/if}
@@ -208,8 +217,8 @@
     {#if d.picture && !ours && drawUnasked()}<DrawAsk />{:else if d.picture && drawOn()}<p class="note info">{ours ? 'Our drawing of this meal shows in your day. You can change that to your photo.' : 'After you save, your meal gets a drawing. You keep your photo.'}</p>{/if}
     {#if kept?.photo}<LogDraw log={kept} />{/if}
     {#if d.url && d.together && !first}<SwitchRow name="Show {d.who} this picture" about="They can keep it with their own entry." on={d.show} toggle={() => { d.show = !d.show; }} />{/if}
-    <p class="sm muted">Optional. Only you can see your pictures{d.together && !first ? ', unless you show one here' : ''}, and they come with you to a new phone.{drawOn() ? ` ${drawer()!.name} gets the ones it draws.` : ''} The app doesn't guess calories from them.</p></section>{/if}
+    <p class="sm muted">Optional. Only you can see your pictures{d.together && !first ? ', unless you show one here' : ''}, and they come with you to a new phone.{drawOn() ? ` ${drawer()!.name} gets the ones it draws.` : ''}{lookOn() && typed && !quiet ? ` ${looker()!.name} gets the ones you have estimated.` : lookUnasked() && typed && !quiet ? '' : " The app doesn't guess calories from them."}</p></section>{/if}
   <p role="alert" class="err">{d.wrong}</p>
-  <button type="submit" disabled={d.busy || d.loading} class="btn big">{d.old ? 'Save changes' : 'Save'}</button>
+  <button type="submit" disabled={d.busy || d.loading || !!d.look.busy} class="btn big">{d.old ? 'Save changes' : 'Save'}</button>
   {#if d.old}<button type="button" onclick={remove} class="btn danger">Delete this entry</button>{/if}
 </form>{/if}

@@ -3,12 +3,14 @@
   import { everyones, foodOf, library, lookFor, mealOf, ownThings, potUnit, sideOf, type Size } from '../core/food.svelte';
   import { changing, dayName, numbers, shared } from '../core/meals.svelte';
   import { drawer, drawOn, drawUnasked } from '../core/drawings.svelte';
+  import { lookOn, lookUnasked } from '../core/estimates.svelte';
   import { data } from '../core/store.svelte';
   import { useMeals } from '../core/sync.svelte';
-  import { lower, plural } from '../core/words';
+  import { listWords, lower, plural } from '../core/words';
   import Choice from '../parts/Choice.svelte';
   import Dish from '../parts/Dish.svelte';
   import DrawAsk from '../parts/DrawAsk.svelte';
+  import LookAsk from '../parts/LookAsk.svelte';
   import DrawChoice from '../parts/DrawChoice.svelte';
   import FoodPic from '../parts/FoodPic.svelte';
   import Icon from '../parts/Icon.svelte';
@@ -18,7 +20,7 @@
   import AlikeList from './AlikeList.svelte';
   import Everyone from './Everyone.svelte';
   import { addMeal, goNewFood, goReason, newIn } from './review.svelte';
-  import { addPicture, dropFood, dropPicture, forWhom, goFood, joinsBasics, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealDraft, type MealPage } from './own.svelte';
+  import { addPicture, cookFrom, dropFood, dropPicture, forWhom, goFood, joinsBasics, newFood, onDay, removeMeal, saveMeal, shareOf, takeFood, unknownFoods, type MealDraft, type MealPage } from './own.svelte';
   import NumInput from '../parts/NumInput.svelte';
   let { p }: { p: MealPage } = $props();
   const AHEAD: [number, string][] = [[0, 'No'], [2, 'For the next day'], [3, 'For 3 days']];
@@ -72,6 +74,20 @@
       <Radio name="Keep both" about={`The app can plan either one.${p.slot ? ` ${dayName(p.slot.day)} gets this one.` : ''}`} on={!d.instead} pick={() => { d.instead = false; }} /></div></section>
 {/snippet}
 
+{#if p.photo}
+<form onsubmit={event => { event.preventDefault(); cookFrom(p); }} novalidate class="own-form">
+  <p class="muted">You get the ingredients and the steps to check and change. Nothing is saved before you do that.</p>
+  {@render nameField()}
+  <section class="own-part"><h3>Picture</h3>
+    {#if d.url}<img src={d.url} alt="Your dish" class="log-photo" />{/if}
+    <label class="btn {d.url ? 'quiet' : 'soft'} file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} disabled={p.photo.busy} data-field="picture" />{d.url ? 'Change the photo' : 'Add a picture'}</label>
+    {@render err('picture')}
+    <p class="sm muted">When you save the meal, {forWhom()} can see this photo with it. Nobody else can.</p></section>
+  {#if p.photo.asking && lookUnasked()}<LookAsk yes={() => { p.photo!.asking = false; cookFrom(p); }} />
+  {:else if p.photo.busy}<p role="status" class="note info">Writing the recipe. This takes about 10 seconds.</p>
+  {:else}{#if lookOn() || lookUnasked()}<button type="submit" class="btn big">Write the recipe</button>{/if}<button type="button" onclick={() => { p.photo = undefined; p.wrong = null; }} class="link own-more">Fill it in myself</button>{/if}
+</form>
+{:else}
 <form onsubmit={event => { event.preventDefault(); if (check) addMeal(p); else saveMeal(p); }} novalidate class="own-form">
   {#if p.brief}
     {#if old && p.isNew}<p class="muted">You start from {old.short_name}. The amounts are for a pot that feeds {plural(d.serves || 0, 'person', 'people')}.</p>{/if}
@@ -84,6 +100,9 @@
     {@render nameField()}
     {#if old}{@render place()}{/if}
   {:else}
+  {#if p.notes}<div class="note stack" style="gap:8px"><p><b>Check this recipe before you cook it.</b> It was written from your picture by a computer, and no cook has looked at it. It uses less oil than usual{numbers() ? ', so its figures can differ from the plate you had' : ''}.</p>
+    {#if p.notes.missing.length}<p>Not in our foods: {listWords(p.notes.missing)}. Add it below as a food of your own, or leave it out.</p>{/if}
+    {#if p.notes.unsure.length}<div><p>It wasn't sure about this:</p><ul class="est-asks">{#each p.notes.unsure as line (line)}<li>{line}</li>{/each}</ul></div>{/if}</div>{/if}
   {#if check}{#if check.request}<p class="muted">{check.request.from} asked {onDay(check.request.asked_on)}. Correct what needs it. They keep their own version.</p>{:else}<p class="muted">Everyone gets what you change here. The person who sent it keeps their own version.</p>{/if}<AlikeList {p} />{/if}
   {@render nameField()}
   <div class="own-part"><p class="b">When do you have it?</p><Choice label="When do you have it" options={WHEN} value={d.suits} pick={v => { d.suits = v; }} look="page" /></div>
@@ -115,3 +134,4 @@
   {#if check}<button type="button" onclick={() => goReason(p)} disabled={changing.busy} class="btn {check.request ? 'quiet' : 'danger'}">{check.request ? "Don't add it" : 'Take it out for everyone'}</button>
   {:else if !p.isNew}<button type="button" onclick={() => removeMeal(p)} disabled={changing.busy} class="btn danger">Delete this meal</button>{/if}
 </form>
+{/if}

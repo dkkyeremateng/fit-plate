@@ -79,14 +79,19 @@ const openOffer = ` FROM meal_logs l LEFT JOIN meal_photos p ON p.log_id = l.id
 			m.time_id = l.time_id AND (m.with_link = l.with_link OR m.meal_id = l.meal_id)
 			OR (m.time_id IS NULL OR l.time_id IS NULL) AND m.with_link = l.with_link AND m.meal_id = l.meal_id))`
 
+// HidesFigures says if someone is shown no calories and grams: because of their answer to the health question, or because they chose that.
+func (s *Store) HidesFigures(ctx context.Context, userID string) (hidden bool, err error) {
+	return hidden, s.db.QueryRowContext(ctx, "SELECT count(*) > 0 FROM food_profiles WHERE user_id = ? AND (health_condition = 1 OR hide_kcal = 1)", userID).Scan(&hidden)
+}
+
 // MealOffers lists the meals the partner says you had together since a day, newest first. ErrNotFound means there is no partner.
 func (s *Store) MealOffers(ctx context.Context, userID, from string) ([]MealOffer, error) {
 	p, err := s.Partner(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	var hidden bool // they see no figures, so they get none
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) > 0 FROM food_profiles WHERE user_id = ? AND (health_condition = 1 OR hide_kcal = 1)", userID).Scan(&hidden); err != nil {
+	hidden, err := s.HidesFigures(ctx, userID) // they see none, so they get none
+	if err != nil {
 		return nil, err
 	}
 	var list []MealOffer

@@ -28,21 +28,30 @@ export const dropPictures = async (places: string[]) => { for (const place of pl
 const MOST = 200 * 1024, SIDE = 900;
 // Makes a picture small enough to send. Drawing it again also leaves out where and when it was taken.
 export async function shrink(file: Blob): Promise<Blob> {
-  const url = URL.createObjectURL(file), image = new Image();
-  try {
-    image.src = url;
-    await image.decode();
-    for (let side = SIDE, grade = 0.8; ; side *= 0.8, grade = Math.max(0.5, grade - 0.1)) {
-      const by = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight)), canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * by));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * by));
-      const pen = canvas.getContext('2d')!;
-      pen.fillStyle = '#fff';
-      pen.fillRect(0, 0, canvas.width, canvas.height);
-      pen.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const small = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/jpeg', grade));
-      if (!small) throw new Error('The picture could not be drawn');
-      if (small.size <= MOST || side < 300) return small;
-    }
-  } finally { URL.revokeObjectURL(url); }
+  const url = URL.createObjectURL(file);
+  try { return await redraw(url); } finally { URL.revokeObjectURL(url); }
+}
+// The picture that shows at an address. One that waits to be sent can only be read by showing it: the page may not fetch those.
+export async function pictureAt(url: string): Promise<Blob> {
+  if (url.startsWith('blob:')) return redraw(url);
+  const answer = await fetch(url);
+  if (!answer.ok) throw new Error(`The picture could not be fetched: ${answer.status}`);
+  return answer.blob();
+}
+async function redraw(url: string): Promise<Blob> {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  for (let side = SIDE, grade = 0.8; ; side *= 0.8, grade = Math.max(0.5, grade - 0.1)) {
+    const by = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight)), canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * by));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * by));
+    const pen = canvas.getContext('2d')!;
+    pen.fillStyle = '#fff';
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const small = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/jpeg', grade));
+    if (!small) throw new Error('The picture could not be drawn');
+    if (small.size <= MOST || side < 300) return small;
+  }
 }

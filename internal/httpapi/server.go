@@ -32,6 +32,7 @@ type Options struct {
 	Log           *slog.Logger
 	Push          *push.Sender // sends reminders
 	Draw          *draw.Artist // draws pictures of meals. Nil when no service is set up for that
+	Look          *draw.Reader // says what is on them, and how to cook it. Nil the same way
 }
 
 type server struct {
@@ -142,6 +143,8 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("DELETE /v1/meals/logs/{id}/photo", s.removeMealPhoto)
 	mine("GET /v1/meals/logs/{id}/drawing", s.getLogDrawing)
 	mine("PUT /v1/meals/logs/{id}/drawing", s.showLog)
+	mine("POST /v1/meals/estimate", s.estimateMeal)
+	mine("POST /v1/meals/estimate/correct", s.correctEstimate)
 	mine("GET /v1/market", s.getMarket)
 	mine("PATCH /v1/market", s.setMarket)
 	mine("POST /v1/market/ticks", s.tickMarket)
@@ -166,6 +169,7 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("DELETE /v1/kitchen/meals/{id}/photo", s.removeOwnPhoto)
 	mine("GET /v1/kitchen/meals/{id}/drawing", s.getOwnDrawing)
 	mine("PUT /v1/kitchen/meals/{id}/drawing", s.showOwn)
+	mine("POST /v1/kitchen/recipe", s.writeRecipe)
 	mine("PUT /v1/kitchen/foods/{id}/request", s.askFood)
 	mine("DELETE /v1/kitchen/foods/{id}/request", s.unaskOwn)
 	mine("PUT /v1/kitchen/meals/{id}/request", s.askMeal)

@@ -1,5 +1,6 @@
-// Package draw has a picture of a meal drawn in the style of the app, by a service elsewhere.
-// The picture, the name someone typed for the meal and six drawings of our own are all that is sent.
+// Package draw sends pictures of meals to a service elsewhere: to have them drawn in the style of the app, to say what is on
+// the plate and how much, or to write how to cook it. The picture and the name someone typed for the meal are all that is
+// sent of theirs, and what they type to correct an estimate. A drawing also takes six drawings of our own.
 package draw
 
 import (

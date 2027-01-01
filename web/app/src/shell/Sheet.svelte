@@ -2,7 +2,7 @@
   // The frame of every sheet: a title, one way out, and what is inside. The newest is on top.
   import type { Component } from 'svelte';
   import Account from '../account/Account.svelte';
-  import Drawings from '../account/Drawings.svelte';
+  import MealPictures from '../account/MealPictures.svelte';
   import Install from '../account/Install.svelte';
   import Invites from '../account/Invites.svelte';
   import Name from '../account/Name.svelte';
@@ -43,7 +43,7 @@
   import Options from '../train/Options.svelte';
   // What is inside, and the colour of the top. It gets the id of its sheet, for the few that serve more than one.
   const INSIDE: Record<string, [Component<any>, string?]> = {
-    account: [Account, 'forest'], drawings: [Drawings, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], name: [Name, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], reminders: [Reminders, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
+    account: [Account, 'forest'], drawings: [MealPictures, 'forest'], install: [Install, 'forest'], invites: [Invites, 'forest'], name: [Name, 'forest'], password: [Password, 'forest'], privacy: [Privacy, 'forest'], reminders: [Reminders, 'forest'], remove: [Remove, 'forest'], signin: [SignIn, 'forest'],
     add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], routine: [Options, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
     food_health: [FoodPart, 'tang'], food_calories: [FoodPart, 'tang'], food_times: [FoodPart, 'tang'], food_home: [FoodPart, 'tang'], food_eating: [FoodPart, 'tang'], food_fasting: [FoodPart, 'tang'],
     basics: [Basics, 'tang'], keep: [Keep, 'tang'], stock: [Stock, 'tang'],

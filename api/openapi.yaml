@@ -214,6 +214,7 @@ paths:
                 pair_exercises: { type: boolean }
                 cool_down: { type: boolean }
                 draw_with: { type: string, enum: ['no', gemini, openai], description: 'The `drawing_service` they agreed to, or `no`. Say what is sent and to whom before you ask.' }
+                estimate_with: { type: string, enum: ['no', gemini, openai], description: 'The same for the `estimate_service`. It is a question of its own.' }
                 countdowns: { $ref: '#/components/schemas/Countdowns' }
       responses:
         '200':
@@ -1566,6 +1567,7 @@ paths:
                 offer: { type: string, nullable: true, description: The ID from the partner's notes that this log answers. They aren't asked again. }
                 skipped: { type: boolean, description: 'They didn''t have this meal. It needs a `time_id`, 0 for every figure and no `plate`. `meal_id` and `name` are of the planned meal. Its picture goes, and `with_partner` counts as false.' }
                 eaten_at: { type: integer, nullable: true, minimum: 0, maximum: 1439, description: 'When they finished eating, in minutes after midnight. Ask for every meal they had, and fill in the time it is now. It gives the order of the day, and how long a fast really is. Left out counts as null.' }
+                estimated: { type: boolean, description: 'The figures were worked out from a picture, and not changed by hand since. Only for a meal they typed in. Say it with the figures.' }
       responses:
         '204': { description: Saved }
         default: { $ref: '#/components/responses/Problem' }
@@ -1650,6 +1652,54 @@ paths:
                   photo: { type: string }
                   drawn: { type: boolean }
                   drawing: { nullable: true, allOf: [{ $ref: '#/components/schemas/Drawing' }] }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/estimate:
+    post:
+      tags: [Meals]
+      operationId: estimateMeal
+      summary: What is on a picture of a meal, and about how much
+      description: |
+        Only when the person taps for it. The picture and the name go to the `estimate_service` of `GET /v1/me`, and nothing is kept here. It can take 50 seconds, so wait for a minute.
+        The service names the foods and guesses the grams. The figures are worked out from the food values of the library. Show the grams to change first: when they change, the parts and figures change in the same proportion. Amounts from a picture are often too low, rice most of all.
+        Refused with `estimates_off` unless `estimate_with` is that service, with `figures_off` when `numbers` is false, with `too_many_estimates` after 20 in a day or when everyone together had enough for the month, and with `no_food` when there is none to see. Corrections and recipes count too.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, picture]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60, description: What they call the meal. It makes the answer a lot better. }
+                picture: { type: string, format: binary, description: 'A JPEG of at most 1200 by 1200, and 256 KB with the rest of the form.' }
+            encoding: { picture: { contentType: image/jpeg } }
+      responses:
+        '200':
+          description: The estimate
+          content: { application/json: { schema: { $ref: '#/components/schemas/Estimate' } } }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/estimate/correct:
+    post:
+      tags: [Meals]
+      operationId: correctEstimate
+      summary: Change an estimate by what the person says about it
+      description: Such as "one and a half eggs, and only one slice". Only words go to the service this time, not the picture. Refused like an estimate.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, foods, said]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+                foods: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/SeenFood' }, description: 'As they came, with the grams and parts as they are now.' }
+                said: { type: string, minLength: 1, maxLength: 300 }
+      responses:
+        '200':
+          description: The new estimate
+          content: { application/json: { schema: { $ref: '#/components/schemas/Estimate' } } }
         default: { $ref: '#/components/responses/Problem' }
   /v1/market:
     get:
@@ -1960,6 +2010,45 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/ShowPicture' } } }
       responses:
         '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/recipe:
+    post:
+      tags: [Kitchen]
+      operationId: writeRecipe
+      summary: A recipe from a picture of a meal
+      description: |
+        A draft in the form of an own meal. Nothing is saved, and nobody checked it: say so, and let the person change it before they send it with `PUT /v1/kitchen/meals/{id}`. Show `missing` and `unsure` too.
+        The picture and the name go to the `estimate_service` of `GET /v1/me`. It is refused like an estimate, apart from `figures_off`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, picture]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60, description: What they call the meal. It makes the answer a lot better. }
+                picture: { type: string, format: binary, description: 'A JPEG of at most 1200 by 1200, and 256 KB with the rest of the form.' }
+            encoding: { picture: { contentType: image/jpeg } }
+      responses:
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suits, serves, foods, side, steps, minutes, missing, unsure]
+                properties:
+                  suits: { type: string, enum: [breakfast, main, snack] }
+                  serves: { type: integer }
+                  foods:
+                    type: array
+                    items: { type: object, required: [food, amount], properties: { food: { type: string }, amount: { type: number } } }
+                  side: { type: string, description: Empty when there is none. }
+                  steps: { type: array, items: { type: string } }
+                  minutes: { type: integer }
+                  missing: { type: array, items: { type: string }, description: 'What goes in it that the library doesn''t have, in words.' }
+                  unsure: { type: array, items: { type: string }, description: What couldn't be told from the picture. }
         default: { $ref: '#/components/responses/Problem' }
   /v1/kitchen/foods/{id}/request:
     parameters: [{ $ref: '#/components/parameters/LogID' }]
@@ -2441,7 +2530,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, already_in_workout, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, too_few_meals, no_freezer, cut_short, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, drawings_off, too_many_drawings, too_many, in_a_meal, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, already_in_workout, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, too_few_meals, no_freezer, cut_short, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, drawings_off, too_many_drawings, estimates_off, too_many_estimates, figures_off, no_food, estimate_failed, too_many, in_a_meal, server_error]
         title: { type: string }
         fields:
           type: array
@@ -2469,7 +2558,7 @@ components:
         again: { type: boolean, description: 'With `drawing`: make a new one, also when there is one.' }
     User:
       type: object
-      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite, can_review, draw_with, drawing_service]
+      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite, can_review, draw_with, drawing_service, estimate_with, estimate_service]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         name: { type: string }
@@ -2487,6 +2576,8 @@ components:
         can_review: { type: boolean, description: Checks what people ask to add for everyone. }
         drawing_service: { type: string, enum: [gemini, openai], nullable: true, description: 'The service that draws pictures of meals for them. Null: they can''t have drawings, so don''t offer them.' }
         draw_with: { type: string, enum: ['no', gemini, openai], nullable: true, description: 'The service they agreed to send their pictures to. Null until they answer. When it is another one than `drawing_service`, nothing is sent and they have to be asked again, unless it is `no`.' }
+        estimate_service: { type: string, enum: [gemini, openai], nullable: true, description: 'The service that works out figures and writes recipes from their pictures. Null: they can''t have that, so don''t offer it.' }
+        estimate_with: { type: string, enum: ['no', gemini, openai], nullable: true, description: 'The service they agreed to send their pictures to for that. It works like `draw_with`.' }
     AccountInvite:
       type: object
       required: [id, label, expires_at, used_at, places, joined]
@@ -3377,6 +3468,28 @@ components:
         protein_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
         carbs_g: { type: integer, nullable: true, minimum: 0, maximum: 1000 }
         fat_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
+    SeenFood:
+      type: object
+      required: [name, grams, parts, left_out, kcal, protein_g, carbs_g, fat_g]
+      additionalProperties: false
+      properties:
+        name: { type: string, maxLength: 60 }
+        grams: { type: number, description: As served. }
+        parts:
+          type: array
+          maxItems: 20
+          items: { type: object, required: [food, grams], additionalProperties: false, properties: { food: { type: string, description: 'A food of the library as it is bought, or a side with `cooked_` before its ID.' }, grams: { type: number } } }
+        left_out: { type: array, maxItems: 10, items: { type: string }, description: 'What is in it that the library has no values for. The figures leave it out, so name it.' }
+        kcal: { type: number }
+        protein_g: { type: number }
+        carbs_g: { type: number }
+        fat_g: { type: number }
+    Estimate:
+      type: object
+      required: [foods, questions]
+      properties:
+        foods: { type: array, items: { $ref: '#/components/schemas/SeenFood' } }
+        questions: { type: array, items: { type: string }, description: What would change it most. At most 3. }
     MealLog:
       type: object
       required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, skipped, eaten_at, plate, with, share_photo, partner_first, drawn, drawing]
@@ -3396,6 +3509,7 @@ components:
         photo: { type: string, nullable: true, description: Changes with every new picture. }
         skipped: { type: boolean, description: They didn't have it. Never show it as something they ate. }
         eaten_at: { type: integer, nullable: true, description: 'Minutes after midnight, when they said so.' }
+        estimated: { type: boolean, description: The figures were worked out from a picture. }
         plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
         with: { type: string, nullable: true, description: The name of the partner you had it with. }
         share_photo: { type: boolean, description: That partner may see the picture. }

@@ -32,21 +32,22 @@ var (
 )
 
 type mealLogReply struct {
-	ID       string  `json:"id"`
-	Date     string  `json:"date"`
-	TimeID   *string `json:"time_id"`
-	TimeName string  `json:"time_name"`
-	Planned  bool    `json:"planned"`
-	MealID   *string `json:"meal_id"`
-	Name     string  `json:"name"`
-	Amount   string  `json:"amount"`
-	Kcal     *int    `json:"kcal"`
-	Protein  *int    `json:"protein_g"`
-	Carbs    *int    `json:"carbs_g"`
-	Fat      *int    `json:"fat_g"`
-	Photo    *string `json:"photo"`
-	Skipped  bool    `json:"skipped"`
-	EatenAt  *int    `json:"eaten_at"`
+	ID        string  `json:"id"`
+	Date      string  `json:"date"`
+	TimeID    *string `json:"time_id"`
+	TimeName  string  `json:"time_name"`
+	Planned   bool    `json:"planned"`
+	MealID    *string `json:"meal_id"`
+	Name      string  `json:"name"`
+	Amount    string  `json:"amount"`
+	Kcal      *int    `json:"kcal"`
+	Protein   *int    `json:"protein_g"`
+	Carbs     *int    `json:"carbs_g"`
+	Fat       *int    `json:"fat_g"`
+	Photo     *string `json:"photo"`
+	Skipped   bool    `json:"skipped"`
+	EatenAt   *int    `json:"eaten_at"`
+	Estimated bool    `json:"estimated"`
 
 	Plate        *store.Plate `json:"plate"`
 	With         *string      `json:"with"`
@@ -122,6 +123,7 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 		Plate       *store.Plate `json:"plate"`
 		Skipped     bool         `json:"skipped"`
 		EatenAt     *int         `json:"eaten_at"`
+		Estimated   bool         `json:"estimated"`
 	}
 	if err := read(r, &in); err != nil {
 		return err
@@ -156,6 +158,7 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 		check(in.MealID == nil && slices.Contains(plateParts, p.Part) && part(p.Kcal, in.Kcal, mostLogKcal) && part(p.Protein, in.Protein, 500) && part(p.Carbs, in.Carbs, 1000) && part(p.Fat, in.Fat, 500),
 			"plate", "Send the figures of the whole plate and of the part they had. Only for a meal they typed in.")
 	}
+	check(!in.Estimated || in.MealID == nil && !in.Skipped && (in.Kcal != nil || in.Protein != nil || in.Carbs != nil || in.Fat != nil), "estimated", "Only for figures of a meal they typed in.")
 	together := store.Together{With: in.WithPartner, SharePhoto: in.SharePhoto}
 	if in.Skipped {
 		none := func(n *int) bool { return n != nil && *n == 0 }
@@ -170,7 +173,7 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 	if len(wrong) > 0 {
 		return invalid(wrong...)
 	}
-	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs, Fat: in.Fat, Plate: in.Plate, Skipped: in.Skipped, EatenAt: in.EatenAt}, together)
+	err = s.store.SaveMealLog(r.Context(), u.ID, store.MealLog{ID: id, Date: in.Date, TimeID: in.TimeID, TimeName: strings.TrimSpace(in.TimeName), Planned: in.Planned, MealID: in.MealID, Name: strings.TrimSpace(in.Name), Amount: in.Amount, Kcal: in.Kcal, Protein: in.Protein, Carbs: in.Carbs, Fat: in.Fat, Plate: in.Plate, Skipped: in.Skipped, EatenAt: in.EatenAt, Estimated: in.Estimated}, together)
 	if errors.Is(err, store.ErrTaken) {
 		return idTaken
 	} else if err != nil {
@@ -226,8 +229,10 @@ const mostScans = 20 // a usual JPEG has 1 to 12
 var drawing = make(chan struct{}, 2)
 
 // readPicture draws a picture again before it is kept. That leaves out everything a phone hides in one, such as the place and time.
-func readPicture(r *http.Request) ([]byte, error) {
-	raw, err := io.ReadAll(r.Body)
+func readPicture(r *http.Request) ([]byte, error) { return cleanPicture(r.Body) }
+
+func cleanPicture(from io.Reader) ([]byte, error) {
+	raw, err := io.ReadAll(from)
 	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
 		return nil, problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Title: "Make the picture smaller first."}
 	} else if err != nil {

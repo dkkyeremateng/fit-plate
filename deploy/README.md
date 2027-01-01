@@ -68,16 +68,17 @@ docker run --rm -v fitplate_data:/data -v "$PWD/copies:/copies:ro" busybox sh -c
 docker compose up -d --wait
 ```
 
-## Drawings of meals
+## Pictures of meals: drawings, figures and recipes
 
 Off until there is a key. Make one with the service itself, with a spending limit there, and put it in `.env` on the server as `GEMINI_API_KEY` (or `OPENAI_API_KEY`, with `PICTURE_SERVICE=openai`). Never send it in a message or keep it in the code. Then, in the same folder:
 
 ```sh
 docker compose up -d
 docker compose exec api /fitplate user drawings on ama@example.com
+docker compose exec api /fitplate user estimates on ama@example.com   # figures and recipes from a picture
 ```
 
-The first account and its partner have it already. To stop it for everyone, empty the key and run `docker compose up -d` again. The drawings that were made stay.
+The first account and its partner have both already, and each person is asked for each of the two. To stop it for everyone, empty the key and run `docker compose up -d` again. The drawings that were made stay. `PICTURES_A_MONTH` and `ESTIMATES_A_MONTH` are the most for everyone together in 30 days.
 Read the terms of the service before you give it to other people. They say who may use it, and how long it keeps a picture.
 
 ## Backups

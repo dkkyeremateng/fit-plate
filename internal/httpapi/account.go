@@ -33,6 +33,8 @@ type userReply struct {
 	CanReview  bool            `json:"can_review"`
 	DrawWith   *string         `json:"draw_with"`
 	Drawer     *string         `json:"drawing_service"`
+	LookWith   *string         `json:"estimate_with"`
+	Looker     *string         `json:"estimate_service"`
 }
 
 // countdowns are the ones people can change, and how short and long each can be in seconds.
@@ -42,7 +44,7 @@ var countdowns = []struct {
 }{{"rest", 10, 300}, {"swap", 5, 120}, {"plates", 0, 180}, {"start", 10, 180}, {"warm_up", 5, 30}, {"side", 5, 60}, {"rep", 0, 5}, {"pair", 5, 120}}
 
 func (s *server) replyUser(u store.User) userReply {
-	out := userReply{u.ID, u.Name, u.Email, u.Timezone, experiences[u.Experience], u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, map[string]*int{}, u.SetUp, u.CanInvite, u.CanReview, u.DrawWith, s.drawingService(u)}
+	out := userReply{u.ID, u.Name, u.Email, u.Timezone, experiences[u.Experience], u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, map[string]*int{}, u.SetUp, u.CanInvite, u.CanReview, u.DrawWith, s.drawingService(u), u.EstimateWith, s.estimateService(u)}
 	for _, c := range countdowns {
 		out.Countdowns[c.name] = nil
 		if sec, ok := u.Countdowns[c.name]; ok {
@@ -84,6 +86,7 @@ func (s *server) updateMe(w http.ResponseWriter, r *http.Request, u store.User) 
 		Pair       *bool           `json:"pair_exercises"`
 		CoolDown   *bool           `json:"cool_down"`
 		DrawWith   *string         `json:"draw_with"`
+		LookWith   *string         `json:"estimate_with"`
 		Countdowns map[string]*int `json:"countdowns"`
 	}
 	if err := read(r, &in); err != nil {
@@ -125,9 +128,15 @@ func (s *server) updateMe(w http.ResponseWriter, r *http.Request, u store.User) 
 		if in.CoolDown != nil {
 			u.CoolDown = *in.CoolDown
 		}
+		agreed := func(to *string) bool { return *to == store.NoDrawings || slices.Contains(draw.Services, *to) }
 		if in.DrawWith != nil {
-			if u.DrawWith = in.DrawWith; *in.DrawWith != store.NoDrawings && !slices.Contains(draw.Services, *in.DrawWith) {
+			if u.DrawWith = in.DrawWith; !agreed(in.DrawWith) {
 				check("draw_with", "Use the picture service they agreed to, or no.")
+			}
+		}
+		if in.LookWith != nil {
+			if u.EstimateWith = in.LookWith; !agreed(in.LookWith) {
+				check("estimate_with", "Use the picture service they agreed to, or no.")
 			}
 		}
 		for _, c := range countdowns {

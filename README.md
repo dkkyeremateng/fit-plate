@@ -28,6 +28,8 @@ People can ask to add their own meals and foods for everyone. The first account 
 The app can turn a picture of a meal into a drawing that looks like its own. It is off until the server has a key for the service that draws, and it is only there for people you say: `go run ./cmd/fitplate user drawings on ama@example.com`.
 Each of them is asked before a picture is sent. `PICTURE_SERVICE` chooses `gemini` (the usual one, with `GEMINI_API_KEY`) or `openai` (with `OPENAI_API_KEY`), and changing it asks everyone again. Each person can have 10 a day, and everyone together 200 in 30 days, or what `PICTURES_A_MONTH` says.
 
+From the same kind of picture it can also work out calories, protein, carbs and fat, and write a recipe. That uses the same service and key, for people you say with `go run ./cmd/fitplate user estimates on ama@example.com`, and has a question of its own. Each person can ask 20 times a day, and everyone together 300 times in 30 days, or what `ESTIMATES_A_MONTH` says.
+
 Open http://127.0.0.1:8080 and sign in. Add your equipment under the round button at the top right, so the weights match what you own.
 
 To try the API by itself:
@@ -118,6 +120,7 @@ On iPhone this only works once the app is on the Home Screen (iOS 16.4 or later)
 4. Then `PUT /v1/meals/logs/{id}/photo`, if there is a picture. Make it small on the phone first. The server makes it again from its pixels, so nothing about where or when it was taken is kept. Only the person themselves can get it.
    A log with a photo also says `drawn` and `drawing`. When `drawn` is true, show the app's own drawing for a meal from the library, or else `GET /v1/meals/logs/{id}/drawing` once `drawing.state` is `ready`, and the photo until then. `PUT` there with `show` as `photo` or `drawing` to change it. Look again after about 10 seconds while it is `waiting`.
    Offer this only when `GET /v1/me` has a `drawing_service`. Ask the person first, say who gets the picture, and save the answer as `draw_with`.
+   `POST /v1/meals/estimate` says what is on a picture, before anything is saved. Offer it only with an `estimate_service`, after a yes that you save as `estimate_with`, and let the person correct the grams. A log with those figures has `estimated`. `POST /v1/kitchen/recipe` writes a draft of an own meal the same way.
 5. Two linked people can share a kitchen: one asks, the other joins. They then have one plan, a portion each, and never see each other's figures, apart from their part of a plate they shared. `GET /v1/partner/meals` has only the names of planned meals, for partners who live apart.
 6. `later_start` in the settings is a later start of the eating hours on one date, for after a late meal. Offer it, never set it by yourself. It goes with another fast or another usual start, and is null again when its day is over.
 7. The app only suggests, and never praises eating less. The rules and limits are health advice, in `internal/meals/calories.go`, and [`docs/meals.md`](docs/meals.md) has what they are based on. Have someone qualified check any change to them.

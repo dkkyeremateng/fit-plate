@@ -1,0 +1,237 @@
+// Figures and recipes from a picture of a meal: the question first, what is sent, correcting it, and what is saved.
+import { randomUUID } from 'node:crypto';
+import { account, closeAll, expect, openRow, tab, tap, test } from '../fitplate.js';
+
+test.use({ draws: true });
+const sheet = page => page.getByRole('dialog').last();
+const logs = async who => (await who.api('GET', '/v1/meals/logs')).logs;
+const DOT = { name: 'lunch.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAE0lEQVR4nGO4eUkBK2KglwTU0gBlWCQBhzQyOQAAAABJRU5ErkJggg==', 'base64') };
+const seen = (foods, questions = []) => ({ food_in_picture: true, size_from: 'the fork', questions, foods: foods.map(([name, grams, id, missing = []]) => ({ name, grams, missing, made_of: id ? [{ id, grams }] : [] })) });
+const PLATE = seen([['Boiled eggs', 100, 'eggs'], ['Boiled rice', 200, 'cooked_rice', ['salad cream']], ['Cassava crisps', 30, null]], ['How many eggs were there?']);
+const RECIPE = {
+  food_in_picture: true, suits: 'main', minutes: 45, side: 'none', missing: ['1 tbsp soy sauce'], unsure: ['Whether there is fish in the stew.'],
+  foods: [{ food: 'rice', amount: 1.5 }, { food: 'tomatoes', amount: 3 }, { food: 'eggs', amount: 2 }], steps: ['Wash the rice.', 'Cook it in the tomatoes.']
+};
+const ask = page => page.getByRole('group', { name: 'Figures and recipes from a picture' });
+const agreed = who => who.api('PATCH', '/v1/me', { estimate_with: 'gemini', draw_with: 'no' });
+const picture = (page, words = 'What you had') => sheet(page).locator('.file input').setInputFiles(DOT).then(() => expect(sheet(page).getByAltText(words)).toBeVisible());
+async function lunch(page, name) {
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await page.getByRole('radio', { name: /^Something else/ }).click();
+  if (name) await page.getByLabel('What was it?').fill(name);
+}
+
+test('the figures come from the picture after they agree, and follow what they correct', async ({ ama, open, server }) => {
+  await ama.api('PATCH', '/v1/me', { draw_with: 'no' });
+  const page = await open(ama), kcal = sheet(page).getByLabel('Calories, if you know them'), total = sheet(page).getByRole('status').filter({ hasText: 'It is an estimate' });
+  server.painter.says = PLATE;
+  await tab(page, 'Meals');
+  await lunch(page);
+  await picture(page);
+  await tap(page, 'Estimate from the picture');
+  await expect(sheet(page).getByRole('alert').filter({ hasText: 'Say what it was first' })).toBeVisible();
+  await expect(page.getByLabel('What was it?')).toBeFocused();
+  await page.getByLabel('What was it?').fill('Eggs and rice');
+  await tap(page, 'Estimate from the picture');
+  await expect(ask(page)).toContainText('go to Google');
+  await expect(ask(page)).toContainText('up to 55 days');
+  expect(server.painter.got.length).toBe(0);
+  await tap(page, 'Yes, go ahead');
+  await expect(sheet(page).getByText('What is in your picture')).toBeVisible();
+  expect((await ama.api('GET', '/v1/me')).estimate_with).toBe('gemini');
+  const sent = server.painter.got[0], words = JSON.stringify(sent.input.filter(x => x.type === 'text'));
+  expect(sent.store).toBe(false);
+  expect(sent.input.filter(x => x.type === 'image').length).toBe(1);
+  expect(words).toContain('Eggs and rice');
+  expect(words).not.toContain(ama.name);
+
+  await expect(sheet(page).getByText('Not counted: salad cream')).toBeVisible();
+  await expect(sheet(page).getByText("Not counted, we don't have its food values")).toBeVisible();
+  const before = Number(await kcal.inputValue());
+  expect(before).toBeGreaterThan(300);
+  await expect(total).toContainText(`About ${before} kcal`);
+  // Twice the eggs, and no crisps.
+  await sheet(page).getByLabel('How much boiled eggs, in grams').fill('200');
+  await expect.poll(async () => Number(await kcal.inputValue())).toBe(before + 150);
+  await tap(page, 'Take out cassava crisps');
+  await expect(sheet(page).getByText('Cassava crisps')).toHaveCount(0);
+  // In words.
+  await expect(sheet(page).getByText('How many eggs were there?')).toBeVisible();
+  server.painter.says = seen([['Boiled egg', 50, 'eggs'], ['Boiled rice', 200, 'cooked_rice']]);
+  await sheet(page).getByLabel('Is something different?').fill('Only one egg');
+  await tap(page, 'Work it out again');
+  await expect.poll(async () => Number(await kcal.inputValue())).toBeLessThan(before);
+  const again = server.painter.got[1];
+  expect(again.input.filter(x => x.type === 'image').length).toBe(0);
+  expect(JSON.stringify(again.input)).toContain('Only one egg');
+  expect(JSON.stringify(again.input)).not.toContain('crisps');
+
+  const last = Number(await kcal.inputValue());
+  await tap(page, 'Save');
+  await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ name: 'Eggs and rice', kcal: last, estimated: true });
+  await expect(page.locator('.mrow.done')).toContainText(new RegExp(`about ${last} kcal`, 'i'));
+  await page.locator('.mrow.done .mrow-main').click();
+  await expect(sheet(page)).toContainText('These figures are an estimate from your picture.');
+  // Their own figure isn't an estimate.
+  await tap(page, 'Edit log');
+  await sheet(page).getByLabel('Calories, if you know them').fill('410');
+  await tap(page, 'Save changes');
+  await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ kcal: 410, estimated: false });
+});
+
+test('a picture can come last, and a picture without food says so', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await lunch(page, 'Eggs and rice');
+  server.painter.says = { food_in_picture: false, size_from: '', questions: [], foods: [] };
+  const [choose] = await Promise.all([page.waitForEvent('filechooser'), tap(page, 'Estimate from a picture')]);
+  await choose.setFiles(DOT);
+  await expect(sheet(page).getByAltText('What you had')).toBeVisible();
+  await expect(sheet(page).getByRole('alert').filter({ hasText: /\w/ })).toBeVisible();
+  expect(server.painter.got.length).toBe(1);
+  server.painter.says = PLATE;
+  await tap(page, 'Estimate from the picture');
+  await expect(sheet(page).getByText('What is in your picture')).toBeVisible();
+  // Another picture is another plate.
+  await picture(page);
+  await expect(sheet(page).getByText('What is in your picture')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Estimate from the picture' })).toBeVisible();
+});
+
+test('a service that is down leaves the rest of the form alone', async ({ ama, open, server, wrong }) => {
+  await agreed(ama);
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await lunch(page, 'Eggs and rice');
+  await picture(page);
+  server.painter.wrong = true;
+  server.problems = () => []; // the warning about it belongs here
+  await tap(page, 'Estimate from the picture');
+  await expect(sheet(page).getByRole('alert').filter({ hasText: /\w/ })).toBeVisible();
+  expect(wrong.splice(0)).toEqual([expect.stringMatching(/^502 .*\/v1\/meals\/estimate$/)]);
+  await sheet(page).getByLabel('Calories, if you know them').fill('500');
+  await tap(page, 'Save');
+  await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ kcal: 500, estimated: false });
+});
+
+test('no means no, until they turn it on in Settings', async ({ ama, open, server }) => {
+  await ama.api('PATCH', '/v1/me', { draw_with: 'no' });
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await lunch(page, 'Eggs and rice');
+  await picture(page);
+  await tap(page, 'Estimate from the picture');
+  await ask(page).getByRole('button', { name: 'No thanks' }).click();
+  await expect(page.getByRole('button', { name: /^Estimate from/ })).toHaveCount(0);
+  await expect(sheet(page)).toContainText("The app doesn't guess calories from them.");
+  await tap(page, 'Save');
+  await page.locator('.mrow.done .mrow-main').click();
+  await expect(sheet(page).getByRole('heading', { name: 'Eggs and rice' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Write the recipe' })).toHaveCount(0);
+  await closeAll(page);
+  await tab(page, 'Today');
+  await account(page);
+  await openRow(page, 'Meal pictures');
+  const on = sheet(page).getByRole('switch', { name: /^Estimate figures and write recipes/ });
+  await expect(on).toHaveAttribute('aria-checked', 'false');
+  await on.click();
+  await expect.poll(async () => (await ama.api('GET', '/v1/me')).estimate_with).toBe('gemini');
+  await page.keyboard.press('Escape');
+  await openRow(page, 'What FitPlate keeps');
+  await expect(sheet(page)).toContainText('estimates and recipes from pictures');
+  await closeAll(page);
+  await tab(page, 'Meals');
+  await page.locator('.mrow.done .mrow-main').click();
+  await expect(page.getByRole('button', { name: 'Write the recipe' })).toBeVisible();
+  expect(server.painter.got.length).toBe(0);
+});
+
+test('with a health condition there is no estimate, but there can be a recipe', async ({ ama, open, server }) => {
+  await agreed(ama);
+  await ama.api('PATCH', '/v1/meals/settings', { health_condition: true });
+  const page = await open(ama);
+  await tab(page, 'Meals');
+  await lunch(page, 'Eggs and rice');
+  await picture(page);
+  await expect(page.getByRole('button', { name: /^Estimate from/ })).toHaveCount(0);
+  await tap(page, 'Save');
+  await page.locator('.mrow.done .mrow-main').click();
+  server.painter.says = RECIPE;
+  await tap(page, 'Write the recipe');
+  await expect(sheet(page)).toContainText('Check this recipe before you cook it.');
+  await expect(sheet(page)).not.toContainText(/kcal|figures/);
+});
+
+test('a recipe from a meal they logged is a draft until they save it', async ({ ama, open, server }) => {
+  await ama.api('PATCH', '/v1/me', { draw_with: 'no' });
+  const page = await open(ama), own = async () => (await ama.api('GET', '/v1/meals')).own.meals.map(x => ({ ...x.typed, pictured: !!(x.photo || x.meal.photo) }));
+  await tab(page, 'Meals');
+  await lunch(page, 'Tomato rice');
+  await picture(page);
+  await tap(page, 'Save');
+  await expect.poll(async () => !!(await logs(ama))[0]?.photo).toBe(true);
+  await page.locator('.mrow.done .mrow-main').click();
+  server.painter.says = RECIPE;
+  await tap(page, 'Write the recipe');
+  await expect(ask(page)).toBeVisible();
+  expect(server.painter.got.length).toBe(0);
+  await tap(page, 'Yes, go ahead');
+  await expect(sheet(page)).toContainText('Check this recipe before you cook it.');
+  await expect(sheet(page)).toContainText('Not in our foods: 1 tbsp soy sauce.');
+  await expect(sheet(page)).toContainText('Whether there is fish in the stew.');
+  await expect(sheet(page).getByLabel('What do you call it?')).toHaveValue('Tomato rice');
+  await expect(sheet(page).getByLabel('Steps')).toHaveValue('Wash the rice.\nCook it in the tomatoes.');
+  await expect(sheet(page).getByLabel('Minutes to make')).toHaveValue('45');
+  expect(await own()).toEqual([]);
+  await sheet(page).getByLabel('How much fresh tomatoes').fill('4');
+  await tap(page, 'Save this meal');
+  await expect.poll(async () => (await own())[0]).toMatchObject({ name: 'Tomato rice', planned: false, minutes: 45, steps: ['Wash the rice.', 'Cook it in the tomatoes.'] });
+  expect((await own())[0].foods).toContainEqual({ food: 'tomatoes', amount: 4 });
+  await expect.poll(async () => (await own())[0].pictured).toBe(true);
+});
+
+test('a recipe can start from a picture, or be filled in by hand after all', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama), start = async () => { await tap(page, 'Your own meals and foods'); await tap(page, 'Add a meal'); await tap(page, 'Start from a picture'); };
+  await tab(page, 'Meals');
+  await start();
+  await tap(page, 'Write the recipe');
+  await expect(sheet(page).getByRole('alert')).toContainText('Add a picture of the meal first.');
+  await picture(page, 'Your dish');
+  await tap(page, 'Write the recipe');
+  await expect(sheet(page).getByRole('alert')).toContainText('Say what it is first.');
+  await sheet(page).getByLabel('What do you call it?').fill('Tomato rice');
+  server.painter.says = { ...RECIPE, food_in_picture: false };
+  await tap(page, 'Write the recipe');
+  await expect(sheet(page).getByRole('alert')).toContainText(/\w/);
+  server.painter.says = { ...RECIPE, missing: [], unsure: [] };
+  await tap(page, 'Write the recipe');
+  await expect(sheet(page)).toContainText('Check this recipe before you cook it.');
+  await expect(sheet(page)).not.toContainText('Not in our foods');
+  expect(server.painter.got.length).toBe(2);
+  await away(page);
+  await start();
+  await tap(page, 'Fill it in myself');
+  await expect(sheet(page).getByLabel('Steps')).toHaveValue('');
+});
+// It asks about what would be lost, and goes back one page at a time.
+async function away(page) {
+  await page.keyboard.press('Escape');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click();
+  await expect.poll(async () => { await page.keyboard.press('Escape'); return page.getByRole('dialog').count(); }).toBe(0);
+}
+
+test('without the switch for this person, nothing is offered', async ({ kofi, open }) => {
+  await kofi.api('PUT', `/v1/meals/logs/${randomUUID()}`, { date: new Date().toISOString().slice(0, 10), time_id: 'breakfast', time_name: 'Breakfast', planned: false, meal_id: null, name: 'Koko', amount: 'all', kcal: null, protein_g: null, carbs_g: null });
+  const page = await open(kofi);
+  await tab(page, 'Meals');
+  await lunch(page, 'Eggs and rice');
+  await picture(page);
+  await expect(page.getByRole('button', { name: /^Estimate from/ })).toHaveCount(0);
+  await away(page);
+  await tap(page, 'Your own meals and foods');
+  await tap(page, 'Add a meal');
+  await expect(page.getByRole('button', { name: 'Start from scratch' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start from a picture' })).toHaveCount(0);
+});

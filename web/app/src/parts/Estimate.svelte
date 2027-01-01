@@ -1,0 +1,45 @@
+<script lang="ts">
+  // What is on the picture of a meal, and how much. They change the amounts, and the figures of the log follow.
+  import { correct, estimate, looker, lookOn, lookUnasked, totals, type Look } from '../core/estimates.svelte';
+  import { lower } from '../core/words';
+  import Icon from './Icon.svelte';
+  import LookAsk from './LookAsk.svelte';
+  import NumInput from './NumInput.svelte';
+  // picture: the one they chose, or the one that was saved. add: takes a new one. filled: gets the figures.
+  let { look, name, has, picture, add, filled }: { look: Look; name: string; has: boolean; picture: () => Promise<Blob | null>; add: (event: Event & { currentTarget: HTMLInputElement }) => Promise<void>; filled: (figures: ReturnType<typeof totals>) => void } = $props();
+  let asking = $state(false), picker = $state<HTMLInputElement>(), box = $state<HTMLElement>();
+  const sum = $derived(totals(look));
+  const fill = () => filled(totals(look));
+  function go() {
+    look.wrong = '';
+    if (!name.trim()) { look.wrong = 'Say what it was first. The name makes the estimate a lot better.'; box?.closest('form')?.querySelector<HTMLElement>('[data-field="name"]')?.focus(); return; }
+    if (lookUnasked()) { asking = true; return; }
+    if (has) run(); else picker?.click();
+  }
+  async function run() {
+    const photo = await picture().catch(() => null);
+    if (!photo) { look.wrong = "The picture couldn't be read. Add it again."; return; }
+    if (await estimate(look, name, photo)) fill();
+  }
+  async function chosen(event: Event & { currentTarget: HTMLInputElement }) { await add(event); if (has) run(); }
+  async function again() { if (look.said.trim() && await correct(look, name)) fill(); }
+  function drop(i: number) { look.foods!.splice(i, 1); fill(); if (!look.foods!.length) look.foods = null; }
+</script>
+
+{#if looker() && (lookOn() || lookUnasked())}<div bind:this={box} class="stack est" style="gap:12px">
+  <input bind:this={picker} type="file" accept="image/*" onchange={chosen} hidden aria-label="Picture to estimate from" />
+  {#if asking && lookUnasked()}<LookAsk yes={() => { asking = false; go(); }} />
+  {:else if look.busy === 'look'}<p role="status" class="note info">Looking at your picture. This takes about 10 seconds.</p>
+  {:else if !look.foods}<button type="button" onclick={go} class="btn soft"><Icon name="camera" />{has ? 'Estimate from the picture' : 'Estimate from a picture'}</button>
+  {:else}
+    <div><p class="b">What is in your picture</p><p class="sm muted">Check each amount. They often come out too low, rice most of all.</p></div>
+    <ul class="rule">{#each look.foods as f, i (f)}{const counts = $derived(f.parts.length > 0)}
+      <li class="own-row"><span class="own-what"><span class="b">{f.name}</span>{#if !counts || f.left_out.length}<br /><span class="sm muted">{counts ? `Not counted: ${f.left_out.join(', ')}` : "Not counted, we don't have its food values"}</span>{/if}</span>
+        <span class="own-much"><NumInput whole bind:value={f.now} oninput={() => queueMicrotask(fill)} aria-label="How much {lower(f.name)}, in grams" class="input" /><span class="sm muted">grams</span></span>
+        <button type="button" onclick={() => drop(i)} aria-label="Take out {lower(f.name)}" class="own-x"><Icon name="cross" /></button></li>{/each}</ul>
+    <p role="status" class="note info">About <b>{sum.kcal} kcal</b>, with {sum.protein} g of protein, {sum.carbs} g of carbs and {sum.fat} g of fat. It is an estimate, and it is filled in below.</p>
+    <div class="stack" style="gap:8px"><label class="field-l">Is something different?<input bind:value={look.said} maxlength="300" autocomplete="off" placeholder="One and a half eggs, for example" onkeydown={event => { if (event.key === 'Enter') { event.preventDefault(); again(); } }} class="input" /></label>
+      {#if look.questions.length}<div class="sm muted"><p>This would help most:</p><ul class="est-asks">{#each look.questions as q (q)}<li>{q}</li>{/each}</ul></div>{/if}
+      <button type="button" onclick={again} disabled={!look.said.trim() || !!look.busy} class="btn quiet">{look.busy ? 'Working it out' : 'Work it out again'}</button></div>
+  {/if}
+  {#if look.wrong}<p role="alert" class="err">{look.wrong}</p>{/if}</div>{/if}
