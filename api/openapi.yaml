@@ -213,6 +213,7 @@ paths:
                 voice: { type: boolean }
                 pair_exercises: { type: boolean }
                 cool_down: { type: boolean }
+                draw_with: { type: string, enum: ['no', gemini, openai], description: 'The `drawing_service` they agreed to, or `no`. Say what is sent and to whom before you ask.' }
                 countdowns: { $ref: '#/components/schemas/Countdowns' }
       responses:
         '200':
@@ -1602,16 +1603,53 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [photo]
+                required: [photo, drawn, drawing]
                 properties:
                   photo: { type: string, description: Changes with every new picture. }
+                  drawn: { type: boolean, description: 'A drawing takes the place of the picture, once there is one. True from the start for someone who agreed to drawings.' }
+                  drawing: { nullable: true, allOf: [{ $ref: '#/components/schemas/Drawing' }] }
         default: { $ref: '#/components/responses/Problem' }
     delete:
       tags: [Meals]
       operationId: removeMealPhoto
-      summary: Remove a picture
+      summary: Remove a picture, and the drawing made from it
       responses:
         '204': { description: 'Removed, or there was none' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/logs/{id}/drawing:
+    parameters:
+      - $ref: '#/components/parameters/LogID'
+    get:
+      tags: [Meals]
+      operationId: getMealDrawing
+      summary: The drawing made from the picture of a meal you had
+      description: As private as the picture. Send `If-None-Match` to skip the download.
+      responses:
+        '200': { description: 'The drawing, 560 by 560 with the plate touching the edges. Show it in a circle.', content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '304': { description: You already have it }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Meals]
+      operationId: showMealPicture
+      summary: Show the picture of a meal you had, or a drawing of it
+      description: |
+        The picture is always kept. A meal from the library has a drawing in the app, so nothing is made or sent for it. The same meal on another day uses the drawing it has, unless you send `again`.
+        A new one sends the picture and the name of the meal to the `drawing_service` of `GET /v1/me`. Refused with `drawings_off` unless `draw_with` is that service, and with `too_many_drawings` after 10 in a day or when everyone together had enough for the month.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ShowPicture' } } }
+      responses:
+        '200':
+          description: What shows now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photo, drawn, drawing]
+                properties:
+                  photo: { type: string }
+                  drawn: { type: boolean }
+                  drawing: { nullable: true, allOf: [{ $ref: '#/components/schemas/Drawing' }] }
         default: { $ref: '#/components/responses/Problem' }
   /v1/market:
     get:
@@ -1898,6 +1936,28 @@ paths:
       tags: [Meals]
       operationId: removeOwnMealPhoto
       summary: Remove the picture
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/kitchen/meals/{id}/drawing:
+    parameters: [{ $ref: '#/components/parameters/LogID' }]
+    get:
+      tags: [Meals]
+      operationId: getOwnMealDrawing
+      summary: The drawing made from the picture of a meal you added
+      description: As for a log. Everyone who shares the kitchen sees it.
+      responses:
+        '200': { description: 'The drawing, 560 by 560 with the plate touching the edges. Show it in a circle.', content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        '304': { description: You already have it }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Meals]
+      operationId: showOwnMealPicture
+      summary: Show the photo of a meal you added, or a drawing of it
+      description: As for a log. It changes for everyone who shares the kitchen.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ShowPicture' } } }
       responses:
         '200': { $ref: '#/components/responses/Meals' }
         default: { $ref: '#/components/responses/Problem' }
@@ -2381,7 +2441,7 @@ components:
         status: { type: integer }
         code:
           type: string
-          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, already_in_workout, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, too_few_meals, no_freezer, cut_short, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, too_many, in_a_meal, server_error]
+          enum: [bad_request, invalid, not_signed_in, wrong_login, wrong_password, cross_site, not_found, method_not_allowed, revision_conflict, workout_deleted, partner_not_available, already_linked, invite_not_found, own_invite, email_taken, not_allowed, too_many_invites, not_shared, nothing_to_answer, nothing_to_undo, exercise_hidden, already_in_workout, nothing_instead, no_plan, too_many_tries, too_large, reminders_off, reminder_not_sent, health_question, clinician_only, check_in_changed, nothing_else, too_few_meals, no_freezer, cut_short, already_shared, id_taken, already_added, already_asked, request_changed, too_many_pictures, drawings_off, too_many_drawings, too_many, in_a_meal, server_error]
         title: { type: string }
         fields:
           type: array
@@ -2393,9 +2453,23 @@ components:
               field: { type: string, example: 'exercises[0].sets[1].reps' }
               message: { type: string }
         current: { allOf: [{ $ref: '#/components/schemas/Workout' }], description: 'The saved workout, for `revision_conflict`.' }
+    Drawing:
+      type: object
+      description: 'A drawing of a meal in the style of the app, made from a picture by another service. That takes about a minute, also when the app is closed. Ask for the logs again until it isn''t `waiting`.'
+      required: [state, tag]
+      properties:
+        state: { type: string, enum: [waiting, ready, failed] }
+        tag: { type: string, nullable: true, description: Changes with every new drawing. Null until it is ready. }
+    ShowPicture:
+      type: object
+      required: [show]
+      additionalProperties: false
+      properties:
+        show: { type: string, enum: [photo, drawing] }
+        again: { type: boolean, description: 'With `drawing`: make a new one, also when there is one.' }
     User:
       type: object
-      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite, can_review]
+      required: [id, name, email, timezone, experience, warm_up, follow_along, voice, pair_exercises, cool_down, countdowns, set_up, can_invite, can_review, draw_with, drawing_service]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         name: { type: string }
@@ -2411,6 +2485,8 @@ components:
         set_up: { type: boolean, description: False for a new account until it has its first workouts. Ask for equipment and make a plan first. }
         can_invite: { type: boolean, description: May make links for new accounts. }
         can_review: { type: boolean, description: Checks what people ask to add for everyone. }
+        drawing_service: { type: string, enum: [gemini, openai], nullable: true, description: 'The service that draws pictures of meals for them. Null: they can''t have drawings, so don''t offer them.' }
+        draw_with: { type: string, enum: ['no', gemini, openai], nullable: true, description: 'The service they agreed to send their pictures to. Null until they answer. When it is another one than `drawing_service`, nothing is sent and they have to be asked again, unless it is `no`.' }
     AccountInvite:
       type: object
       required: [id, label, expires_at, used_at, places, joined]
@@ -3303,7 +3379,7 @@ components:
         fat_g: { type: integer, nullable: true, minimum: 0, maximum: 500 }
     MealLog:
       type: object
-      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, skipped, eaten_at, plate, with, share_photo, partner_first]
+      required: [id, date, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, photo, skipped, eaten_at, plate, with, share_photo, partner_first, drawn, drawing]
       properties:
         id: { $ref: '#/components/schemas/ID' }
         date: { type: string, format: date }
@@ -3323,6 +3399,8 @@ components:
         plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
         with: { type: string, nullable: true, description: The name of the partner you had it with. }
         share_photo: { type: boolean, description: That partner may see the picture. }
+        drawn: { type: boolean, description: 'A drawing takes the place of the picture, once there is one. For a meal in the library that is its own drawing in the app.' }
+        drawing: { nullable: true, allOf: [{ $ref: '#/components/schemas/Drawing' }] }
         partner_first: { type: boolean, description: "It answered your partner's `offer`, so they aren't asked about it." }
     Meals:
       type: object
@@ -3489,11 +3567,13 @@ components:
               type: array
               items:
                 type: object
-                required: [meal, typed, photo, request]
+                required: [meal, typed, photo, drawn, drawing, request]
                 properties:
                   meal: { $ref: '#/components/schemas/Meal' }
                   typed: { $ref: '#/components/schemas/OwnMeal' }
                   photo: { type: string, nullable: true, description: Changes with every new picture. }
+                  drawn: { type: boolean }
+                  drawing: { nullable: true, allOf: [{ $ref: '#/components/schemas/Drawing' }] }
                   request: { $ref: '#/components/schemas/ShareRequest' }
     ShareRequest:
       type: object

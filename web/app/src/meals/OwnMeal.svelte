@@ -1,11 +1,15 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { everyones, foodOf, library, lookFor, mealOf, potUnit, sideOf, type Size } from '../core/food.svelte';
+  import { everyones, foodOf, library, lookFor, mealOf, ownThings, potUnit, sideOf, type Size } from '../core/food.svelte';
   import { changing, dayName, numbers, shared } from '../core/meals.svelte';
+  import { drawer, drawOn, drawUnasked } from '../core/drawings.svelte';
   import { data } from '../core/store.svelte';
+  import { useMeals } from '../core/sync.svelte';
   import { lower, plural } from '../core/words';
   import Choice from '../parts/Choice.svelte';
   import Dish from '../parts/Dish.svelte';
+  import DrawAsk from '../parts/DrawAsk.svelte';
+  import DrawChoice from '../parts/DrawChoice.svelte';
   import FoodPic from '../parts/FoodPic.svelte';
   import Icon from '../parts/Icon.svelte';
   import Number from '../parts/Number.svelte';
@@ -26,6 +30,7 @@
   const ours = $derived((everyones()?.meals || []).filter(m => !m.shared));
   const words = $derived(typed.toLowerCase().split(/\s+/).filter(Boolean)), name = $derived(typed.trim().replace(/\s+/g, ' '));
   const hits = $derived(words.length ? (check ? everyones() : library())!.foods.filter(f => words.every(w => f.name.toLowerCase().includes(w)) && !d.foods.some(x => x.food === f.id)).slice(0, 6) : []);
+  const kept = $derived(check ? undefined : ownThings().meals.find(x => x.meal.id === p.id));
   const unitOf = (id: string) => potUnit(foodOf(id))?.[1] || '';
   async function more() { p.brief = false; await tick(); const el = document.querySelector<HTMLElement>('#own [data-field="steps"]'); el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: 'center' }); }
   const add = (food: string) => { typed = ''; takeFood(p, food); };
@@ -97,8 +102,9 @@
       <div class="own-part grow">{#if !check}<label class="btn quiet file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} data-field="picture" />{d.url ? 'Change the photo' : 'Use a photo'}</label>{/if}
         {#if d.url}<button type="button" onclick={() => dropPicture(p)} class="btn quiet">Remove the photo</button>{:else}<button type="button" onclick={() => { drawings = !drawings; }} aria-expanded={drawings} class="btn quiet">{drawings ? 'Close the drawings' : 'Choose a drawing'}</button>{/if}</div></div>
     {@render err('picture')}
+    {#if d.picture && drawUnasked()}<DrawAsk />{:else if d.picture && drawOn()}<p class="note info">After you save, your meal gets a drawing. You keep your photo.</p>{:else if kept && d.picture === undefined}<DrawChoice of={kept} path="/v1/kitchen/meals/{p.id}" took={useMeals} />{/if}
     {#if drawings && !d.url}<div class="own-looks" role="group" aria-label="Drawings">{#each ours as m (m.id)}<button type="button" onclick={() => { d.look = m.id; }} aria-pressed={m.id === look} aria-label={m.short_name}><Dish id={m.id} later /></button>{/each}</div>{/if}
-    <p class="sm muted">{d.url ? `Only ${forWhom()} can see your photo.` : d.look ? 'This is the drawing you chose.' : look === 'plain' ? 'Without one, the app picks the closest drawing by what is in the pot.' : 'We picked the closest drawing.'}</p></section>
+    <p class="sm muted">{d.url ? `Only ${forWhom()} can see your photo.${drawOn() ? ` ${drawer()!.name} gets it if it draws the meal.` : ''}` : d.look ? 'This is the drawing you chose.' : look === 'plain' ? 'Without one, the app picks the closest drawing by what is in the pot.' : 'We picked the closest drawing.'}</p></section>
   {@render values()}
   {#if old && !check}{@render place()}{/if}
   {#if !(d.instead && d.planned && old)}<TickRow name="Let the app put it in {check ? "everyone's" : shared() ? 'our' : 'my'} weeks" about={d.planned ? '' : 'It only comes up when someone chooses it'} on={d.planned} toggle={() => { d.planned = !d.planned; }} />{/if}

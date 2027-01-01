@@ -31,6 +31,8 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **Had together.** Someone can say their partner had a meal too. The partner is asked, and nothing goes in their day until they add it, with their own amount. They see the name and the time of that one meal, and its picture only if the other person shows it. Never how much they had, or any figures, unless the two ate from one plate. The question goes when they answer, when the entry changes back or is deleted, when the link ends, or after a week.
 
+**Drawings.** A photo of a meal can show as a drawing in the style of the app, for people who have this and said yes. A meal from the library uses the drawing it has. Another meal is drawn once from its photo and name, and the same meal uses that again. The photo is kept, and the person chooses which one shows. Someone else sees a drawing only where they may see its photo, and it goes when the last photo that uses it goes. It says nothing about figures: the service can add or change a food on the plate.
+
 **One plate for two.** For a meal that was typed in, someone can enter the whole plate and say which part was theirs: a third, half or two thirds. That part goes in their day. The rest is filled in for their partner, who can change it before saving. It is off until someone turns it on, and the server sends no figures to a partner with a yes to the health question or with hidden calories.
 
 **No pressure.** Diet apps are linked with eating disorder symptoms, though not shown to cause them [16]. So there are no streaks or praise for eating less, figures can be hidden, and very low logs get a kind word instead of a well done.

@@ -157,7 +157,7 @@ func (s *server) startLogin(w http.ResponseWriter, r *http.Request, u store.User
 		Token   string    `json:"token,omitempty"`
 		Expires time.Time `json:"expires_at"`
 		User    userReply `json:"user"`
-	}{token, expires, replyUser(u)}
+	}{token, expires, s.replyUser(u)}
 	if useCookie {
 		out.Token = ""
 		s.setCookie(w, token, loginLasts)

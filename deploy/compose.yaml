@@ -10,6 +10,10 @@ services:
       FITPLATE_HTTPS: "1"
       FITPLATE_BEHIND_PROXY: "1"
       FITPLATE_CONTACT: ${FITPLATE_CONTACT:-}
+      PICTURE_SERVICE: ${PICTURE_SERVICE:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PICTURES_A_MONTH: ${PICTURES_A_MONTH:-}
     ports: ["127.0.0.1:${FITPLATE_PORT:-8080}:8080"] # only from the server itself
     volumes: [data:/data]
     logging: &logs

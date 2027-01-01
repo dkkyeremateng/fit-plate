@@ -6,7 +6,7 @@ import { toast } from './ui.svelte';
 import { fetchReview } from './review.svelte';
 import { everyones, fetchFood } from './food.svelte';
 import { dropPicture, isPicture, pictureOf, placeOf } from './photos';
-import type { Market, MarketTick, MealLog, Meals } from './types';
+import type { Market, MarketTick, MealLog, Meals, Pictured } from './types';
 import type { RecoveryDay } from './recovery.svelte';
 
 let after = () => {};
@@ -55,6 +55,7 @@ async function run() {
     if (!still()) return;
     failed(error);
   }
+  lookForDrawings();
   after();
 }
 
@@ -200,12 +201,16 @@ async function sendLog(id: string, still: () => boolean) {
   if (data.held[`meals/${id}`]) return;
   try {
     if (log) {
-      const { id: _, photo, partner_first, with: who, ...body } = $state.snapshot(log);
+      const { id: _, photo, drawn, drawing, partner_first, with: who, ...body } = $state.snapshot(log);
       await call('PUT', `/v1/meals/logs/${id}`, { ...body, ...(who !== undefined && { with_partner: !!who }) });
       if (log.offer && data.notes?.meals) data.notes.meals = data.notes.meals.filter(o => o.id !== log.offer);
       if (log.offer && data.notes?.corrections) data.notes.corrections = data.notes.corrections.filter(c => c.id !== log.offer);
     } else await call('DELETE', `/v1/meals/logs/${id}`);
-    if (still() && data.meals) data.meals.logs = putLog(data.meals.logs, id, log && { ...log, offer: undefined, photo: data.meals.logs.find(l => l.id === id)?.photo ?? null });
+    if (still() && data.meals) {
+      const was = data.meals.logs.find(l => l.id === id);
+      data.meals.logs = putLog(data.meals.logs, id, log && { ...log, offer: undefined, photo: was?.photo ?? null, drawn: was?.drawn, drawing: was?.drawing });
+      sends++;
+    }
   } catch (error: any) {
     if (error.later || error.status === 401 || !still()) throw error;
     if (log && data.mealLogs[id] === log) return hold(`meals/${id}`, error);
@@ -219,14 +224,15 @@ async function sendLog(id: string, still: () => boolean) {
 async function sendPicture(id: string, still: () => boolean) {
   const what = data.mealPics[id], path = `/v1/meals/logs/${id}/photo`, place = placeOf(id, what);
   if (data.mealLogs[id]) return; // its meal goes first
-  let photo: string | null = null, picture: Blob | null = null;
+  let now: Pictured = { photo: null, drawn: false, drawing: null }, picture: Blob | null = null;
   // One this phone can't read now is tried again next time, and holds nothing else up.
   try { if (isPicture(what)) picture = await pictureOf(place); } catch (error) { return console.warn('A picture could not be read', error); }
   try {
-    if (picture) ({ photo } = await call('PUT', path, picture)); else if (what === 'remove') await call('DELETE', path);
+    if (picture) now = await call('PUT', path, picture); else if (what === 'remove') await call('DELETE', path);
     if (!still()) return;
     const log = data.meals?.logs.find(l => l.id === id);
-    if (log) log.photo = photo;
+    if (log) Object.assign(log, now);
+    sends++;
   } catch (error: any) {
     if (error.later || error.status === 401 || !still()) throw error;
     toast(why(error));
@@ -242,12 +248,29 @@ function catchUp({ sizes, own }: Meals) {
   const known = new Set([...(everyones()?.meals || []), ...(own?.meals.map(x => x.meal) || [])].map(m => m.id)), sized = Object.keys(sizes);
   if (sized.length !== known.size || sized.some(id => !known.has(id))) fetchFood().catch(error => console.warn('The newest recipes come later', error));
 }
+// Looks now and then if the drawings that are being made are ready, while the app is open.
+let sends = 0, looking = 0, looks = 0; // sends: logs and pictures, so an answer from before one never takes its place
+export function lookForDrawings() {
+  if (looking || document.hidden) return;
+  if (![...(data.meals?.logs || []), ...(data.meals?.own?.meals || [])].some(x => x.drawing?.state === 'waiting')) { looks = 0; return; }
+  looking = setTimeout(async () => {
+    const id = data.me?.id, turn = mealTurn, sent = sends;
+    looks++;
+    try {
+      const answer = await call('GET', '/v1/meals');
+      if (id && data.me?.id === id && mealTurn === turn && sends === sent) { data.meals = answer; catchUp(answer); saveCopies(); }
+    } catch (error) { console.warn('The drawings show later', error); }
+    looking = 0;
+    lookForDrawings();
+  }, looks < 12 ? 10e3 : 60e3);
+}
 let mealTurn = 0; // counts them, so an answer that was asked for earlier never takes the place of a newer one
 export function useMeals(answer: Meals) {
   mealTurn++;
   data.meals = answer;
   catchUp(answer);
   saveCopies();
+  lookForDrawings();
   market('GET').catch(() => { data.stale = true; }); // the list follows the plan
 }
 
@@ -374,7 +397,7 @@ export async function refresh(force?: boolean): Promise<void> {
 
 addEventListener('online', () => { wait = 0; refresh(true); });
 addEventListener('offline', () => { sub.online = false; after(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && data.me) { wait = 0; refresh(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && data.me) { wait = 0; refresh(); lookForDrawings(); } });
 
 /* Your own settings. They work straight away and are sent when there is a connection. */
 export function changeMe(patch: Record<string, any>) {

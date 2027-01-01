@@ -58,8 +58,8 @@ type Table struct {
 	Shared  *meals.Library // what everyone has
 	Library *meals.Library // and what they added
 	Own     meals.Own
-	Photos  map[string]string // own meal to the tag of its picture
-	Asks    map[string]Ask    // own food or meal to the last time someone here asked to add it for everyone
+	Photos  map[string]Picture // of the own meals that have one
+	Asks    map[string]Ask     // own food or meal to the last time someone here asked to add it for everyone
 	Me      FoodProfile
 	Partner *FoodProfile // only in a shared kitchen
 	Today   string
@@ -730,28 +730,32 @@ type MealLog struct {
 	With         *string // the name of the partner they had it with, or nil
 	SharePhoto   bool    // that partner may see the picture
 	PartnerFirst bool    // the partner logged it first, so they aren't asked about this one
+
+	Drawn   bool     // a drawing takes the place of the picture, once there is one
+	Drawing *Drawing // made from the picture, or nil
 }
 
-const logColumns = `l.id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, p.tag, skipped, eaten_at, share_photo, with_answered = 2, plate,
+const logColumns = `l.id, logged_on, time_id, time_name, planned, meal_id, name, amount, kcal, protein_g, carbs_g, fat_g, p.tag, skipped, eaten_at, share_photo, with_answered = 2, plate, coalesce(p.drawn, 0), d.state, d.tag,
 	(SELECT u.name FROM partnerships k JOIN users u ON u.id = CASE k.user_a_id WHEN l.user_id THEN k.user_b_id ELSE k.user_a_id END WHERE k.id = l.with_link)`
 
 // MealLogs reads what someone ate from one day up to another, newest day first. Only ever for the person themselves.
 func (s *Store) MealLogs(ctx context.Context, userID, from, before string) ([]MealLog, error) {
-	return s.readLogs(ctx, "user_id = ? AND logged_on >= ? AND logged_on < ? ORDER BY logged_on DESC, updated_at, l.id", userID, from, before)
+	return s.readLogs(ctx, "l.user_id = ? AND logged_on >= ? AND logged_on < ? ORDER BY logged_on DESC, updated_at, l.id", userID, from, before)
 }
 
 func (s *Store) readLogs(ctx context.Context, where string, args ...any) ([]MealLog, error) {
 	list := []MealLog{}
 	return list, each(ctx, s.db, func(r *sql.Rows) error {
 		var l MealLog
-		var plate *string
-		err := r.Scan(&l.ID, &l.Date, &l.TimeID, &l.TimeName, &l.Planned, &l.MealID, &l.Name, &l.Amount, &l.Kcal, &l.Protein, &l.Carbs, &l.Fat, &l.Photo, &l.Skipped, &l.EatenAt, &l.SharePhoto, &l.PartnerFirst, &plate, &l.With)
+		var plate, state, tag *string
+		err := r.Scan(&l.ID, &l.Date, &l.TimeID, &l.TimeName, &l.Planned, &l.MealID, &l.Name, &l.Amount, &l.Kcal, &l.Protein, &l.Carbs, &l.Fat, &l.Photo, &l.Skipped, &l.EatenAt, &l.SharePhoto, &l.PartnerFirst, &plate, &l.Drawn, &state, &tag, &l.With)
+		l.Drawing = drawingOf(state, tag)
 		if err == nil {
 			l.Plate, err = readPlate(plate)
 		}
 		list = append(list, l)
 		return err
-	}, "SELECT "+logColumns+" FROM meal_logs l LEFT JOIN meal_photos p ON p.log_id = l.id WHERE "+where, args...)
+	}, "SELECT "+logColumns+" FROM meal_logs l LEFT JOIN meal_photos p ON p.log_id = l.id LEFT JOIN drawings d ON d.id = p.drawing_id WHERE "+where, args...)
 }
 
 // HadBefore lists what someone had from one day up to another that wasn't planned, each thing once with the newest log of it.
@@ -833,7 +837,7 @@ func (s *Store) SetMealPhoto(ctx context.Context, userID, id string, jpeg []byte
 			return ErrTaken
 		}
 		tag = uuid.NewString()
-		_, err := tx.ExecContext(ctx, "INSERT INTO meal_photos (log_id, jpeg, tag) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET jpeg = excluded.jpeg, tag = excluded.tag", id, jpeg, tag)
+		_, err := tx.ExecContext(ctx, "INSERT INTO meal_photos (log_id, jpeg, tag) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET jpeg = excluded.jpeg, tag = excluded.tag, drawn = 0, drawing_id = NULL", id, jpeg, tag)
 		return err
 	})
 }

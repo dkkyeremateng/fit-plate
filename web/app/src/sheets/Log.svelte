@@ -74,18 +74,23 @@
 </script>
 
 <script lang="ts">
-  import { library } from '../core/food.svelte';
-  import { AMOUNTS, clockWords, hadLately, logTitle, removeLog, saveLog, settings } from '../core/meals.svelte';
+  import { drawer, drawOn, drawUnasked } from '../core/drawings.svelte';
+  import { hasArt, library } from '../core/food.svelte';
+  import { AMOUNTS, clockWords, everyLog, hadLately, logTitle, removeLog, saveLog, settings } from '../core/meals.svelte';
   import { niceDay } from '../core/store.svelte';
   import { listWords } from '../core/words';
   import Choice from '../parts/Choice.svelte';
   import Radio from '../parts/Radio.svelte';
   import SwitchRow from '../parts/SwitchRow.svelte';
   import NumInput from '../parts/NumInput.svelte';
+  import DrawAsk from '../parts/DrawAsk.svelte';
+  import LogDraw from '../parts/LogDraw.svelte';
   import LogPic from '../parts/LogPic.svelte';
   const d = $derived(open.now), quiet = $derived(!numbers()), first = $derived(!!d && (!!d.offer || !!d.old?.partner_first)); // first: they logged it before you
   // Only a meal that was typed in: one from the list has a portion for each of you already.
   const typed = $derived(!!d && d.what === 'other' && !d.meal_id), split = $derived(!!d && typed && d.together && d.shared && !first);
+  // Its drawing: the one the app has, or one made from a new picture after they save.
+  const ours = $derived(!!d && hasArt(d.what === 'plan' ? d.plan?.meal_id : d.meal_id)), kept = $derived(d?.old && d.picture === undefined ? everyLog().find(l => l.id === d.old!.id) : undefined);
   const PARTS: [SharedPlate['part'], string][] = [['third', 'A third'], ['half', 'Half'], ['two_thirds', 'Two thirds']];
   const mine = $derived(d ? ([[d.kcal, ' kcal'], [d.protein, ' g protein'], [d.carbs, ' g carbs'], [d.fat, ' g fat']] as [number | null, string][]).filter(([n]) => n !== null).map(([n, unit]) => Math.round(Math.round(n!) * PART[d.share]) + unit) : []);
   const list = $derived([...library()!.meals].sort((a, b) => a.short_name.localeCompare(b.short_name)));
@@ -155,7 +160,7 @@
     const log: MealLog = { id: d.old?.id || newID(), date: d.date, time_id: d.time_id, time_name: d.time_name, planned: d.what === 'plan', meal_id: whole.meal_id, name: whole.name, amount,
       kcal: had(all.kcal), protein_g: had(all.protein_g), carbs_g: had(all.carbs_g), fat_g: had(all.fat_g), plate, photo: d.old?.photo ?? null,
       eaten_at: eaten,
-      with: d.together && d.who || null, share_photo: d.together && d.show, partner_first: d.old?.partner_first || !!d.offer, ...(answers && { offer: answers }) };
+      drawn: d.old?.drawn, drawing: d.old?.drawing, with: d.together && d.who || null, share_photo: d.together && d.show, partner_first: d.old?.partner_first || !!d.offer, ...(answers && { offer: answers }) };
     try { await saveLog(log, $state.snapshot(d.picture) as Blob | null | undefined); } catch (error) {
       console.error('A meal could not be kept', error);
       Object.assign(d, { busy: false, wrong: "The picture couldn't be kept on this phone. Remove it to save the meal without one." });
@@ -196,8 +201,10 @@
   <section class="slab"><h3>Picture</h3>
     {#if d.url}<img src={d.url} alt="What you had" class="log-photo" />{/if}
     <div class={{ pair: !!d.url }}><label class="btn {d.url ? 'quiet' : 'soft'} file"><input type="file" accept="image/*" onchange={add} disabled={d.loading} />{d.loading ? 'Getting it ready' : d.url ? 'Change picture' : 'Add a picture'}</label>{#if d.url}<button type="button" onclick={drop} class="btn quiet">Remove picture</button>{/if}</div>
+    {#if d.picture && !ours && drawUnasked()}<DrawAsk />{:else if d.picture && drawOn()}<p class="note info">{ours ? 'Our drawing of this meal shows in your day. You can change that to your photo.' : 'After you save, your meal gets a drawing. You keep your photo.'}</p>{/if}
+    {#if kept?.photo}<LogDraw log={kept} />{/if}
     {#if d.url && d.together && !first}<SwitchRow name="Show {d.who} this picture" about="They can keep it with their own entry." on={d.show} toggle={() => { d.show = !d.show; }} />{/if}
-    <p class="sm muted">Optional. Only you can see your pictures{d.together && !first ? ', unless you show one here' : ''}, and they come with you to a new phone. The app doesn't guess calories from them.</p></section>{/if}
+    <p class="sm muted">Optional. Only you can see your pictures{d.together && !first ? ', unless you show one here' : ''}, and they come with you to a new phone.{drawOn() ? ` ${drawer()!.name} gets the ones it draws.` : ''} The app doesn't guess calories from them.</p></section>{/if}
   <p role="alert" class="err">{d.wrong}</p>
   <button type="submit" disabled={d.busy || d.loading} class="btn big">{d.old ? 'Save changes' : 'Save'}</button>
   {#if d.old}<button type="button" onclick={remove} class="btn danger">Delete this entry</button>{/if}

@@ -1,13 +1,13 @@
 // Your meals: what is planned, what you had, and your eating hours. The API plans and sizes them, this only shows them.
 import { call, why } from './api';
-import { avoidOf, foodOf, library, mealOf, nameOf, type Meal, type MealTime, type Size } from './food.svelte';
+import { avoidOf, foodOf, hasArt, library, mealOf, nameOf, type Meal, type MealTime, type Size } from './food.svelte';
 import { dropPicture, isPicture, keepPicture, pictureOf, placeOf } from './photos';
 import { newID } from './session.svelte';
-import { addDays, data, dayWords, niceDay, now, save, today, weekOf } from './store.svelte';
+import { addDays, data, dayWords, niceDay, now, save, saveCopies, today, weekOf } from './store.svelte';
 import { DAY_NAMES, trend, myDays } from './progress.svelte';
-import { putLog, syncSoon, useMeals } from './sync.svelte';
+import { lookForDrawings, putLog, syncSoon, useMeals } from './sync.svelte';
 import { openTab, toast } from './ui.svelte';
-import type { MealLog, Meals, Misfit, Planned, Plate } from './types';
+import type { MealLog, Meals, Misfit, Pictured, Planned, Plate } from './types';
 import { listWords, lower, plural } from './words';
 
 export const ready = () => !!data.meals && !!library();
@@ -68,6 +68,19 @@ const pictures = $state<Record<string, string>>({}); // of logs whose picture st
 export function pictureUrl(log: MealLog) {
   if (data.mealPics[log.id] === 'remove') return '';
   return pictures[log.id] || (log.photo ? `/v1/meals/logs/${log.id}/photo?v=${log.photo}` : '');
+}
+// What shows for a log: a drawing in the place of the picture, once there is one. Empty for the drawing the app has of a meal.
+export function seenUrl(log: MealLog) {
+  if (!log.drawn || !log.photo || data.mealPics[log.id]) return pictureUrl(log);
+  if (hasArt(log.meal_id)) return '';
+  return log.drawing?.state === 'ready' ? `/v1/meals/logs/${log.id}/drawing?v=${log.drawing.tag}` : pictureUrl(log);
+}
+export const showsPhoto = (log: MealLog) => !log.skipped && !!pictureUrl(log) && seenUrl(log) === pictureUrl(log);
+// What the API says about the picture of a log.
+export function setPicture(id: string, { photo, drawn, drawing }: Pictured) {
+  for (const list of [data.meals?.logs || [], older.logs]) { const log = list.find(l => l.id === id); if (log) Object.assign(log, { photo, drawn, drawing }); }
+  saveCopies();
+  lookForDrawings();
 }
 export async function readPictures() {
   for (const [id, what] of Object.entries(data.mealPics)) {

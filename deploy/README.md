@@ -68,6 +68,18 @@ docker run --rm -v fitplate_data:/data -v "$PWD/copies:/copies:ro" busybox sh -c
 docker compose up -d --wait
 ```
 
+## Drawings of meals
+
+Off until there is a key. Make one with the service itself, with a spending limit there, and put it in `.env` on the server as `GEMINI_API_KEY` (or `OPENAI_API_KEY`, with `PICTURE_SERVICE=openai`). Never send it in a message or keep it in the code. Then, in the same folder:
+
+```sh
+docker compose up -d
+docker compose exec api /fitplate user drawings on ama@example.com
+```
+
+The first account and its partner have it already. To stop it for everyone, empty the key and run `docker compose up -d` again. The drawings that were made stay.
+Read the terms of the service before you give it to other people. They say who may use it, and how long it keeps a picture.
+
 ## Backups
 
 With `backup` in `COMPOSE_PROFILES`, every change is copied to your storage within seconds and kept for 30 days. For Cloudflare R2, the region is `auto`.

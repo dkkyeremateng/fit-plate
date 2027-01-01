@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"fitplate/internal/draw"
 	"fitplate/internal/store"
 	"fitplate/internal/training"
 )
@@ -30,6 +31,8 @@ type userReply struct {
 	SetUp      bool            `json:"set_up"`
 	CanInvite  bool            `json:"can_invite"`
 	CanReview  bool            `json:"can_review"`
+	DrawWith   *string         `json:"draw_with"`
+	Drawer     *string         `json:"drawing_service"`
 }
 
 // countdowns are the ones people can change, and how short and long each can be in seconds.
@@ -38,8 +41,8 @@ var countdowns = []struct {
 	least, most int
 }{{"rest", 10, 300}, {"swap", 5, 120}, {"plates", 0, 180}, {"start", 10, 180}, {"warm_up", 5, 30}, {"side", 5, 60}, {"rep", 0, 5}, {"pair", 5, 120}}
 
-func replyUser(u store.User) userReply {
-	out := userReply{u.ID, u.Name, u.Email, u.Timezone, experiences[u.Experience], u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, map[string]*int{}, u.SetUp, u.CanInvite, u.CanReview}
+func (s *server) replyUser(u store.User) userReply {
+	out := userReply{u.ID, u.Name, u.Email, u.Timezone, experiences[u.Experience], u.WarmUp, u.FollowAlong, u.Voice, u.PairExercises, u.CoolDown, map[string]*int{}, u.SetUp, u.CanInvite, u.CanReview, u.DrawWith, s.drawingService(u)}
 	for _, c := range countdowns {
 		out.Countdowns[c.name] = nil
 		if sec, ok := u.Countdowns[c.name]; ok {
@@ -50,7 +53,7 @@ func replyUser(u store.User) userReply {
 }
 
 func (s *server) getMe(w http.ResponseWriter, _ *http.Request, u store.User) error {
-	return reply(w, replyUser(u))
+	return reply(w, s.replyUser(u))
 }
 
 // CheckName tidies a name and says what is wrong with it, or nothing.
@@ -80,6 +83,7 @@ func (s *server) updateMe(w http.ResponseWriter, r *http.Request, u store.User) 
 		Voice      *bool           `json:"voice"`
 		Pair       *bool           `json:"pair_exercises"`
 		CoolDown   *bool           `json:"cool_down"`
+		DrawWith   *string         `json:"draw_with"`
 		Countdowns map[string]*int `json:"countdowns"`
 	}
 	if err := read(r, &in); err != nil {
@@ -121,6 +125,11 @@ func (s *server) updateMe(w http.ResponseWriter, r *http.Request, u store.User) 
 		if in.CoolDown != nil {
 			u.CoolDown = *in.CoolDown
 		}
+		if in.DrawWith != nil {
+			if u.DrawWith = in.DrawWith; *in.DrawWith != store.NoDrawings && !slices.Contains(draw.Services, *in.DrawWith) {
+				check("draw_with", "Use the picture service they agreed to, or no.")
+			}
+		}
 		for _, c := range countdowns {
 			sec, sent := in.Countdowns[c.name]
 			delete(in.Countdowns, c.name)
@@ -145,7 +154,7 @@ func (s *server) updateMe(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
-	return reply(w, replyUser(u))
+	return reply(w, s.replyUser(u))
 }
 
 type plateJSON struct {

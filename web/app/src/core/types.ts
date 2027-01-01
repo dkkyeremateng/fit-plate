@@ -61,8 +61,10 @@ export interface Pot { meal_id: string; cook_on: string; scale: number; uses: Us
 // with: the partner you had it with. partner_first: they logged it before you, so they aren't asked. offer: their log that this one answers, until it is sent.
 // skipped: they didn't have it, and every figure is 0.
 // Everything after `photo` is missing in what a phone kept from before it was there.
-export interface MealLog { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null;
+export interface MealLog extends Pictured { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null;
   fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean; eaten_at?: number | null } // eaten_at: minutes after midnight, when someone who fasts said so
+// A photo, and the drawing made from it. drawn: the drawing takes its place, once there is one.
+export interface Pictured { photo?: string | null; drawn?: boolean; drawing?: { state: 'waiting' | 'ready' | 'failed'; tag: string | null } | null }
 export interface MealSettings {
   health_condition: boolean | null; sex: string | null; birth_year: number | null; height_cm: number | null; activity: string | null; weight_goal: string; kcal_target: number | null; kcal_by_hand: boolean; kcal_floor: number;
   hide_kcal: boolean; eating_plans: string[]; avoid: string[]; meal_times: MealTime[]; hours: Record<string, number>; fast_hours: number | null; eating_from: number | null;
@@ -88,7 +90,7 @@ export interface TypedFood {
 export interface TypedMeal { name: string; suits: Size; serves: number; foods: Amount[]; side?: string; steps: string[]; minutes: number; planned: boolean; look?: string; ahead?: number; from?: string; instead?: boolean } // from: the meal it started from. instead: and the app plans it where it would plan that one
 // The last time someone here asked to add it for everyone.
 export interface Asked { state: 'waiting' | 'added' | 'refused' | 'removed'; mine: boolean; asked_on: string; answered_on: string | null; reason: string | null }
-export interface Own { foods: { food: Food; typed: TypedFood; request?: Asked | null }[]; meals: { meal: Meal; typed: TypedMeal; photo: string | null; request?: Asked | null }[] }
+export interface Own { foods: { food: Food; typed: TypedFood; request?: Asked | null }[]; meals: { meal: Meal; typed: TypedMeal; photo: string | null; drawn?: boolean; drawing?: Pictured['drawing']; request?: Asked | null }[] }
 // For the people who check: what waits, the last answers, and what everyone has.
 export interface Alike { id: string; name: string }
 export interface CheckFood { food: Food; typed: TypedFood; alike: Alike[] }

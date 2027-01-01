@@ -13,13 +13,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// readOwn reads what a kitchen added, oldest first, and the tags of the pictures.
-func readOwn(ctx context.Context, q querier, kitchen string) (own meals.Own, photos map[string]string, err error) {
-	photos = map[string]string{}
+// readOwn reads what a kitchen added, oldest first, and what is known of the pictures.
+func readOwn(ctx context.Context, q querier, kitchen string) (own meals.Own, photos map[string]Picture, err error) {
+	photos = map[string]Picture{}
 	return own, photos, each(ctx, q, func(r *sql.Rows) error {
 		var id, kind, doc string
-		var tag *string
-		if err := r.Scan(&id, &kind, &doc, &tag); err != nil {
+		var tag, state, drawing *string
+		var drawn bool
+		if err := r.Scan(&id, &kind, &doc, &tag, &drawn, &state, &drawing); err != nil {
 			return err
 		}
 		if kind == "food" {
@@ -30,10 +31,10 @@ func readOwn(ctx context.Context, q querier, kitchen string) (own meals.Own, pho
 		m := &own.Meals[len(own.Meals)-1]
 		err := json.Unmarshal([]byte(doc), m)
 		if tag != nil {
-			photos[m.ID] = *tag
+			photos[m.ID] = Picture{*tag, drawn, drawingOf(state, drawing)}
 		}
 		return err
-	}, "SELECT o.id, kind, doc, tag FROM kitchen_own o LEFT JOIN kitchen_own_photos p ON p.kitchen_id = o.kitchen_id AND p.meal_id = o.id WHERE o.kitchen_id = ? ORDER BY added_at, o.id", kitchen)
+	}, "SELECT o.id, kind, doc, p.tag, coalesce(drawn, 0), d.state, d.tag FROM kitchen_own o LEFT JOIN kitchen_own_photos p ON p.kitchen_id = o.kitchen_id AND p.meal_id = o.id LEFT JOIN drawings d ON d.id = p.drawing_id WHERE o.kitchen_id = ? ORDER BY added_at, o.id", kitchen)
 }
 
 func (s *Store) saveOwn(ctx context.Context, tx *sql.Tx, kitchen, id, kind string, item any) error {
@@ -231,7 +232,7 @@ func (s *Store) SetOwnPhoto(ctx context.Context, userID, today, id string, jpeg 
 		if _, ok := t.OwnMeal(id); !ok {
 			return ErrNotFound
 		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO kitchen_own_photos (kitchen_id, meal_id, jpeg, tag) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET jpeg = excluded.jpeg, tag = excluded.tag", t.Kitchen, id, jpeg, uuid.NewString())
+		_, err := tx.ExecContext(ctx, "INSERT INTO kitchen_own_photos (kitchen_id, meal_id, jpeg, tag) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET jpeg = excluded.jpeg, tag = excluded.tag, drawn = 0, drawing_id = NULL", t.Kitchen, id, jpeg, uuid.NewString())
 		return err
 	}, nil, nil)
 }
@@ -250,7 +251,7 @@ func copyOwn(ctx context.Context, tx *sql.Tx, from, to string) error {
 		ON CONFLICT DO UPDATE SET doc = excluded.doc, updated_at = excluded.updated_at WHERE excluded.updated_at > updated_at`, to, from); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO kitchen_own_photos (kitchen_id, meal_id, jpeg, tag) SELECT ?, meal_id, jpeg, tag FROM kitchen_own_photos WHERE kitchen_id = ? ON CONFLICT DO NOTHING", to, from)
+	_, err := tx.ExecContext(ctx, "INSERT INTO kitchen_own_photos (kitchen_id, meal_id, jpeg, tag, drawn, drawing_id) SELECT ?, meal_id, jpeg, tag, drawn, drawing_id FROM kitchen_own_photos WHERE kitchen_id = ? ON CONFLICT DO NOTHING", to, from)
 	return err
 }
 

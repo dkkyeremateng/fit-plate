@@ -105,6 +105,13 @@ export function photoOf(id: string | null | undefined) {
   const mine = id && own.meals.find(x => x.meal.id === id);
   return mine && mine.photo ? `/v1/kitchen/meals/${id}/photo?v=${mine.photo}` : '';
 }
+// What shows for it: the drawing made from that photo, once there is one, or the photo itself.
+export function seenOf(id: string | null | undefined) {
+  const mine = id && own.meals.find(x => x.meal.id === id);
+  return mine && mine.photo && mine.drawn && mine.drawing?.state === 'ready' ? `/v1/kitchen/meals/${id}/drawing?v=${mine.drawing.tag}` : photoOf(id);
+}
+// A meal with a drawing of its own in the app.
+export const hasArt = (id: string | null | undefined) => { const meal = mealOf(id); return !!meal && !meal.own && lookOf(meal.id) !== 'plain'; };
 // A food that someone added: a food we know in its name, or the one it is most like. Otherwise a bag.
 const BAG = '<path d="M24 26h32l4 38H20z" fill="#D9B98C"/><path d="M24 26h32l1 9H23z" fill="#B98F5C"/><path d="M33 31v-6a7 7 0 0 1 14 0v6" fill="none" stroke="#7A5A33" stroke-width="3" stroke-linecap="round"/>';
 function artOf(id: string) {

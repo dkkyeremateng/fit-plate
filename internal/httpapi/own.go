@@ -29,10 +29,12 @@ type ownFoodReply struct {
 }
 
 type ownMealReply struct {
-	Meal  mealReply     `json:"meal"`
-	Typed meals.OwnMeal `json:"typed"`
-	Photo *string       `json:"photo"`
-	Ask   *askReply     `json:"request"`
+	Meal  mealReply      `json:"meal"`
+	Typed meals.OwnMeal  `json:"typed"`
+	Photo *string        `json:"photo"`
+	Drawn bool           `json:"drawn"`
+	Draw  *store.Drawing `json:"drawing"`
+	Ask   *askReply      `json:"request"`
 }
 
 func replyOwn(u store.User, t *store.Table) ownReply {
@@ -43,7 +45,8 @@ func replyOwn(u store.User, t *store.Table) ownReply {
 	}
 	for _, typed := range t.Own.Meals {
 		m, _ := t.Library.Find(typed.ID)
-		out.Meals = append(out.Meals, ownMealReply{mealReply{m, replyNutrition(m.Base())}, typed, orNil(t.Photos[typed.ID]), replyAsk(u, t, typed.ID)})
+		p := t.Photos[typed.ID]
+		out.Meals = append(out.Meals, ownMealReply{mealReply{m, replyNutrition(m.Base())}, typed, orNil(p.Tag), p.Drawn, p.Drawing, replyAsk(u, t, typed.ID)})
 	}
 	return out
 }
@@ -171,7 +174,16 @@ func (s *server) setOwnPhoto(w http.ResponseWriter, r *http.Request, u store.Use
 		t, err := s.store.SetOwnPhoto(r.Context(), u.ID, today, id, picture)
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, notFound("Save the meal before its picture.")
+		} else if err != nil {
+			return nil, err
 		}
+		err = s.drawNew(r, u, func(ask store.DrawAsk) (started bool, err error) {
+			now, started, err := s.store.DrawOwn(r.Context(), u.ID, today, id, ask)
+			if err == nil {
+				t = now
+			}
+			return started, err
+		})
 		return t, err
 	})
 }

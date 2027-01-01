@@ -1,8 +1,9 @@
 // What every test uses: its own server and database, a phone, and a way to put earlier workouts in.
 import { test as base, expect } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { createServer as createPainter } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,11 +24,25 @@ const freePort = () => new Promise((yes, no) => {
   const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => yes(port)); });
 });
 
-async function startServer() {
+// Stands in for the service that draws meals. It always sends one of our own drawings. `got` has what it was sent.
+async function startPainter() {
+  const painter = { got: [], wrong: false }, drawing = readFileSync(new URL('../internal/draw/style/2.jpg', import.meta.url)).toString('base64');
+  const service = createPainter((request, answer) => {
+    let sent = '';
+    request.on('data', part => { sent += part; }).on('end', () => {
+      painter.got.push(JSON.parse(sent));
+      if (painter.wrong) { answer.statusCode = 400; answer.end('{}'); } else answer.end(JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'image', mime_type: 'image/jpeg', data: drawing }] }] }));
+    });
+  });
+  await new Promise(yes => service.listen(0, '127.0.0.1', yes));
+  return Object.assign(painter, { env: { PICTURE_SERVICE: 'gemini', GEMINI_API_KEY: 'pretend', PICTURE_TEST_ADDR: `http://127.0.0.1:${service.address().port}` }, off: () => service.close() });
+}
+
+async function startServer(more = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'fitplate-')), db = join(folder, 'test.db'), port = await freePort(), url = `http://127.0.0.1:${port}`;
   copyFileSync(START, db);
   let log = '';
-  const child = spawn(PROGRAM, ['serve'], { env: { ...process.env, FITPLATE_DB: db, FITPLATE_ADDR: `127.0.0.1:${port}` } });
+  const child = spawn(PROGRAM, ['serve'], { env: { ...process.env, GEMINI_API_KEY: '', OPENAI_API_KEY: '', ...more, FITPLATE_DB: db, FITPLATE_ADDR: `127.0.0.1:${port}` } });
   child.stderr.on('data', words => { log += words; });
   const over = new Promise(yes => child.once('exit', yes));
   for (let tries = 0; ; tries++) {
@@ -77,9 +92,11 @@ function watchPage(page, wrong) {
 }
 
 export const test = base.extend({
-  server: async ({}, use) => {
-    const server = await startServer();
+  draws: [false, { option: true }], // test.use({ draws: true }) has a service that draws meals, as server.painter
+  server: async ({ draws }, use) => {
+    const painter = draws ? await startPainter() : null, server = Object.assign(await startServer(painter?.env), { painter });
     await use(server);
+    painter?.off();
     const problems = server.problems();
     await server.stop();
     expect(problems, 'problems in the log of the server').toEqual([]);

@@ -52,6 +52,9 @@ type mealLogReply struct {
 	With         *string      `json:"with"`
 	SharePhoto   bool         `json:"share_photo"`
 	PartnerFirst bool         `json:"partner_first"`
+
+	Drawn   bool           `json:"drawn"`
+	Drawing *store.Drawing `json:"drawing"`
 }
 
 func replyLogs(list []store.MealLog) []mealLogReply {
@@ -255,7 +258,7 @@ func (s *server) setMealPhoto(w http.ResponseWriter, r *http.Request, u store.Us
 	if err != nil {
 		return err
 	}
-	tag, err := s.store.SetMealPhoto(r.Context(), u.ID, id, picture, mostPhotos)
+	_, err = s.store.SetMealPhoto(r.Context(), u.ID, id, picture, mostPhotos)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return notFound("Save the meal before its picture.")
@@ -264,7 +267,10 @@ func (s *server) setMealPhoto(w http.ResponseWriter, r *http.Request, u store.Us
 	case err != nil:
 		return err
 	}
-	return reply(w, map[string]string{"photo": tag})
+	if err := s.drawNew(r, u, func(ask store.DrawAsk) (bool, error) { return s.store.DrawMeal(r.Context(), u.ID, id, ask) }); err != nil {
+		return err
+	}
+	return s.replyLogPicture(w, r, u, id)
 }
 
 func (s *server) removeMealPhoto(w http.ResponseWriter, r *http.Request, u store.User) error {

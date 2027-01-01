@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -21,6 +22,7 @@ import (
 
 	"golang.org/x/term"
 
+	"fitplate/internal/draw"
 	"fitplate/internal/httpapi"
 	"fitplate/internal/push"
 	"fitplate/internal/store"
@@ -33,6 +35,7 @@ const usage = `Usage:
   fitplate user password -email EMAIL                  set a new password and sign out every device
   fitplate user invites on|off EMAIL                   let someone make links for new accounts, or stop that
   fitplate user reviews on|off EMAIL                   let someone check what people ask to add for everyone, or stop that
+  fitplate user drawings on|off EMAIL                  let someone have their pictures of meals drawn, or stop that
   fitplate partner link [-log-for-each-other] EMAIL EMAIL
   fitplate partner unlink EMAIL
   fitplate backup FILE                                 copy the database while the API runs
@@ -44,6 +47,10 @@ Settings, from the environment:
   FITPLATE_HTTPS         set to 1 when people reach it over HTTPS
   FITPLATE_BEHIND_PROXY  set to 1 only behind a proxy that sets X-Forwarded-For
   FITPLATE_CONTACT       where Apple, Google or Mozilla can reach you about reminders, such as mailto:you@example.com (optional)
+  PICTURE_SERVICE        who draws pictures of meals in the style of the app: gemini or openai (gemini)
+  GEMINI_API_KEY         its key. Without the key of the service above, nothing is sent and drawings are off
+  OPENAI_API_KEY         the same for openai
+  PICTURES_A_MONTH       the most drawings in 30 days for everyone together (200)
 `
 
 func main() {
@@ -72,7 +79,7 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 	if command == "health" {
 		return health(ctx)
 	}
-	if !slices.Contains([]string{"serve", "user add", "user password", "user invites", "user reviews", "partner link", "partner unlink", "backup"}, command) {
+	if !slices.Contains([]string{"serve", "user add", "user password", "user invites", "user reviews", "user drawings", "partner link", "partner unlink", "backup"}, command) {
 		fmt.Fprint(out, usage)
 		if command == "" || command == "help" {
 			return nil
@@ -99,6 +106,8 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) (err er
 		return letInvite(ctx, st, rest, out)
 	case "user reviews":
 		return letReview(ctx, st, rest, out)
+	case "user drawings":
+		return letDraw(ctx, st, rest, out)
 	case "partner link":
 		return link(ctx, st, rest, out)
 	case "partner unlink":
@@ -120,9 +129,10 @@ func serve(ctx context.Context, st *store.Store) error {
 	if err != nil {
 		return fmt.Errorf("get reminders ready: %w", err)
 	}
+	artist := newArtist(st, log)
 	srv := &http.Server{
 		Addr:              env("FITPLATE_ADDR", "127.0.0.1:8080"),
-		Handler:           httpapi.New(st, httpapi.Options{SecureCookies: os.Getenv("FITPLATE_HTTPS") == "1", BehindProxy: os.Getenv("FITPLATE_BEHIND_PROXY") == "1", Log: log, Push: sender}),
+		Handler:           httpapi.New(st, httpapi.Options{SecureCookies: os.Getenv("FITPLATE_HTTPS") == "1", BehindProxy: os.Getenv("FITPLATE_BEHIND_PROXY") == "1", Log: log, Push: sender, Draw: artist}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       20 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -132,10 +142,13 @@ func serve(ctx context.Context, st *store.Store) error {
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	log.Info("listening", "address", srv.Addr)
-	reminding, stopped := context.WithCancel(ctx)
-	var reminders sync.WaitGroup
-	reminders.Go(func() { push.Remind(reminding, st, sender, log) })
-	defer func() { stopped(); reminders.Wait() }() // before the database closes
+	working, stopped := context.WithCancel(ctx)
+	var behind sync.WaitGroup
+	behind.Go(func() { push.Remind(working, st, sender, log) })
+	if artist != nil {
+		behind.Go(func() { artist.Work(working) })
+	}
+	defer func() { stopped(); behind.Wait() }() // before the database closes
 	select {
 	case err := <-failed:
 		return err
@@ -145,6 +158,29 @@ func serve(ctx context.Context, st *store.Store) error {
 	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	return srv.Shutdown(last) // lets requests under way finish
+}
+
+// newArtist prepares the drawings of meals. A mistake in these settings only turns them off: the rest of the app has to go on.
+func newArtist(st *store.Store, log *slog.Logger) *draw.Artist {
+	name := env("PICTURE_SERVICE", "gemini")
+	key := strings.TrimSpace(os.Getenv(strings.ToUpper(name) + "_API_KEY"))
+	if slices.Contains(draw.Services, name) && key == "" {
+		log.Info("meal drawings are off, because their service has no key", "service", name)
+		return nil
+	}
+	service, err := draw.New(name, key, os.Getenv("PICTURE_TEST_ADDR"))
+	most := draw.UsualAMonth
+	if err == nil && os.Getenv("PICTURES_A_MONTH") != "" {
+		if most, err = strconv.Atoi(os.Getenv("PICTURES_A_MONTH")); err != nil {
+			err = errors.New("PICTURES_A_MONTH has to be a whole number")
+		}
+	}
+	if err != nil {
+		log.Warn("meal drawings are off", "error", err)
+		return nil
+	}
+	log.Info("meal drawings are on", "service", name, "a_month", most)
+	return draw.NewArtist(service, st, most, log)
 }
 
 func health(ctx context.Context) error {
@@ -301,6 +337,25 @@ func letReview(ctx context.Context, st *store.Store, args []string, out io.Write
 		fmt.Fprintf(out, "%s checks what people ask to add for everyone, under Your account in the app\n", u.Name)
 	} else {
 		fmt.Fprintf(out, "%s no longer checks what people send\n", u.Name)
+	}
+	return nil
+}
+
+func letDraw(ctx context.Context, st *store.Store, args []string, out io.Writer) error {
+	if len(args) != 2 || (args[0] != "on" && args[0] != "off") {
+		return errors.New("say on or off, then one email")
+	}
+	u, err := find(ctx, st, args[1])
+	if err != nil {
+		return err
+	}
+	if err := st.LetDraw(ctx, u.ID, args[0] == "on"); err != nil {
+		return err
+	}
+	if args[0] == "on" {
+		fmt.Fprintf(out, "%s can have pictures of meals drawn. The app asks them before it sends one\n", u.Name)
+	} else {
+		fmt.Fprintf(out, "%s can't have pictures of meals drawn. The drawings they have stay\n", u.Name)
 	}
 	return nil
 }

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"fitplate/api"
+	"fitplate/internal/draw"
 	"fitplate/internal/push"
 	"fitplate/internal/store"
 	"fitplate/web"
@@ -30,6 +31,7 @@ type Options struct {
 	BehindProxy   bool // trust the address the proxy adds to X-Forwarded-For
 	Log           *slog.Logger
 	Push          *push.Sender // sends reminders
+	Draw          *draw.Artist // draws pictures of meals. Nil when no service is set up for that
 }
 
 type server struct {
@@ -138,6 +140,8 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("GET /v1/meals/logs/{id}/photo", s.getMealPhoto)
 	mine("PUT /v1/meals/logs/{id}/photo", s.setMealPhoto)
 	mine("DELETE /v1/meals/logs/{id}/photo", s.removeMealPhoto)
+	mine("GET /v1/meals/logs/{id}/drawing", s.getLogDrawing)
+	mine("PUT /v1/meals/logs/{id}/drawing", s.showLog)
 	mine("GET /v1/market", s.getMarket)
 	mine("PATCH /v1/market", s.setMarket)
 	mine("POST /v1/market/ticks", s.tickMarket)
@@ -160,6 +164,8 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("GET /v1/kitchen/meals/{id}/photo", s.getOwnPhoto)
 	mine("PUT /v1/kitchen/meals/{id}/photo", s.setOwnPhoto)
 	mine("DELETE /v1/kitchen/meals/{id}/photo", s.removeOwnPhoto)
+	mine("GET /v1/kitchen/meals/{id}/drawing", s.getOwnDrawing)
+	mine("PUT /v1/kitchen/meals/{id}/drawing", s.showOwn)
 	mine("PUT /v1/kitchen/foods/{id}/request", s.askFood)
 	mine("DELETE /v1/kitchen/foods/{id}/request", s.unaskOwn)
 	mine("PUT /v1/kitchen/meals/{id}/request", s.askMeal)
