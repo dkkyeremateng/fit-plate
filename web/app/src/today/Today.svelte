@@ -1,6 +1,6 @@
 <script lang="ts">
   import { adviceToday } from '../core/advice.svelte';
-  import { eatingHours, lowWeight, ready } from '../core/meals.svelte';
+  import { eatingHours, extrasOn, lowWeight, ready } from '../core/meals.svelte';
   import { today } from '../core/store.svelte';
   import { wide } from '../core/wide.svelte';
   import CookCard from '../meals/CookCard.svelte';
@@ -24,7 +24,7 @@
   // On a computer: what was tapped, else what is on now, else the first thing of that day.
   const sel = $derived.by((): Exclude<Picked, { kind: 'library' }> => {
     const now = picked.now;
-    if (now && now.kind !== 'library' && now.day === day) return now;
+    if (now && now.kind !== 'library' && now.day === day && (now.kind !== 'extra' || extrasOn(day).some(l => l.id === now.id))) return now;
     const x = next || items.find(x => !x.done && x.kind !== 'extra') || items.find(x => x.kind !== 'extra');
     return x?.kind === 'meal' ? { kind: 'meal', day, time: x.id } : { kind: 'workout', day };
   });
@@ -33,7 +33,7 @@
 {#if wide.current}
   <div class="week-view"><Calendar now={next} {sel} />
     <aside class="side-panel" aria-label="Details"><MealOffer />{#if up?.card === 'when'}<Ask />{:else if advice}<Suits {advice} />{/if}
-      <section class="panel-card" data-tone={toneOf(sel.kind)}>{#key JSON.stringify(sel)}{#if sel.kind === 'meal'}<Detail day={sel.day} time={sel.time} />{:else if sel.kind === 'fast' && eatingHours()}<FastBlock />{:else}<WorkoutBlock />{/if}{/key}</section>
+      <section class="panel-card" data-tone={toneOf(sel.kind)}>{#key JSON.stringify(sel)}{#if sel.kind === 'meal'}<Detail day={sel.day} time={sel.time} />{:else if sel.kind === 'extra'}<Detail day={sel.day} extra={sel.id} />{:else if sel.kind === 'fast' && eatingHours()}<FastBlock />{:else}<WorkoutBlock />{/if}{/key}</section>
       <CookCard {day} /><Eaten /><AnyTime /><PartnerLine /></aside></div>
 {:else}
   <div class="zone forest"><Strip /></div>

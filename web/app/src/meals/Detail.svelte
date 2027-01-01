@@ -1,8 +1,8 @@
 <script lang="ts">
-  // One meal: what goes on your plate, and how to cook it. With a day and a time it is the planned one, without them it is from the library.
+  // One meal: what goes on your plate, and how to cook it. With a day and a time it is the planned one, with `extra` something else they had that day, and with only an id it is from the library.
   import { count, fromWords, lastFrom, lowerDay, onThe, potOf, potSize, sideInPot } from '../core/cooking.svelte';
   import { amountOf, foodOf, mealOf, potUnit, sideOf, withUnit } from '../core/food.svelte';
-  import { canSwap, dayName, fullName, kitchenTimes, leftWords, logged, logTitle, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, showsPhoto, plateFor, unknownIn } from '../core/meals.svelte';
+  import { canSwap, dayName, extrasOn, fullName, kitchenTimes, leftWords, logged, logTitle, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, showsPhoto, plateFor, unknownIn } from '../core/meals.svelte';
   import { data, today } from '../core/store.svelte';
   import type { Dished } from '../core/types';
   import { lower, plural } from '../core/words';
@@ -22,11 +22,11 @@
   import { picked } from './picked.svelte';
   import Pie from './Pie.svelte';
   import Taste from './Taste.svelte';
-  let { day = '', time = '', id = '' }: { day?: string; time?: string; id?: string } = $props();
+  let { day = '', time = '', extra = '', id = '' }: { day?: string; time?: string; extra?: string; id?: string } = $props();
   const plan = $derived(day ? planned(day, time) : undefined), meal = $derived(mealOf(day ? plan?.meal_id : id)), slot = $derived(kitchenTimes().find(t => t.id === time)), mine = $derived(day ? plan?.plate : meal && plateFor(meal));
   // Something else was logged, so that is what shows. The planned meal is still there for whoever cooks it.
   let see = $state<'had' | 'plan' | 'recipe'>('had');
-  const log = $derived(day ? logged(day, time) : undefined), other = $derived(!!log && (log.skipped ? !meal : !log.meal_id || log.meal_id !== plan?.meal_id)), photo = $derived(log && !other && showsPhoto(log) && pictureUrl(log)), name = $derived(data.partner?.name || ''), canLog = $derived(!!slot?.me && day <= today());
+  const log = $derived(extra ? extrasOn(day).find(l => l.id === extra) : day ? logged(day, time) : undefined), other = $derived(!!log && (log.skipped ? !meal : !log.meal_id || log.meal_id !== plan?.meal_id)), photo = $derived(log && !other && showsPhoto(log) && pictureUrl(log)), name = $derived(data.partner?.name || ''), canLog = $derived(!!slot?.me && day <= today());
   const plates = $derived([...(mine ? [{ who: 'You', plate: mine as Dished }] : []), ...(plan?.partner_plate ? [{ who: name, plate: plan.partner_plate }] : [])]), ours = $derived(plates.length > 1), first = $derived(plates[0]);
   const sides = $derived([...new Set(plates.map(p => p.plate.side))].map(sideOf).filter(x => !!x)), pot = $derived(plates.reduce((sum, p) => sum + p.plate.scale, 0) / 2), sameSide = $derived(sides.length < 2);
   // Cooked once for more meals: the amounts are for the whole pot, and its own side may cook with it.
@@ -61,7 +61,7 @@
 
 {#snippet foods()}<button type="button" onclick={() => changeFoods(meal!, day && canSwap(day) ? { day, time } : undefined)} class="btn quiet">Change the ingredients</button>{/snippet}
 
-{#if day && !slot}<p>This meal is no longer in your day.</p>
+{#if day && (extra ? !log : !slot)}<p>This meal is no longer in your day.</p>
 {:else if log && other && see === 'recipe' && mealOf(log.meal_id)}{@render back()}<Detail id={log.meal_id!} />
 {:else if log && other && !(see === 'plan' && meal && first)}<Had {log} plan={meal && first ? fullName(meal, first.plate.side) : ''} see={what => { see = what; }} />
 {:else if !meal || !first}

@@ -26,7 +26,7 @@
   import TheirWeek from './TheirWeek.svelte';
   const day = $derived(mealDay()), canLog = $derived(day <= today()), misfits = $derived(planOf(day)?.misfits || 0), theirs = $derived(canSeeTheirs() && whose.meals === 'partner'), partner = $derived(data.partner?.name);
   const next = $derived(myTimes().find(t => !logged(day, t.id)) || myTimes()[0]);
-  const sel = $derived<Picked | null>(picked.now?.kind === 'library' || picked.now?.kind === 'meal' && picked.now.day === day ? picked.now : next ? { kind: 'meal', day, time: next.id } : null);
+  const sel = $derived<Picked | null>(picked.now?.kind === 'library' || picked.now?.kind === 'meal' && picked.now.day === day || picked.now?.kind === 'extra' && extrasOn(day).some(l => l.id === (picked.now as { id: string }).id) ? picked.now : next ? { kind: 'meal', day, time: next.id } : null);
   const both = $derived(shared() ? `, for you and ${partner} both` : ''), ahead = $derived(weeksAhead());
   // Other meals need other things than the ones that were bought.
   const shopToo = () => { const id = shopFor(); return isBig(id) && shopping()?.started ? ` You may need more things for your ${BIG[id].name} shop then.` : ''; };
@@ -64,7 +64,7 @@
       <Board wide {sel} />
       {#if extrasOn(day).length}<ul class="mrows"><Extras {day} /></ul>{/if}
       <div class="mv-under"><DayTotal {day} /><div class="stack"><CookCard {day} />{#if eatingHours()}<FastCard />{/if}</div></div></div>
-    <aside class="side-panel" aria-label="Details">{#if sel}<div class="panel-card" data-tone="tang">{#key JSON.stringify(sel)}{#if sel.kind === 'library'}<Detail id={sel.id} />{:else if sel.kind === 'meal'}<Detail day={sel.day} time={sel.time} />{/if}{/key}</div>{/if}</aside>
+    <aside class="side-panel" aria-label="Details">{#if sel}<div class="panel-card" data-tone="tang">{#key JSON.stringify(sel)}{#if sel.kind === 'library'}<Detail id={sel.id} />{:else if sel.kind === 'meal'}<Detail day={sel.day} time={sel.time} />{:else if sel.kind === 'extra'}<Detail day={sel.day} extra={sel.id} />{/if}{/key}</div>{/if}</aside>
   </div>
   <Library />
 {:else}

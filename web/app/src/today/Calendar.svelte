@@ -14,7 +14,7 @@
   import { trainedOn } from '../train/week.svelte';
   import { openFast, openItem } from './blocks';
   import { dayItems, seeDay, titleOf, viewed, type Item } from './day.svelte';
-  let { now, sel }: { now: Item | null; sel: { kind: string; day: string; time?: string } } = $props();
+  let { now, sel }: { now: Item | null; sel: { kind: string; day: string; time?: string; id?: string } } = $props();
   let tall = $state(innerHeight);
   const days = $derived(weekOf(today()).map(day => ({ day, items: dayItems(day), eat: eatingHours(day) }))), eat = $derived(eatingHours()), minute = $derived(minuteNow()), ats = $derived(days.flatMap(d => d.items.map(x => x.at)));
   // Blocks that move down for another one end later than their own time, and the fast of the evening still needs a place below them.
@@ -27,7 +27,7 @@
     const list = items.map(x => { const top = Math.max(x.at / 60 - from, end), high = x.kind === 'workout' ? Math.max(least, 1.5) : least; end = top + high + 4 / hh; return { x, top: Math.round(top * hh), high: Math.round(high * hh) }; });
     return { list, end };
   }
-  const px = (h: number) => Math.round(h * hh), short = (m: number) => clock(m).replace(':00', ''), isSel = (kind: string, day: string, time?: string) => sel.kind === kind && sel.day === day && (kind !== 'meal' || sel.time === time);
+  const px = (h: number) => Math.round(h * hh), short = (m: number) => clock(m).replace(':00', ''), isSel = (kind: string, day: string, id?: string) => sel.kind === kind && sel.day === day && (sel.kind === 'meal' ? sel.time === id : sel.kind !== 'extra' || sel.id === id);
   const firstOf = (x: Item) => x.kind === 'workout' && !x.done ? x.state === 'plan' ? data.training.solo?.workouts.find((w: any) => w.label === x.label)?.exercises[0]?.exercise_id : exercises()[0]?.id : '';
   const more = (x: Item, day: string) => {
     if (x.kind === 'workout') return x.state === 'rest' ? '' : x.done ? 'Done' : x.state === 'plan' ? '' : `${minutes()} min`;

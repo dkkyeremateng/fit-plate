@@ -369,6 +369,31 @@ test('the marks of logged, skipped and extra meals have one size and place, and 
   await expect(sheet(page).getByLabel('What was it?')).toHaveValue('Bofrot');
 });
 
+for (const wide of [false, true]) test(`something extra opens like the other meals${wide ? ', on a computer' : ''}`, async ({ ama, open }) => {
+  const page = await open(ama, wide ? { viewport: { width: 1280, height: 900 } } : {}), id = crypto.randomUUID();
+  await ama.api('PUT', `/v1/meals/logs/${id}`, { date: await today(page), time_id: null, time_name: 'Extra', planned: false, meal_id: null, name: 'Fried yam and chicken', amount: 'all', kcal: 640 });
+  await page.reload();
+  const place = wide ? page.getByRole('complementary', { name: 'Details' }).locator('.panel-card') : sheet(page), heading = place.getByRole('heading', { name: 'Fried yam and chicken' });
+  await page.getByRole('button', { name: /^Fried yam and chicken/ }).click();
+  await expect(heading).toBeVisible();
+  await expect(place).toContainText("Protein, carbs and fat aren't filled in.");
+  await expect(place).not.toContainText('You had this instead of');
+  if (!wide) await page.keyboard.press('Escape');
+  await tab(page, 'Meals');
+  await page.locator('.mrow-main').filter({ hasText: 'Fried yam' }).click();
+  await expect(heading).toBeVisible();
+  await tap(page, 'Edit log');
+  await sheet(page).getByLabel('What was it?').fill('Yam and chicken');
+  await tap(page, 'Save changes');
+  await expect(place.getByRole('heading', { name: 'Yam and chicken' })).toBeVisible();
+  await tap(page, 'Edit log');
+  await tap(page, 'Delete this entry');
+  await tap(page, 'Delete');
+  await says(page, 'Entry deleted');
+  if (wide) await expect(place.getByRole('heading', { level: 2 }).first()).not.toHaveText('Yam and chicken'); else await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(async () => (await logs(ama)).length).toBe(0);
+});
+
 test('something extra has nothing to skip, and skipping works without a connection', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Meals');
