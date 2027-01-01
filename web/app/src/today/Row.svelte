@@ -1,6 +1,6 @@
 <script lang="ts">
   // One thing on the line of the day.
-  import { adviceToday, trainWords } from '../core/advice.svelte';
+  import { adviceToday, cardToday, trainWords } from '../core/advice.svelte';
   import { fromWords } from '../core/cooking.svelte';
   import { setCount } from '../core/history.svelte';
   import { clock, kcalWords, logWords, planned } from '../core/meals.svelte';
@@ -24,6 +24,7 @@
     if (x.kind !== 'workout') return x.log ? [name, lower(logWords(x.log))].filter(Boolean).join(', ') : x.kind === 'meal' ? upper([kcalWords(plate, x.meal, true), fromWords(day, x.id)].filter(Boolean).join(', ')) : '';
     if (off) return 'Your workout waits for you';
     if (x.done) return x.did ? plural(setCount(x.did), 'set') : 'Done';
+    if (x.state === 'todo' && !cardToday() && adviceToday()?.better) return adviceToday()!.better!;
     return `About ${x.state === 'todo' ? minutes() : data.training.solo?.workouts.find((w: any) => w.label === x.label)?.minutes ?? minutes()} min`;
   });
   const first = $derived(x.kind === 'workout' && !x.done && !off ? x.state === 'plan' ? data.training.solo?.workouts.find((w: any) => w.label === x.label)?.exercises[0]?.exercise_id : exercises()[0]?.id : '');

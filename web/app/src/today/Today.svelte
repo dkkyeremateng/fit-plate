@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { adviceToday } from '../core/advice.svelte';
+  import { cardToday } from '../core/advice.svelte';
   import { eatingHours, lowWeight, ready } from '../core/meals.svelte';
   import { today } from '../core/store.svelte';
   import { wide } from '../core/wide.svelte';
@@ -19,7 +19,7 @@
   import Strip from './Strip.svelte';
   import Suits from './Suits.svelte';
   import WorkoutBlock from './WorkoutBlock.svelte';
-  const day = $derived(viewed()), here = $derived(day === today()), items = $derived(dayItems(day)), next = $derived(here ? nowItem(items) : null), advice = $derived(here && adviceToday()), low = $derived(ready() && !!eatingHours() && lowWeight());
+  const day = $derived(viewed()), here = $derived(day === today()), items = $derived(dayItems(day)), next = $derived(here ? nowItem(items) : null), advice = $derived(here && cardToday()), low = $derived(ready() && !!eatingHours() && lowWeight());
   // On a computer: what was tapped, else what is on now, else the first thing of that day.
   const sel = $derived.by((): Exclude<Picked, { kind: 'library' }> => {
     const now = picked.now;

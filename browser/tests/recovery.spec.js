@@ -111,7 +111,7 @@ test('stretches play to the end and are saved, and can be left', async ({ ama, o
   await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
 });
 
-test('once you have stretched, Today and Recovery say so and stop asking', async ({ ama, open }) => {
+test('once you have stretched, Today and Recovery stop asking, and the workout says the rest', async ({ ama, open }) => {
   await ama.did(1, 'A', legs);
   const page = await open(ama), now = page.getByText('You stretched today').filter({ visible: true });
   await expect(page.getByText(rests)).toBeVisible();
@@ -122,13 +122,16 @@ test('once you have stretched, Today and Recovery say so and stop asking', async
   await expect(now).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stretch again' })).toBeVisible();
   await tab(page, 'Today');
-  await expect(now).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Train anyway' })).toBeVisible();
+  await expect(page.getByText(/^Better from /)).toBeVisible();
+  await expect(now).toHaveCount(0);
   await expect(page.getByText(rests)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Stretch/ })).toHaveCount(0);
-  await tap(page, 'Make it a rest day');
-  await expect(now).toBeVisible();
-  await expect(page.getByText(/^You chose to rest today/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Make it a rest day' })).toHaveCount(0);
+  await openWorkout(page);
+  await tap(page, 'Not today');
+  await expect(page.getByText('Your workout waits for you')).toBeVisible();
+  await expect.poll(async () => (await today(ama))?.rest_day).toBe(true);
+  await expect(page.getByText(/^Better from /)).toHaveCount(0);
 });
 
 test('easy moves left waiting make way for a workout', async ({ ama, open }) => {

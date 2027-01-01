@@ -9,8 +9,8 @@ import { setShort, startWorkout } from './workout.svelte';
 
 // again: done once today already, so it doesn't ask for it any more.
 export interface Do { words: string; act: () => void; again?: boolean }
-// brief: one line for Today and Train. Without it, train as planned. wait: training now is against the advice.
-export interface Advice { title: string; text: string; brief?: string; wait?: 'resting' | 'chosen'; go: Do; also?: Do }
+// brief: one line for Today and Train. Without it, train as planned. wait: training now is against the advice. better: when it suits.
+export interface Advice { title: string; text: string; brief?: string; wait?: 'resting' | 'chosen'; better?: string; go: Do; also?: Do }
 
 const goTrain = (words: string): Do => ({ words, act: () => openTab('workout') });
 const stretch = (): Do => ({ words: gentleDone('stretch') ? 'Stretch again' : `Stretch for ${stretching.minutes} min`, act: () => begin('stretch'), again: gentleDone('stretch') });
@@ -31,7 +31,7 @@ const now = $derived.by((): Advice => {
   const { name } = workout(), suits = suitsToday(), later = suits.kind === 'rest' ? whenWords(suits.from) : '', better = later && `${name} suits you better from ${later}.`;
   if (doneToday()) return { title: 'You trained. Now rest', text: better ? `Next is ${name}. It suits you better from ${later}.` : `Next is ${name}.`, go: stretch() };
   if (restingToday()) return { title: 'Your rest day', brief: 'Your workout waits for you.', text: `You chose to rest today. ${name} waits for you.`, wait: 'chosen', go: stretch(), also: { words: trainWords('chosen'), act: startWorkout } };
-  if (suits.kind === 'rest') return { title: 'An easier day suits you', brief: better, text: `${theseMuscles(suits.muscles)} ${areOrIs(suits.muscles)} still resting. ${better}`, wait: 'resting', go: stretch(), also: { words: trainWords('resting'), act: startWorkout } };
+  if (suits.kind === 'rest') return { title: 'An easier day suits you', brief: better, text: `${theseMuscles(suits.muscles)} ${areOrIs(suits.muscles)} still resting. ${better}`, wait: 'resting', better: `Better from ${later}`, go: stretch(), also: { words: trainWords('resting'), act: startWorkout } };
   if (suits.kind === 'light') {
     const why = (recoveryOn()?.sleep_hours ?? 9) <= SHORT_NIGHT ? 'That was a short night.' : 'You feel tired.';
     if (shortToday()) return { title: 'Keep it light today', text: `${why} You picked a shorter workout, and that still counts.`, go: goTrain('Go to your workout'), also: stretch() };
@@ -46,3 +46,5 @@ const now = $derived.by((): Advice => {
 export const adviceNow = () => now;
 // Only when it differs from training as planned.
 export const adviceToday = () => now.brief ? now : null;
+// The card on Today. On an easy day it asks for stretches, so after them it goes, and the workout says the rest.
+export const cardToday = () => now.wait && gentleDone('stretch') ? null : adviceToday();

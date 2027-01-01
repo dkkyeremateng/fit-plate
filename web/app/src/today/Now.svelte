@@ -1,6 +1,6 @@
 <script lang="ts">
   // The big block for what to do now: a meal or the workout.
-  import { adviceToday, trainWords } from '../core/advice.svelte';
+  import { adviceToday, cardToday, restToday, trainWords } from '../core/advice.svelte';
   import { fromWords } from '../core/cooking.svelte';
   import { clock, kcalWords, leftWords, planned } from '../core/meals.svelte';
   import { extraWords, minutes } from '../core/pace.svelte';
@@ -16,14 +16,14 @@
   import { openItem } from './blocks';
   import { titleOf, type Item } from './day.svelte';
   let { x, day }: { x: Item; day: string } = $props();
-  const list = $derived(exercises()), under = $derived(x.kind === 'workout' && x.state === 'under'), wait = $derived(adviceToday()?.wait), plate = $derived(x.kind === 'meal' ? planned(day, x.id)?.plate : null);
+  const list = $derived(exercises()), under = $derived(x.kind === 'workout' && x.state === 'under'), wait = $derived(adviceToday()?.wait), alone = $derived(!cardToday() && adviceToday()?.better), plate = $derived(x.kind === 'meal' ? planned(day, x.id)?.plate : null);
 </script>
 
 {#if x.kind === 'workout'}
   <section class="now-block sky">
-    <button type="button" onclick={() => openItem(x, day)} aria-label="{x.name}, open it" class="now-top"><span class="now-words"><span class="at">{under ? 'Under way' : clock(x.at)}</span><b class="now-t">{x.name}</b><span>{plural(list.length, 'exercise')}<br />About {minutes()} min{under ? '' : extraWords()}</span></span><Icon name="right" look="end" /></button>
+    <button type="button" onclick={() => openItem(x, day)} aria-label="{x.name}, open it" class="now-top"><span class="now-words"><span class="at">{under ? 'Under way' : clock(x.at)}</span><b class="now-t">{x.name}</b><span>{plural(list.length, 'exercise')}<br />About {minutes()} min{under ? '' : extraWords()}{#if alone}<br /><b>{alone}</b>{/if}</span></span><Icon name="right" look="end" /></button>
     <Figure id={list[0].id} />
-    <div class="now-do">{#if under}<button type="button" onclick={() => openTab('workout')} class="btn big">Carry on{setsDone().done ? `, ${plural(setsDone().done, 'set')} done` : ''}</button>{:else}<button type="button" onclick={startWorkout} class={['btn big', { glass: wait }]}>{trainWords(wait)}</button>{/if}</div>
+    <div class={['now-do', { 'two-do': alone }]}>{#if under}<button type="button" onclick={() => openTab('workout')} class="btn big">Carry on{setsDone().done ? `, ${plural(setsDone().done, 'set')} done` : ''}</button>{:else}<button type="button" onclick={startWorkout} class={['btn big', { glass: wait }]}>{trainWords(wait)}</button>{#if alone}<button type="button" onclick={restToday} class="btn glass">Make it a rest day</button>{/if}{/if}</div>
   </section>
 {:else if x.kind === 'meal'}
   <section class="now-block tang">
