@@ -394,6 +394,21 @@ for (const wide of [false, true]) test(`something extra opens like the other mea
   await expect.poll(async () => (await logs(ama)).length).toBe(0);
 });
 
+test('the recipe of an extra starts with the meal, with the way back in its top', async ({ ama, open }) => {
+  const page = await open(ama), meal = (await ama.api('GET', '/v1/food')).meals.find(m => m.id === 'goat_light_soup');
+  await ama.api('PUT', `/v1/meals/logs/${crypto.randomUUID()}`, { date: await today(page), time_id: null, time_name: 'Extra', planned: false, meal_id: meal.id, name: meal.name, amount: 'all', kcal: 500 });
+  await page.reload();
+  await tab(page, 'Meals');
+  await page.locator('.mrow-main').filter({ hasText: 'Extra' }).click();
+  await tap(page, 'See this meal and how to make it');
+  const top = sheet(page).locator('.meal-top'), back = top.getByRole('button', { name: 'See what you had' });
+  await expect(back).toBeVisible();
+  expect((await top.locator('.dish').boundingBox()).y).toBeLessThan((await back.boundingBox()).y);
+  await expect(sheet(page).getByRole('heading', { level: 2 }).filter({ hasText: 'Extra' })).toBeVisible();
+  await back.click();
+  await expect(sheet(page).getByRole('button', { name: 'Edit log' })).toBeVisible();
+});
+
 test('something extra has nothing to skip, and skipping works without a connection', async ({ ama, open }) => {
   const page = await open(ama);
   await tab(page, 'Meals');

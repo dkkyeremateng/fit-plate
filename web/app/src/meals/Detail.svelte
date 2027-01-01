@@ -22,7 +22,7 @@
   import { picked } from './picked.svelte';
   import Pie from './Pie.svelte';
   import Taste from './Taste.svelte';
-  let { day = '', time = '', extra = '', id = '' }: { day?: string; time?: string; extra?: string; id?: string } = $props();
+  let { day = '', time = '', extra = '', id = '', back }: { day?: string; time?: string; extra?: string; id?: string; back?: () => void } = $props();
   const plan = $derived(day ? planned(day, time) : undefined), meal = $derived(mealOf(day ? plan?.meal_id : id)), slot = $derived(kitchenTimes().find(t => t.id === time)), mine = $derived(day ? plan?.plate : meal && plateFor(meal));
   // Something else was logged, so that is what shows. The planned meal is still there for whoever cooks it.
   let see = $state<'had' | 'plan' | 'recipe'>('had');
@@ -55,14 +55,14 @@
 </script>
 
 {#snippet says(words: string)}{#each marked(words) as part, i (i)}{#if i % 2}<b>{part}</b>{:else}{part}{/if}{/each}{/snippet}
-{#snippet back()}<button type="button" onclick={() => { see = 'had'; }} class="btn quiet">See what you had</button>{/snippet}
+{#snippet toHad()}<button type="button" onclick={() => { see = 'had'; }} class="btn quiet">See what you had</button>{/snippet}
 {#snippet portion(who: string, plate: Dished)}<div class="portion"><p class="sm">{ours ? who : who === 'You' ? 'Your portion' : who}{sameSide ? '' : `, ${sideOf(plate.side)?.short || 'no starch'}`}</p><p class="fig">{amount(plate)}</p></div>{/snippet}
 {#snippet row(food: string, words: string, much: string)}<li class="food-row"><FoodPic id={food} /><span class="grow b">{words}</span><span class="muted">{much}</span></li>{/snippet}
 
 {#snippet foods()}<button type="button" onclick={() => changeFoods(meal!, day && canSwap(day) ? { day, time } : undefined)} class="btn quiet">Change the ingredients</button>{/snippet}
 
 {#if day && (extra ? !log : !slot)}<p>This meal is no longer in your day.</p>
-{:else if log && other && see === 'recipe' && mealOf(log.meal_id)}{@render back()}<Detail id={log.meal_id!} />
+{:else if log && other && see === 'recipe' && mealOf(log.meal_id)}<Detail id={log.meal_id!} back={() => { see = 'had'; }} />
 {:else if log && other && !(see === 'plan' && meal && first)}<Had {log} plan={meal && first ? fullName(meal, first.plate.side) : ''} see={what => { see = what; }} />
 {:else if !meal || !first}
   <div class="empty"><Dish id="plain" /><p>Nothing in the app fits this meal yet. Choose one yourself, or change your eating plan or foods to avoid.</p>{#if day && canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn">Choose a meal</button>{/if}</div>
@@ -70,10 +70,10 @@
   <section class="meal-top">{#if photo}<img src={photo} alt="Your picture of {log!.name}" class="log-photo" />{:else if log?.photo && !other && !log.skipped}<LogPic {log} look="huge" />{:else}<Dish id={meal.id} look="huge" />{/if}
     <div class="mt-words">{#if day}<p class="at">{dayName(day)}, {lower(slot!.name)}{mine ? '' : ` for ${name}`}</p>{/if}<h2>{fullName(meal, first.plate.side)}</h2>
       <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal on your plate,{' '}{/if}{#if from}{from}{:else}{leftWords(meal.minutes)} to make{/if}</p></div>
-    {#if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{/if}
+    {#if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{:else if back}<button type="button" onclick={back} class="btn glass">See what you had</button>{/if}
   </section>
   {#if log?.skipped}<p class="note info">You skipped this meal, so nothing from it is counted.</p>{/if}
-  {#if log && other}<p class="note info">You had {logTitle(log)} instead.</p>{@render back()}{/if}
+  {#if log && other}<p class="note info">You had {logTitle(log)} instead.</p>{@render toHad()}{/if}
   {#if problem && (mine || !day)}<p class="note">{misfitWords(problem)}</p>{/if}
   <section class="meal-in">
     {#if log && !other && !log.skipped}<LogDraw {log} />{/if}
