@@ -168,8 +168,11 @@ func TestKitchenReminderOnCookingDays(t *testing.T) {
 	}
 	for _, day := range []string{"2026-03-05", "2026-03-06"} {
 		a.at(day + "T19:30:00Z")
+		// The plan is a different one each time. Koose for breakfast needs its beans soaked, which is fine here.
 		if n := a.round(); n != 0 {
-			ama.saysNow(day+": from the fridge", "-")
+			if body := ama.notices()[0].(obj)["body"].(string); body != "Soak overnight: black-eyed peas." {
+				t.Errorf("%s: lunch and dinner are in the fridge, but it says %s", day, body)
+			}
 		}
 	}
 	a.at("2026-03-07T19:30:00Z")
