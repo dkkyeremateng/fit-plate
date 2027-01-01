@@ -28,7 +28,7 @@ test('the first time: health, calories, foods and fasting, step by step', async 
   await tap(page, 'Continue');
   await page.getByRole('button', { name: 'Fish', exact: true }).click();
   await page.getByRole('button', { name: 'Groundnuts', exact: true }).click();
-  await expect(page.getByText(/of the 68 meals suit you/)).toBeVisible();
+  await expect(page.getByText(/of the 69 meals suit you/)).toBeVisible();
   await tap(page, 'Continue');
   await page.getByRole('radio', { name: /^Fast 14/ }).click();
   await tap(page, 'Finish');
@@ -177,6 +177,17 @@ test('swapping a meal, by choice and by the app', async ({ ama, open }) => {
   await expect.poll(now).not.toContain('waakye');
   expect(await now()).toBeTruthy();
   expect(was).toBeTruthy();
+});
+
+test('corn porridge is found by its local name, and its dough is on the shopping list', async ({ ama, open }) => {
+  const page = await open(ama), now = async () => (await day(ama, page)).meals.find(m => m.time_id === 'breakfast').meal_id;
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Swap breakfast' }).click();
+  await sheet(page).getByLabel('Find a meal or a food').fill('mmore koko');
+  await sheet(page).locator('.pick-list button').first().click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect.poll(now).toBe('corn_porridge_egg_toast');
+  expect(JSON.stringify(await ama.api('GET', '/v1/market'))).toContain('corn_dough');
 });
 
 test('next week: other meals, or the same as this week', async ({ ama, open }) => {

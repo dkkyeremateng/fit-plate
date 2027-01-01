@@ -1327,6 +1327,38 @@ export default (() => {
       for (const [x, y, a] of [[90, 150, 0], [112, 156, 20], [151, 104, 10], [148, 128, 40], [112, 128, 0]]) k.put(cucumber(k), x, y, a, 1.12);
       tomatoWedge(k, 132, 146, 150, 1.15); tomatoWedge(k, 128, 118, 200, 1.15); tomatoWedge(k, 100, 140, 185, 1.1); onionRing(k, 118, 142, 10, 10); onionRing(k, 140, 122, 9, 50); onionRing(k, 98, 158, 8, 20); bits(k, k.area(124, 136, 28, 20), 8, ['#4c9a2c', '#b4e07a'], [1.8, 3]);
     },
+    corn_porridge_egg_toast(k) {
+      plate(k, { rim: '#ffffff #f6f4ee #dcd7cb', floor: '#ebe8e0 #f8f6f1 #ffffff', edge: '#aaa294' });
+      // Fried eggs with onion and pepper: thin, folded, browned on top
+      const o = [[-50, 6], [-47, -12], [-36, -24], [-20, -28], [-4, -33], [12, -28], [27, -30], [40, -20], [47, -6], [51, 9], [42, 21], [26, 25], [8, 30], [-10, 27], [-28, 31], [-43, 21]], E = place(61, 82, -32, .98);
+      k.piece(shape(o.map(p => E([p[0] + k.r(-2, 2), p[1] + k.r(-2, 2)]))), { fill: k.rad('#ffe27c #f7c440:.5 #dd9420'), h: 1.3, depth: 3, side: '#e0a02c', w: 4.5, lo: .28, hi: .5, loC: '#8a4a06', inner: () => {
+        const at = k.area(...E([0, 0]), 45, 25, -32), mid = k.area(...E([0, -2]), 37, 18, -32);
+        k.lumps({ at, n: 46, layers: 3, size: [5, 10], flat: .62, colors: ['#f2b733', '#f9cb4b', '#ffdb6c'], top: ['#fbd35c', '#ffe184', '#ffeca8'], shade: '#a85e08', so: .22, to: .7, n2: 9, j: .26 });
+        for (const [q, c, o] of [[1.25, '#e39a2c', .55], [1, '#c67720', .7], [.62, '#a5561a', .75]]) { let d = ''; for (const [u, v] of [[-30, 8], [-25, -9], [-8, -14], [-4, 6], [12, -6], [16, 11], [30, -10], [34, 7], [-14, 17], [3, 18], [22, -19]]) d += k.blob(...E([u + k.r(-2, 2), v + k.r(-2, 2)]), 10 * q * k.r(.85, 1.2), 6.5 * q * k.r(.85, 1.2), { n: 13, j: .2, rot: k.r(-50, 10) }); k.fill(d, c, o); }
+        let dark = '', lit = ''; for (const [u, v] of many(26, k.area(0, 0, 36, 18))) { const e = E([u, v]), q = k.r(1.2, 3); dark += k.blob(...e, q * 1.4, q, { n: 8, j: .25, rot: k.r(0, 180) }); } k.fill(dark, '#7f3c0e', .6);
+        for (const [u, v] of many(24, k.area(0, 0, 40, 21))) { const e = E([u, v]), q = k.r(3, 6.5); lit += line([[u, v], [u + q * .5, v - q * .35], [u + q, v]].map(E)); } k.stroke(lit, '#ffe79a', 1.5, .6);
+        k.heap({ at, n: 9, layers: 1, len: [5, 8], w: [2], bend: .7, colors: ['#fdf3dc', '#f3dcc8'], shade: '#9a5a18', so: .5 });
+        bits(k, at, 6, ['#d8331c', '#ff9a7c'], [1, 1.7]); k.wet(at, 20, '#fff6d4', .75, [3, 7], 1.1);
+      } });
+      // One slice of brown bread, toasted
+      const T = place(82, 142, -9, 1.02), s = [[-35, 31], [-37, 2], [-39, -20], [-26, -31], [0, -33], [26, -31], [39, -20], [37, 2], [35, 31]];
+      k.piece(corners(s.map(T), 9), { fill: k.lin('#b06a2c #854716:.6 #5d2d0c'), h: 1.7, depth: 5, side: '#74401a', w: 3, lo: .25, hi: .45 });
+      k.piece(corners(s.map(p => T([p[0] * .92, p[1] * .91])), 9), { fill: k.rad('#d9b184 #c6945c:.55 #a2642a', .48, .45, .62), h: 0, w: 2.4, lo: .2, hi: .25, loC: '#5d2d0c', inner: () => {
+        const at = k.area(82, 142, 35, 29, -9);
+        for (const [q, o] of [[1, .16], [.72, .2], [.45, .2]]) k.fill([[-22, -18, 13, 8], [18, -20, 15, 7], [-26, 12, 8, 13], [26, 8, 8, 15], [-4, 22, 17, 7], [6, -2, 9, 6]].map(([u, v, w, h]) => k.blob(...T([u, v]), w * q, h * q, { n: 14, j: .14, rot: -9 })).join(''), '#8a4a18', o);
+        let a = '', b = ''; for (let i = 0; i < 170; i++) a += `M${xy(at())}l${f(k.r(-1.5, 1.5))} .6`; for (let i = 0; i < 80; i++) b += `M${xy(at())}l${f(k.r(-1.6, 1.6))} .5`;
+        k.stroke(a, '#7a4014', .9, .42); k.stroke(b, '#f0d2a8', 1, .6);
+      } });
+      // Corn porridge with evaporated milk
+      const x = 133, y = 86, r = bowl(k, { x, y, r: 56, wall: .12, rim: '#ffffff #f1eee7 #cfc9bc', inside: '#cbc4b5 #f1eee7 #fff', edge: '#9f9888' });
+      k.add(`<circle cx="${x}" cy="${y}" r="55" fill="none" stroke="#b5ad9c" stroke-width="1.1" stroke-dasharray="2.6 1.2" opacity=".55"/>`);
+      porridgeB(k, x, y, r, '#eed9a0 #dcc07c:.55 #b8965a', '#8d6c34', '#f5e6b8', () => {
+        const pool = (u, v, a, b, rot) => { const d = k.blob(x + u, y + v, a, b, { n: 11, j: .24, rot }); const i = k.def(d); k.add(`<g fill="#fbe9c9" stroke="#fbe9c9" stroke-linejoin="round"><use href="#${i}" stroke-width="3.5" opacity=".28"/><use href="#${i}" stroke-width="1.2" opacity=".5"/><use href="#${i}" opacity=".9"/></g>`); };
+        pool(-14, -25, 14, 9, -20); pool(-24, 23, 15, 8, 40); pool(13, -12, 8, 5, 60); pool(25, 15, 4.5, 10, -12); pool(8, 24, 4.5, 9, 8); pool(-36, -2, 3.6, 10, 8);
+        milkB(k, turnsB(x - 2, y + 1, 27, 1.7, 1.1, 40, .1), 6.5, '#fdeed2'); milkB(k, turnsB(x + 4, y + 2, 17, 1.2, 3.6, 30, .1), 5, '#fff3dc');
+        const at = k.area(x - 2, y + 3, 30, 28); k.oil(at, 20, [.6, 1.7], '#fffaf0', '#c9a768', .8); k.wet(at, 9, '#fff', .8, [3, 7], 1.1);
+      });
+    },
     tom_brown_milk(k) {
       plate(k, { rim: '#fbe6b0 #f0cd7c:.5 #c79a42', floor: '#f6ead0 #fdf7e8 #fffef9', edge: '#97712a', speck: '#8a6320' });
       const r = bowl(k, { x: 84, y: 84, r: 69, wall: .12, rim: '#4f8f86 #2d655e:.5 #163c38', inside: '#1c4742 #7db3aa', edge: '#10302c' });

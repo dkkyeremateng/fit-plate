@@ -1,7 +1,7 @@
 # Meals, calories and fasting
 
 What the app says about food, and what it is based on. This is reading, not a sign-off: no dietitian or doctor has checked it yet, and no cook has read the recipes.
-The sums are in `internal/meals`: `calories.go` (targets, check-in, fasting), `plate.go` (eating plans, portions) and `week.go` (the planner). `library.json` holds the foods and 68 meals.
+The sums are in `internal/meals`: `calories.go` (targets, check-in, fasting), `plate.go` (eating plans, portions) and `week.go` (the planner). `library.json` holds the foods and 69 meals.
 
 ## Calories
 

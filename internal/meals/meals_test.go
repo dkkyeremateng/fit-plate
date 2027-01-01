@@ -32,7 +32,7 @@ func eater(id string, kcal int, t []Time, plans ...string) Eater {
 // Everything the library names exists, and every meal can be cooked and sized.
 func TestLibrary(t *testing.T) {
 	l := BuiltIn()
-	if len(l.Meals) < 68 || len(l.Foods) < 100 {
+	if len(l.Meals) < 69 || len(l.Foods) < 100 {
 		t.Fatalf("%d meals and %d foods", len(l.Meals), len(l.Foods))
 	}
 	seen := map[string]bool{}
