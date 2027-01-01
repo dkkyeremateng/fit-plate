@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cardToday } from '../core/advice.svelte';
+  import { adviceToday } from '../core/advice.svelte';
   import { eatingHours, lowWeight, ready } from '../core/meals.svelte';
   import { today } from '../core/store.svelte';
   import { wide } from '../core/wide.svelte';
@@ -11,7 +11,7 @@
   import PartnerLine from '../us/PartnerLine.svelte';
   import AnyTime from './AnyTime.svelte';
   import Calendar from './Calendar.svelte';
-  import { dayItems, nowItem, seeDay, viewed } from './day.svelte';
+  import { dayItems, seeDay, upNow, viewed } from './day.svelte';
   import DayDone from './DayDone.svelte';
   import Eaten from './Eaten.svelte';
   import Line from './Line.svelte';
@@ -19,7 +19,7 @@
   import Strip from './Strip.svelte';
   import Suits from './Suits.svelte';
   import WorkoutBlock from './WorkoutBlock.svelte';
-  const day = $derived(viewed()), here = $derived(day === today()), items = $derived(dayItems(day)), next = $derived(here ? nowItem(items) : null), advice = $derived(here && cardToday()), low = $derived(ready() && !!eatingHours() && lowWeight());
+  const day = $derived(viewed()), here = $derived(day === today()), items = $derived(dayItems(day)), up = $derived(here ? upNow(items) : null), next = $derived(up?.x || null), advice = $derived(up?.card === 'suits' ? adviceToday() : null), low = $derived(ready() && !!eatingHours() && lowWeight());
   // On a computer: what was tapped, else what is on now, else the first thing of that day.
   const sel = $derived.by((): Exclude<Picked, { kind: 'library' }> => {
     const now = picked.now;
@@ -37,8 +37,8 @@
 {:else}
   <div class="zone forest"><Strip /></div>
   <div class="day-view">
-    <div class="day-line">{#if here}<MealOffer />{/if}{#if advice}<Suits {advice} />{/if}{#if here && low}<FastCard />{/if}{#if here && !next && ready()}<DayDone {items} />{/if}
-      {#key day}<Line {day} />{/key}
+    <div class="day-line">{#if here}<MealOffer />{/if}{#if here && low}<FastCard />{/if}{#if here && !up && ready()}<DayDone {items} />{/if}
+      {#key day}<Line {day} {up} />{/key}
       {#if !here}<button type="button" onclick={() => seeDay(today())} class="btn quiet">Back to today</button>{/if}</div>
     <div class="day-side">{#if here}<Eaten />{/if}<CookCard {day} />{#if here}<AnyTime />{/if}<PartnerLine /></div>
   </div>

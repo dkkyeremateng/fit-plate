@@ -383,8 +383,8 @@ test('a late dinner shows how long the fast really is, and you can start later o
   await expect(card).toContainText('You would eat from 1:30 pm, after a full 20 hours. Only that day.');
 
   await tab(page, 'Today');
-  await expect(page.locator('.tl.fast.now')).toContainText('You last ate at 5:30 pm');
-  await page.locator('.tl.fast.now button').click();
+  await expect(page.locator('.tl.fast').last()).toContainText('Start later tomorrow?');
+  await page.locator('.tl.fast button').last().click();
   await card.getByRole('button', { name: 'Start later tomorrow' }).click();
   await expect(card).toContainText('Fasting until 1:30 pm');
   await expect(card).toContainText('After that it is 12 noon again.');

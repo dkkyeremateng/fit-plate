@@ -1,7 +1,9 @@
 // The day on show on Today, and everything on it in the order it happens. It goes back to today by itself after midnight.
 import { adviceToday } from '../core/advice.svelte';
+import { gentleDone } from '../core/gentle.svelte';
 import { mealOf } from '../core/food.svelte';
-import { extrasOn, logged, mealHours, minuteNow, myTimes, planned, ready, settings } from '../core/meals.svelte';
+import { eatingHours, extrasOn, logged, mealHours, minuteNow, myTimes, planned, ready, settings } from '../core/meals.svelte';
+import { restedFrom } from '../core/recovery.svelte';
 import { myReminders } from '../core/reminders.svelte';
 import { doneToday, underWay, workout } from '../core/session.svelte';
 import { data, dayOf, justDone, today, weekOf } from '../core/store.svelte';
@@ -24,7 +26,15 @@ export function workoutAt() {
   const [h, m] = info.time.split(':').map(Number);
   return h * 60 + m;
 }
-const minuteOf = (when: string) => { const [h, m] = new Date(when).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: data.me?.timezone }).split(':').map(Number); return h % 24 * 60 + m; };
+const minuteOf = (when: string | number) => { const [h, m] = new Date(when).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: data.me?.timezone }).split(':').map(Number); return h % 24 * 60 + m; };
+// The workout of today waits for muscles that rest until later today, to the next half hour. Not past 8 in the evening: then it keeps its time.
+const LATEST = 1200;
+function liftAt() {
+  const usual = workoutAt(), from = restedFrom();
+  if (!from || dayOf(from) !== today()) return usual;
+  const at = Math.ceil(minuteOf(from) / 30) * 30;
+  return at > usual && at <= LATEST ? at : usual;
+}
 // Later this week: the workouts still to do for the goal, on the days of the reminders. Without reminders nobody said when they train.
 const ahead = $derived.by((): Record<string, string> => {
   const info = myReminders(), week = weekOf(today()), out: Record<string, string> = {};
@@ -51,13 +61,27 @@ export function dayItems(day: string): Item[] {
   const did = day === now ? !underWay() && doneToday() : [...justDone(), ...data.history.list].find(w => w.performed_on === day), lift = { kind: 'workout' as const, id: 'workout' };
   if (did) items.push({ ...lift, at: !did.finished_at ? usual : dayOf(did.finished_at) > day ? 1439 : Math.max(300, minuteOf(did.finished_at) - 30), done: true, state: 'done', name: did.name, label: did.label, did });
   else if (day < now) { if (trainedOn().includes(day)) items.push({ ...lift, at: usual, done: true, state: 'done', name: 'Workout', label: '' }); }
-  else if (day === now) items.push({ ...lift, at: usual, done: false, state: underWay() ? 'under' : adviceToday()?.wait === 'chosen' ? 'rest' : 'todo', name: workout().name, label: workout().label });
+  else if (day === now) items.push({ ...lift, at: liftAt(), done: false, state: underWay() ? 'under' : adviceToday()?.wait === 'chosen' ? 'rest' : 'todo', name: workout().name, label: workout().label });
   else if (ahead[day]) items.push({ ...lift, at: usual, done: false, state: 'plan', name: data.training.solo.workouts.find((x: any) => x.label === ahead[day])?.name || 'Workout', label: ahead[day] });
   return items.sort((a, b) => a.at - b.at);
 }
-// What to do now: a workout under way, else what has just come up, else what is next.
-export function nowItem(items: Item[]): Item | null {
-  const now = minuteNow(), open = items.filter(x => !x.done && !(x.kind === 'workout' && x.state === 'rest'));
-  return open.find(x => x.kind === 'workout' && x.state === 'under') || open.findLast(x => x.at <= now + 15 && now - x.at < 180) || open.find(x => x.at > now) || null;
+// The one thing that gets the big card. item: a meal or the workout. suits: what suits today instead of the workout. fast: nothing comes before
+// the fast is over. A workout under way comes first, then what has just come up, then what is next. Everything else is a small row. x: what it is about, or for the fast what comes after it.
+export type Up = { card: 'item' | 'suits'; x: Item } | { card: 'fast'; x?: Item } | null;
+const SOON = 15, GONE = 180; // minutes before its time, and after
+export function upNow(items: Item[]): Up {
+  const now = minuteNow(), advice = adviceToday(), resting = advice?.wait === 'resting', eat = eatingHours(today());
+  const open = items.filter(x => !x.done && !(x.kind === 'workout' && x.state === 'rest')), lift = open.find(x => x.kind === 'workout');
+  const show = (x: Item): Up => x === lift && advice && !(resting && gentleDone('stretch')) ? { card: 'suits', x } : { card: 'item', x };
+  if (lift?.kind === 'workout' && lift.state === 'under') return { card: 'item', x: lift };
+  // While its muscles rest the workout isn't next. At the usual time there is the advice, and after stretching not even that.
+  const list = (resting ? open.filter(x => x !== lift) : open).map(x => ({ at: x.at, x }));
+  if (resting && lift && !gentleDone('stretch')) list.push({ at: workoutAt(), x: lift });
+  list.sort((a, b) => a.at - b.at);
+  const here = list.findLast(({ at }) => at <= now + SOON && now - at < GONE);
+  if (here) return show(here.x);
+  const next = list.find(({ at, x }) => at > now && !(resting && x === lift));
+  if (eat && now < eat.from && !(next && next.at < eat.from)) return { card: 'fast', x: next?.x };
+  return next ? show(next.x) : resting && lift && now - lift.at < GONE ? show(lift) : null;
 }
 export const titleOf = (x: Item) => x.kind === 'workout' ? x.state === 'rest' ? 'Rest day' : x.name : x.log ? mealOf(x.log.meal_id)?.short_name || x.log.name : x.kind === 'meal' && x.meal ? x.meal.short_name : 'Nothing planned';

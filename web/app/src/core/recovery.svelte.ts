@@ -53,6 +53,8 @@ export const setsWords = (m: Muscle) => {
 /* ---- The workout that comes next ---- */
 const uses = $derived(leansOn(exercises().map(ex => ({ muscles: ex.muscles || [], sets: ex.sets }))));
 export const suitsToday = () => suits(all, uses, recoveryOn());
+// From when none of the muscles it leans on has to rest. It stays the same once that has passed.
+export const restedFrom = () => Math.max(0, ...uses.map(id => all[id]?.easy || 0));
 // One line for the Train tab, when there is nothing to advise.
 export function restedLine() {
   const waiting = uses.filter(id => all[id]?.state === 'resting').length;

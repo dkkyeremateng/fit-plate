@@ -87,3 +87,50 @@ test('a new day starts while the app is open', async ({ ama, open }) => {
   await expect(title).not.toHaveText(was);
   await expect(page.getByRole('switch', { name: /^Go for a walk/ })).toHaveAttribute('aria-checked', 'false');
 });
+
+/* ---- One big card, for what is up now ---- */
+const at = async (page, hour, minute = 0) => { await page.clock.setSystemTime(await page.evaluate(([h, m]) => new Date().setHours(h, m, 0, 0), [hour, minute])); await page.clock.runFor(61_000); };
+const fasting = async who => { await who.api('PATCH', '/v1/meals/settings', { health_condition: false, birth_year: 1992, hours: { workout: 330 } }); await who.api('PATCH', '/v1/meals/settings', { fast_hours: 16, eating_from: 720 }); };
+async function oneCard(page, words) {
+  const big = page.locator('.now-block, .day-done');
+  await expect(big.filter({ hasText: words })).toBeVisible();
+  await expect(big).toHaveCount(1);
+}
+
+test('only what is up now has a big card', async ({ ama, open }) => {
+  await fasting(ama);
+  const page = await open(ama), fast = page.locator('.tl.fast').first();
+  await at(page, 2);
+  await oneCard(page, 'Start workout');
+  await expect(fast).toContainText(/Fasting, 9 h 5\d min to go/);
+  await fast.getByRole('button').click();
+  await expect(page.locator('.fast-card')).toContainText('Fasting until 12 noon');
+  await page.keyboard.press('Escape');
+  await at(page, 9); // the workout was hours ago, and the first meal comes after the fast
+  await oneCard(page, 'to go');
+  await expect(page.getByRole('button', { name: 'Start workout' })).toBeVisible();
+  await at(page, 12, 5);
+  await oneCard(page, 'Breakfast');
+  await at(page, 23);
+  await oneCard(page, "That's today");
+  await expect(page.locator('.tl.fast').last()).toContainText(/Fasting, 1[23] h/);
+});
+
+test('a workout whose muscles still rest waits for the afternoon', async ({ ama, open }) => {
+  await fasting(ama);
+  const page = await open(ama), ended = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.setHours(5, 15, 0, 0); });
+  const sets = [0, 1, 2].map(() => ({ weight_kg: 20, reps: 12, target_reps: 12 }));
+  await ama.api('PUT', `/v1/workouts/${crypto.randomUUID()}`, { revision: 1, label: 'A', status: 'finished', started_at: new Date(ended - 2e6).toISOString(), finished_at: new Date(ended).toISOString(), exercises: ['goblet_squat', 'rdl'].map(exercise_id => ({ exercise_id, sets })) });
+  await page.reload();
+  const lift = page.locator('.tl.lift');
+  await at(page, 1, 15);
+  await oneCard(page, 'to go');
+  await expect(lift).toContainText('2:00 pm');
+  await expect(lift).toContainText('Better from this afternoon');
+  await at(page, 5, 30); // the usual time
+  await oneCard(page, 'An easier day suits you');
+  await at(page, 9);
+  await oneCard(page, 'to go');
+  await at(page, 13, 50);
+  await oneCard(page, 'Start workout');
+});

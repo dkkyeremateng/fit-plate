@@ -46,5 +46,3 @@ const now = $derived.by((): Advice => {
 export const adviceNow = () => now;
 // Only when it differs from training as planned.
 export const adviceToday = () => now.brief ? now : null;
-// The card on Today. On an easy day it asks for stretches, so after them it goes, and the workout says the rest.
-export const cardToday = () => now.wait && gentleDone('stretch') ? null : adviceToday();

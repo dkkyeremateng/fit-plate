@@ -1,6 +1,6 @@
 <script lang="ts">
   // The big block for what to do now: a meal or the workout.
-  import { adviceToday, cardToday, restToday, trainWords } from '../core/advice.svelte';
+  import { adviceToday, restToday, trainWords } from '../core/advice.svelte';
   import { fromWords } from '../core/cooking.svelte';
   import { clock, kcalWords, leftWords, planned } from '../core/meals.svelte';
   import { extraWords, minutes } from '../core/pace.svelte';
@@ -16,7 +16,7 @@
   import { openItem } from './blocks';
   import { titleOf, type Item } from './day.svelte';
   let { x, day }: { x: Item; day: string } = $props();
-  const list = $derived(exercises()), under = $derived(x.kind === 'workout' && x.state === 'under'), wait = $derived(adviceToday()?.wait), alone = $derived(!cardToday() && adviceToday()?.better), plate = $derived(x.kind === 'meal' ? planned(day, x.id)?.plate : null);
+  const list = $derived(exercises()), under = $derived(x.kind === 'workout' && x.state === 'under'), wait = $derived(adviceToday()?.wait), alone = $derived(adviceToday()?.better), plate = $derived(x.kind === 'meal' ? planned(day, x.id)?.plate : null);
 </script>
 
 {#if x.kind === 'workout'}

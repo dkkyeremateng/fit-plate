@@ -3,10 +3,12 @@ import { back, dock, expect, leavePlayer, next, openWorkout, says, setsDone, tab
 
 const legs = { goblet_squat: [20, 12, 10], rdl: [20, 12, 10] }, rests = 'An easier day suits you';
 const today = async who => (await who.api('GET', '/v1/recovery')).days.at(-1);
+const at = async (page, hour, minute = 0) => { await page.clock.setSystemTime(await page.evaluate(([h, m]) => new Date().setHours(h, m, 0, 0), [hour, minute])); await page.clock.runFor(61_000); };
 const choose = (page, group, name) => page.getByRole('group', { name: group }).getByRole('button', { name, exact: true }).click();
 
 test('the check-in is saved, and Today, Train and Recovery say the same', async ({ ama, open }) => {
   const page = await open(ama), advice = page.getByText('Keep it light today');
+  await at(page, 17); // the usual time
   await expect(advice).toHaveCount(0);
   await tab(page, 'Train');
   await tap(page, 'The muscles it uses are rested');
@@ -30,6 +32,7 @@ test('the check-in is saved, and Today, Train and Recovery say the same', async 
 test('muscles that still rest, and training anyway', async ({ ama, open }) => {
   await ama.did(1, 'A', legs);
   const page = await open(ama);
+  await at(page, 17); // the usual time
   for (const name of ['Today', 'Train', 'Recovery']) {
     await tab(page, name);
     await expect(page.getByText(rests).filter({ visible: true }).first(), name).toBeVisible();
@@ -114,6 +117,7 @@ test('stretches play to the end and are saved, and can be left', async ({ ama, o
 test('once you have stretched, Today and Recovery stop asking, and the workout says the rest', async ({ ama, open }) => {
   await ama.did(1, 'A', legs);
   const page = await open(ama), now = page.getByText('You stretched today').filter({ visible: true });
+  await at(page, 17);
   await expect(page.getByText(rests)).toBeVisible();
   await tap(page, 'Stretch for 5 min');
   for (let n = 0; n < 30 && !await dock(page).getByRole('button', { name: 'Finish' }).isVisible(); n++) await next(page, /^(Next stretch|Other)/);
@@ -149,7 +153,7 @@ test('a rest day by hand, and training after all', async ({ ama, open }) => {
   const page = await open(ama);
   await openWorkout(page);
   await tap(page, 'Not today');
-  await expect(page.getByText('Your rest day')).toBeVisible();
+  await expect(page.getByText('Your workout waits for you')).toBeVisible();
   await expect.poll(async () => (await today(ama))?.rest_day).toBe(true);
   await tab(page, 'Train');
   await expect(page.getByText('Your rest day')).toBeVisible();
@@ -161,7 +165,7 @@ test('a rest day by hand, and training after all', async ({ ama, open }) => {
 test('without a connection it still works, and is sent later', async ({ ama, open }) => {
   await ama.did(1, 'A', legs);
   const page = await open(ama);
-  await expect(page.getByText(rests)).toBeVisible();
+  await expect(page.getByText(/^Better from /)).toBeVisible();
   await page.context().setOffline(true);
   await tab(page, 'Recovery');
   await choose(page, 'Hours of sleep last night', '8');

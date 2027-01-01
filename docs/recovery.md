@@ -20,6 +20,7 @@ matters at least as much as the number of sets, and the app can't know it.
 - **When a workout counts:** from when it ended, also when it ran past midnight. Without a time, or one that ended more than 24 hours from noon on its day, it counts as 18:00.
 - **A bit sore:** train, but start light. **Very sore:** rest that muscle until the morning after next [9].
 - **A short night or tired:** a shorter workout is offered, never required. Short sleep costs a few percent of strength [10].
+- **Today** has one big card, for what is up now. While the muscles of the workout still rest, the workout is a small row. If they are rested later that day, by 8 in the evening, it moves to that half hour. The advice itself shows from 15 minutes before the usual time until 3 hours after, and goes once someone has stretched.
 - **Stretching** can feel good, but does little for soreness [11]. The easy moves leave out squats and lunges for very sore legs.
 - **Advice only.** Nothing ever stops anyone from training.
 
