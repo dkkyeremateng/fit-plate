@@ -29,7 +29,7 @@ func TestRecovery(t *testing.T) {
 	ama.recovers("2026-03-02", obj{"sleep_hours": 5, "sore": obj{"chest": 2, "core": 1}})
 	ama.recovers("2026-03-02", obj{"feels": "tired"})
 	ama.recovers("2026-03-02", obj{"stretch_minutes": 5, "rest_day": true, "sore": obj{"chest": 0}})
-	want := obj{"logged_on": "2026-03-02", "sleep_hours": 5.0, "feels": "tired", "sore": obj{"chest": 0.0, "core": 1.0}, "stretch_minutes": 5.0, "easy_moves_minutes": nil, "rest_day": true}
+	want := obj{"logged_on": "2026-03-02", "sleep_hours": 5.0, "feels": "tired", "sore": obj{"chest": 0.0, "core": 1.0}, "stretch_minutes": 5.0, "easy_moves_minutes": nil, "rest_day": true, "train_at": nil}
 	same(t, "the day", ama.recovery().list("days"), []any{want})
 	ama.recovers("2026-03-02", obj{"rest_day": false, "sleep_hours": 8, "easy_moves_minutes": 3})
 	same(t, "training after all", ama.recovery().get("days", 0, "rest_day"), false)
@@ -38,7 +38,7 @@ func TestRecovery(t *testing.T) {
 	a.later(20 * 24 * time.Hour)
 	same(t, "weeks later", ama.recovery().list("days"), []any{})
 
-	for field, value := range map[string]any{"sleep_hours": 4, "feels": "great", "stretch_minutes": 0, "easy_moves_minutes": 61} {
+	for field, value := range map[string]any{"sleep_hours": 4, "feels": "great", "stretch_minutes": 0, "easy_moves_minutes": 61, "train_at": 1440} {
 		ama.refused(422, "invalid", "PATCH", "/v1/recovery/2026-03-10", obj{field: value}, field)
 	}
 	ama.refused(422, "invalid", "PATCH", "/v1/recovery/2026-03-10", obj{"sore": obj{"chest": 3}}, "sore")

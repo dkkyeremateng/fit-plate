@@ -12,7 +12,7 @@
     {#if train}
       <div role="group" aria-label="Days to remind you" class="seg week-days">{#each DAY_NAMES as name, i (name)}<button type="button" onclick={() => remindDay(i + 1)} aria-label={name} aria-pressed={mine.days.includes(i + 1)}>{name.slice(0, 3)}</button>{/each}</div>
       <label class="field-l">Time<input type="time" required value={mine.time} onchange={event => remindTime(event.currentTarget.value)} class="input" /></label>
-      <p class="sm muted">You won't get one on a day you've already trained.</p>
+      <p class="sm muted">This is also the time you usually train. Move one and the other moves with it. You won't get one on a day you've already trained.</p>
       <button type="button" onclick={() => remindTest('workouts')} class="btn quiet">Send one now to try it</button>
     {/if}</section>
   <section class="slab"><SwitchRow name="Remind me what the kitchen needs" about={cook ? '' : 'In the evening: what to take out of the freezer, soak or cook for the next day'} on={cook} toggle={() => remind('kitchen', !cook)} />

@@ -22,6 +22,7 @@ type recoveryReply struct {
 	Stretch   *int           `json:"stretch_minutes"`
 	EasyMoves *int           `json:"easy_moves_minutes"`
 	RestDay   bool           `json:"rest_day"`
+	TrainAt   *int           `json:"train_at"`
 }
 
 // getRecovery lists someone's own days. There is no way to ask for a partner's: sleep and soreness are health details.
@@ -39,7 +40,7 @@ func (s *server) getRecovery(w http.ResponseWriter, r *http.Request, u store.Use
 		Days   []recoveryReply `json:"days"`
 	}{joined.In(u.Location()).Format(time.DateOnly), []recoveryReply{}}
 	for _, d := range list {
-		out.Days = append(out.Days, recoveryReply{d.Date, d.SleepHours, d.Feels, d.Sore, d.Stretch, d.EasyMoves, *d.RestDay})
+		out.Days = append(out.Days, recoveryReply{d.Date, d.SleepHours, d.Feels, d.Sore, d.Stretch, d.EasyMoves, *d.RestDay, d.TrainAt})
 	}
 	return reply(w, out)
 }
@@ -56,6 +57,7 @@ func (s *server) changeRecovery(w http.ResponseWriter, r *http.Request, u store.
 		Stretch   *int           `json:"stretch_minutes"`
 		EasyMoves *int           `json:"easy_moves_minutes"`
 		RestDay   *bool          `json:"rest_day"`
+		TrainAt   *int           `json:"train_at"`
 	}
 	if err := read(r, &in); err != nil {
 		return err
@@ -70,16 +72,17 @@ func (s *server) changeRecovery(w http.ResponseWriter, r *http.Request, u store.
 	check(in.Feels == nil || slices.Contains(feelings, *in.Feels), "feels", "Use tired, all_right or fresh.")
 	check(in.Stretch == nil || *in.Stretch >= 1 && *in.Stretch <= 60, "stretch_minutes", "Use 1 to 60 minutes.")
 	check(in.EasyMoves == nil || *in.EasyMoves >= 1 && *in.EasyMoves <= 60, "easy_moves_minutes", "Use 1 to 60 minutes.")
+	check(in.TrainAt == nil || *in.TrainAt >= 0 && *in.TrainAt < 24*60, "train_at", "Use minutes after midnight, from 0 to 1439.")
 	for muscle, level := range in.Sore {
 		check(slices.ContainsFunc(training.Muscles(), func(m training.Muscle) bool { return m.ID == muscle }) && level >= 0 && level <= 2, "sore", "Use the muscles in the catalogue, each with 0, 1 or 2.")
 	}
 	if len(wrong) > 0 {
 		return invalid(wrong...)
 	}
-	if in.Sleep == nil && in.Feels == nil && len(in.Sore) == 0 && in.Stretch == nil && in.EasyMoves == nil && in.RestDay == nil {
+	if in.Sleep == nil && in.Feels == nil && len(in.Sore) == 0 && in.Stretch == nil && in.EasyMoves == nil && in.RestDay == nil && in.TrainAt == nil {
 		return badRequest("Send at least one thing to save.")
 	}
-	if err := s.store.ChangeRecovery(r.Context(), u.ID, store.RecoveryDay{Date: day, SleepHours: in.Sleep, Feels: in.Feels, Sore: in.Sore, Stretch: in.Stretch, EasyMoves: in.EasyMoves, RestDay: in.RestDay}); err != nil {
+	if err := s.store.ChangeRecovery(r.Context(), u, store.RecoveryDay{Date: day, SleepHours: in.Sleep, Feels: in.Feels, Sore: in.Sore, Stretch: in.Stretch, EasyMoves: in.EasyMoves, RestDay: in.RestDay, TrainAt: in.TrainAt}); err != nil {
 		return err
 	}
 	return noContent(w)

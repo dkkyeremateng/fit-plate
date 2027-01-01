@@ -1,5 +1,5 @@
 // The first page, light and dark, and what changes when a new day starts.
-import { account, expect, leavePlayer, next, says, setsDone, tab, tap, test } from '../fitplate.js';
+import { account, dock, expect, leavePlayer, next, openWorkout, says, setsDone, tab, tap, test } from '../fitplate.js';
 
 test('Today: a walk, a weight, and the days of this week', async ({ ama, open }) => {
   const page = await open(ama), walk = page.getByRole('switch', { name: /^Go for a walk|^Walked today/ });
@@ -116,21 +116,113 @@ test('only what is up now has a big card', async ({ ama, open }) => {
   await expect(page.locator('.tl.fast').last()).toContainText(/Fasting, 1[23] h/);
 });
 
-test('a workout whose muscles still rest waits for the afternoon', async ({ ama, open }) => {
+/* ---- When you train ---- */
+// Legs were trained yesterday at 5 in the morning, so they are ready again around 2 in the afternoon.
+async function resting(ama, open) {
   await fasting(ama);
   const page = await open(ama), ended = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.setHours(5, 15, 0, 0); });
   const sets = [0, 1, 2].map(() => ({ weight_kg: 20, reps: 12, target_reps: 12 }));
   await ama.api('PUT', `/v1/workouts/${crypto.randomUUID()}`, { revision: 1, label: 'A', status: 'finished', started_at: new Date(ended - 2e6).toISOString(), finished_at: new Date(ended).toISOString(), exercises: ['goblet_squat', 'rdl'].map(exercise_id => ({ exercise_id, sets })) });
   await page.reload();
-  const lift = page.locator('.tl.lift');
+  return page;
+}
+const dayOf = page => page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+const savedFor = async who => (await who.api('GET', '/v1/recovery')).days.at(-1);
+const ask = 'When do you want to train?';
+
+test('a workout whose muscles still rest stays at its time until you move it', async ({ ama, open }) => {
+  const page = await resting(ama, open), lift = page.locator('.tl.lift');
   await at(page, 1, 15);
   await oneCard(page, 'to go');
-  await expect(lift).toContainText('2:00 pm');
+  await expect(lift).toContainText('5:30 am');
   await expect(lift).toContainText('Better from this afternoon');
-  await at(page, 5, 30); // the usual time
+  await at(page, 5, 30);
   await oneCard(page, 'An easier day suits you');
+  // Without stretching the same choices are one tap away.
+  await tap(page, 'Choose a time');
+  const sheet = page.getByRole('dialog', { name: 'When you train' });
+  await expect(sheet.getByRole('button', { name: '2:00 pm, suits you better' })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByRole('button', { name: '5:30 am, as usual' }).click();
+  await expect(sheet.getByLabel('Time', { exact: true })).toHaveValue('05:30');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
   await at(page, 9);
   await oneCard(page, 'to go');
+  expect((await savedFor(ama))?.train_at ?? null).toBe(null);
+});
+
+test('after stretching it asks once when you want to train', async ({ ama, open }) => {
+  const page = await resting(ama, open), lift = page.locator('.tl.lift');
+  await at(page, 5, 10);
+  await tab(page, 'Recovery');
+  await page.getByRole('group', { name: 'How long to stretch' }).getByRole('button', { name: '3 min', exact: true }).click();
+  await tap(page, 'Start stretching');
+  for (let n = 0; n < 20 && !await dock(page).getByRole('button', { name: 'Finish' }).isVisible(); n++) await next(page, /^(Next stretch|Other)/);
+  await next(page, 'Finish');
+  await oneCard(page, ask); // straight to the question
+  await expect(page.getByRole('button', { name: 'Keep 5:30 am' })).toBeVisible();
+  await tap(page, 'Move it to 2:00 pm');
+  await says(page, 'Today you train at 2:00 pm');
+  await expect(page.getByText(ask)).toHaveCount(0);
+  await expect(lift).toContainText('2:00 pm');
+  await expect(lift).not.toContainText('Better from');
+  await expect.poll(async () => (await savedFor(ama))?.train_at).toBe(840);
   await at(page, 13, 50);
   await oneCard(page, 'Start workout');
+});
+
+test('keeping the usual time after stretching', async ({ ama, open }) => {
+  const page = await resting(ama, open);
+  await ama.api('PATCH', `/v1/recovery/${await dayOf(page)}`, { stretch_minutes: 5 });
+  await page.reload();
+  await at(page, 5, 20);
+  await oneCard(page, ask);
+  await tap(page, 'Keep 5:30 am');
+  await says(page, 'Today you train at 5:30 am');
+  await oneCard(page, 'Train anyway');
+  await expect.poll(async () => (await savedFor(ama))?.train_at).toBe(330);
+});
+
+test('once the usual time has gone by, it can be moved or a rest day', async ({ ama, open }) => {
+  const page = await resting(ama, open);
+  await ama.api('PATCH', `/v1/recovery/${await dayOf(page)}`, { stretch_minutes: 5 });
+  await page.reload();
+  await at(page, 9);
+  await oneCard(page, ask);
+  await expect(page.getByRole('button', { name: /^Keep / })).toHaveCount(0);
+  await tap(page, 'Make it a rest day');
+  await expect(page.getByText(ask)).toHaveCount(0);
+  await expect.poll(async () => (await savedFor(ama))?.rest_day).toBe(true);
+});
+
+test('the time you train changes for today or for every day, and the reminder goes with it', async ({ ama, open }) => {
+  await fasting(ama);
+  const page = await open(ama), sheet = page.getByRole('dialog', { name: 'When you train' }), time = sheet.getByLabel('Time', { exact: true });
+  const change = async () => { await openWorkout(page); await tap(page, 'Change when you train'); };
+  const usual = async () => (await ama.api('GET', '/v1/meals')).settings.hours.workout;
+  await at(page, 4);
+  await change();
+  await expect(time).toHaveValue('05:30');
+  await time.fill('03:00');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet.getByRole('alert')).toContainText('That time has gone by');
+  await time.fill('07:15');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await says(page, 'Today you train at 7:15 am');
+  await expect(page.getByText('Only today. Usually it is 5:30 am')).toBeVisible();
+  await expect.poll(async () => (await savedFor(ama))?.train_at).toBe(435);
+  expect(await usual()).toBe(330);
+
+  await tap(page, 'Change when you train');
+  await time.fill('18:30');
+  await sheet.getByRole('button', { name: 'Every day' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await says(page, 'You usually train at 6:30 pm now');
+  await expect(page.getByText('You train at 6:30 pm')).toBeVisible();
+  await expect(page.getByText(/^Only today/)).toHaveCount(0);
+  await expect.poll(usual).toBe(1110);
+  await expect.poll(async () => (await savedFor(ama))?.train_at).toBe(1110);
+  await page.reload();
+  await at(page, 4);
+  await expect(page.locator('.tl.lift')).toContainText('6:30 pm');
 });

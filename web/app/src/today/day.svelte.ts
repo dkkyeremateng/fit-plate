@@ -3,7 +3,7 @@ import { adviceToday } from '../core/advice.svelte';
 import { gentleDone } from '../core/gentle.svelte';
 import { mealOf } from '../core/food.svelte';
 import { eatingHours, extrasOn, logged, mealHours, minuteNow, myTimes, planned, ready, settings } from '../core/meals.svelte';
-import { restedFrom } from '../core/recovery.svelte';
+import { restedFrom, trainToday } from '../core/recovery.svelte';
 import { myReminders } from '../core/reminders.svelte';
 import { doneToday, underWay, workout } from '../core/session.svelte';
 import { data, dayOf, justDone, today, weekOf } from '../core/store.svelte';
@@ -27,14 +27,28 @@ export function workoutAt() {
   return h * 60 + m;
 }
 const minuteOf = (when: string | number) => { const [h, m] = new Date(when).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: data.me?.timezone }).split(':').map(Number); return h % 24 * 60 + m; };
-// The workout of today waits for muscles that rest until later today, to the next half hour. Not past 8 in the evening: then it keeps its time.
-const LATEST = 1200;
-function liftAt() {
-  const usual = workoutAt(), from = restedFrom();
-  if (!from || dayOf(from) !== today()) return usual;
-  const at = Math.ceil(minuteOf(from) / 30) * 30;
-  return at > usual && at <= LATEST ? at : usual;
+// Today it is when they said, else the usual time.
+export const liftAt = () => trainToday() ?? workoutAt();
+const LATEST = 1200, ROOM = 60; // not past 8 in the evening, and an hour away from every meal
+// When the muscles of the workout are ready later today.
+function readyAt() {
+  const from = restedFrom();
+  return adviceToday()?.wait === 'resting' && dayOf(from) === today() ? minuteOf(from) : null;
 }
+// The first half hour that suits it, or null.
+export function suggestedAt() {
+  const from = readyAt();
+  if (from === null) return null;
+  const hours = ready() ? mealHours(today()) : {}, eats = ready() ? myTimes().map(t => logged(today(), t.id)?.eaten_at ?? hours[t.id]) : [];
+  for (let at = Math.ceil(Math.max(from, minuteNow()) / 30) * 30; at <= LATEST; at += 30) if (eats.every(eat => Math.abs(eat - at) >= ROOM)) return at;
+  return null;
+}
+// "Better from this afternoon", until it is at a time that suits it.
+export function betterWords() {
+  const from = readyAt();
+  return from !== null && from <= liftAt() ? '' : adviceToday()?.better || '';
+}
+export const canKeep = () => workoutAt() > minuteNow() - SOON;
 // Later this week: the workouts still to do for the goal, on the days of the reminders. Without reminders nobody said when they train.
 const ahead = $derived.by((): Record<string, string> => {
   const info = myReminders(), week = weekOf(today()), out: Record<string, string> = {};
@@ -65,23 +79,24 @@ export function dayItems(day: string): Item[] {
   else if (ahead[day]) items.push({ ...lift, at: usual, done: false, state: 'plan', name: data.training.solo.workouts.find((x: any) => x.label === ahead[day])?.name || 'Workout', label: ahead[day] });
   return items.sort((a, b) => a.at - b.at);
 }
-// The one thing that gets the big card. item: a meal or the workout. suits: what suits today instead of the workout. fast: nothing comes before
-// the fast is over. A workout under way comes first, then what has just come up, then what is next. Everything else is a small row. x: what it is about, or for the fast what comes after it.
-export type Up = { card: 'item' | 'suits'; x: Item } | { card: 'fast'; x?: Item } | null;
+// The one thing that gets the big card. item: a meal or the workout. suits: what suits today instead of the workout. when: they have stretched,
+// and now say when they train. fast: nothing comes before the fast is over. A workout under way comes first, then what has just come up, then
+// what is next. Everything else is a small row. x: what it is about, or for the fast what comes after it.
+export type Up = { card: 'item' | 'suits' | 'when'; x: Item } | { card: 'fast'; x?: Item } | null;
 const SOON = 15, GONE = 180; // minutes before its time, and after
 export function upNow(items: Item[]): Up {
-  const now = minuteNow(), advice = adviceToday(), resting = advice?.wait === 'resting', eat = eatingHours(today());
+  const now = minuteNow(), advice = adviceToday(), eat = eatingHours(today()), stretched = gentleDone('stretch');
+  // While its muscles rest the workout isn't next, unless they chose the time themselves.
+  const resting = advice?.wait === 'resting' && trainToday() === null;
   const open = items.filter(x => !x.done && !(x.kind === 'workout' && x.state === 'rest')), lift = open.find(x => x.kind === 'workout');
-  const show = (x: Item): Up => x === lift && advice && !(resting && gentleDone('stretch')) ? { card: 'suits', x } : { card: 'item', x };
+  const show = (x: Item): Up => x === lift && advice && (resting || !advice.wait) ? { card: 'suits', x } : { card: 'item', x };
   if (lift?.kind === 'workout' && lift.state === 'under') return { card: 'item', x: lift };
-  // While its muscles rest the workout isn't next. At the usual time there is the advice, and after stretching not even that.
-  const list = (resting ? open.filter(x => x !== lift) : open).map(x => ({ at: x.at, x }));
-  if (resting && lift && !gentleDone('stretch')) list.push({ at: workoutAt(), x: lift });
-  list.sort((a, b) => a.at - b.at);
-  const here = list.findLast(({ at }) => at <= now + SOON && now - at < GONE);
-  if (here) return show(here.x);
-  const next = list.find(({ at, x }) => at > now && !(resting && x === lift));
-  if (eat && now < eat.from && !(next && next.at < eat.from)) return { card: 'fast', x: next?.x };
-  return next ? show(next.x) : resting && lift && now - lift.at < GONE ? show(lift) : null;
+  const list = resting && stretched ? open.filter(x => x !== lift) : open;
+  const here = list.findLast(x => x.at <= now + SOON && now - x.at < GONE);
+  if (here) return show(here);
+  if (resting && stretched && lift && now < LATEST) return { card: 'when', x: lift };
+  const next = list.find(x => x.at > now && !(resting && x === lift));
+  if (eat && now < eat.from && !(next && next.at < eat.from)) return { card: 'fast', x: next };
+  return next ? show(next) : resting && !stretched && lift && lift.at > now ? show(lift) : null;
 }
 export const titleOf = (x: Item) => x.kind === 'workout' ? x.state === 'rest' ? 'Rest day' : x.name : x.log ? mealOf(x.log.meal_id)?.short_name || x.log.name : x.kind === 'meal' && x.meal ? x.meal.short_name : 'Nothing planned';

@@ -9,6 +9,7 @@
   import FastCard from '../meals/FastCard.svelte';
   import { picked, toneOf, type Picked } from '../meals/picked.svelte';
   import PartnerLine from '../us/PartnerLine.svelte';
+  import Ask from './Ask.svelte';
   import AnyTime from './AnyTime.svelte';
   import Calendar from './Calendar.svelte';
   import { dayItems, seeDay, upNow, viewed } from './day.svelte';
@@ -31,7 +32,7 @@
 
 {#if wide.current}
   <div class="week-view"><Calendar now={next} {sel} />
-    <aside class="side-panel" aria-label="Details"><MealOffer />{#if advice}<Suits {advice} />{/if}
+    <aside class="side-panel" aria-label="Details"><MealOffer />{#if up?.card === 'when'}<Ask />{:else if advice}<Suits {advice} />{/if}
       <section class="panel-card" data-tone={toneOf(sel.kind)}>{#key JSON.stringify(sel)}{#if sel.kind === 'meal'}<Detail day={sel.day} time={sel.time} />{:else if sel.kind === 'fast' && eatingHours()}<FastBlock />{:else}<WorkoutBlock />{/if}{/key}</section>
       <CookCard {day} /><Eaten /><AnyTime /><PartnerLine /></aside></div>
 {:else}

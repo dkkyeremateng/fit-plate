@@ -31,6 +31,7 @@
   import Waist from '../sheets/Waist.svelte';
   import Watch from '../sheets/Watch.svelte';
   import Weights from '../sheets/Weights.svelte';
+  import When from '../sheets/When.svelte';
   import Basics from '../market/Basics.svelte';
   import Keep from '../market/Keep.svelte';
   import Stock from '../market/Stock.svelte';
@@ -46,7 +47,7 @@
     food_health: [FoodPart, 'tang'], food_calories: [FoodPart, 'tang'], food_times: [FoodPart, 'tang'], food_home: [FoodPart, 'tang'], food_eating: [FoodPart, 'tang'], food_fasting: [FoodPart, 'tang'],
     basics: [Basics, 'tang'], keep: [Keep, 'tang'], stock: [Stock, 'tang'],
     block: [Block], cooking: [Cooking, 'tang'], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], library: [Library, 'tang'], log: [Log, 'tang'], own: [OwnSheet, 'tang'], picker: [Picker, 'tang'],
-    partner: [Partner, 'berry'], plus: [Plus], waist: [Waist], weights: [Weights]
+    partner: [Partner, 'berry'], plus: [Plus], waist: [Waist], weights: [Weights], when: [When, 'sky']
   };
 </script>
 

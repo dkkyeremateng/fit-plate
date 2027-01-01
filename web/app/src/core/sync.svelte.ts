@@ -146,7 +146,7 @@ export function changeRecovery(day: string, change: Recovery) {
   syncSoon(400);
 }
 function applyRecovery(list: RecoveryDay[], day: string, change: Recovery) {
-  const old = list.find(d => d.logged_on === day) || { logged_on: day, sleep_hours: null, feels: null, sore: {}, stretch_minutes: null, easy_moves_minutes: null, rest_day: false };
+  const old = list.find(d => d.logged_on === day) || { logged_on: day, sleep_hours: null, feels: null, sore: {}, stretch_minutes: null, easy_moves_minutes: null, rest_day: false, train_at: null };
   return [...list.filter(d => d.logged_on !== day), join(old, change) as RecoveryDay].sort((a, b) => a.logged_on.localeCompare(b.logged_on));
 }
 // Your days, with what the API hasn't got yet on top.

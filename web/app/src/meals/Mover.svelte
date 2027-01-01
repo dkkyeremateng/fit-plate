@@ -1,13 +1,13 @@
 <script lang="ts">
-  // When a meal or the workout usually is.
+  // When a meal usually is.
   import { changing, clock, eatingHours, mealHours, setMeals, settings } from '../core/meals.svelte';
   import { toast } from '../core/ui.svelte';
   import Icon from '../parts/Icon.svelte';
   let { id, name, words, at }: { id: string; name: string; words: string; at: number } = $props();
   async function move(by: number) {
-    const eat = id === 'workout' ? null : eatingHours(), next = Math.min(eat ? eat.to - 30 : 1380, Math.max(eat ? eat.from : 240, at + by)), was = at;
+    const eat = eatingHours(), next = Math.min(eat ? eat.to - 30 : 1380, Math.max(eat ? eat.from : 240, at + by)), was = at;
     // The other meals stay where they show now, so moving one doesn't push them around.
-    if (await setMeals({ hours: { ...settings().hours, ...(id !== 'workout' && mealHours()), [id]: next } }) && at === was) toast(eat ? 'That is the edge of your eating hours, or close to your next meal' : 'That is as far as it goes');
+    if (await setMeals({ hours: { ...settings().hours, ...mealHours(), [id]: next } }) && at === was) toast(eat ? 'That is the edge of your eating hours, or close to your next meal' : 'That is as far as it goes');
   }
 </script>
 

@@ -17,7 +17,7 @@
   import { openLog } from '../sheets/Log.svelte';
   import { openPicker } from '../sheets/Picker.svelte';
   import { openItem } from './blocks';
-  import { titleOf, type Item } from './day.svelte';
+  import { betterWords, titleOf, type Item } from './day.svelte';
   // said: the big card says already what suits today.
   let { x, day, said = false }: { x: Item; day: string; said?: boolean } = $props();
   const off = $derived(x.kind === 'workout' && x.state === 'rest'), wait = $derived(adviceToday()?.wait), name = $derived(x.kind === 'extra' ? x.log.time_name : x.name), plate = $derived(x.kind === 'meal' ? planned(day, x.id)?.plate : null);
@@ -26,7 +26,7 @@
     if (off) return 'Your workout waits for you';
     if (x.done) return x.did ? plural(setCount(x.did), 'set') : 'Done';
     const advice = x.state === 'todo' && !said && adviceToday();
-    if (advice) return advice.better || advice.title;
+    if (advice && (betterWords() || !advice.wait)) return betterWords() || advice.title;
     return `About ${x.state === 'todo' ? minutes() : data.training.solo?.workouts.find((w: any) => w.label === x.label)?.minutes ?? minutes()} min`;
   });
   const first = $derived(x.kind === 'workout' && !x.done && !off ? x.state === 'plan' ? data.training.solo?.workouts.find((w: any) => w.label === x.label)?.exercises[0]?.exercise_id : exercises()[0]?.id : '');

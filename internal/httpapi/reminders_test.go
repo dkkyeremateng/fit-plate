@@ -302,3 +302,60 @@ func TestOnePersonsTroubleDoesNotStopTheOthers(t *testing.T) {
 	a.later(time.Minute)
 	a.sends(1, "the third, once it works again")
 }
+
+func TestTheReminderFollowsTheWorkout(t *testing.T) {
+	a := newApp(t)
+	a.at("2026-03-02T01:00:00Z") // a Monday
+	ama := a.add("Ama", "Africa/Accra")
+	when := func() []any {
+		t.Helper()
+		return []any{ama.want(200, "GET", "/v1/me/reminders", nil).str("time"), ama.want(200, "GET", "/v1/meals", nil).get("settings", "hours", "workout")}
+	}
+	ama.want(200, "PATCH", "/v1/meals/settings", obj{"hours": obj{"workout": 330}})
+	same(t, "the suggestion is when they train", when(), []any{"05:30", 330.0})
+	ama.want(200, "PUT", "/v1/me/reminders", obj{"days": []int{1, 2, 3}, "time": "05:30"})
+	ama.reminded(phoneAddress)
+	a.at("2026-03-02T05:30:00Z")
+	a.sends(1, "the usual time")
+
+	// Moved to the afternoon after the first one came.
+	a.at("2026-03-02T08:00:00Z")
+	ama.recovers("2026-03-02", obj{"train_at": 990})
+	same(t, "saved", ama.recovery().get("days", 0, "train_at"), 990.0)
+	a.at("2026-03-02T16:29:00Z")
+	a.sends(0, "a moment early")
+	a.later(time.Minute)
+	a.sends(1, "the time they asked for")
+	a.later(time.Minute)
+	a.sends(0, "once")
+
+	// Moved before the usual time: only one. Another day is as usual.
+	a.at("2026-03-03T01:00:00Z")
+	ama.recovers("2026-03-03", obj{"train_at": 990})
+	a.at("2026-03-03T05:30:00Z")
+	a.sends(0, "not at the usual time")
+	a.at("2026-03-03T16:30:00Z")
+	a.sends(1, "Tuesday afternoon")
+	a.at("2026-03-04T05:30:00Z")
+	a.sends(1, "Wednesday as usual")
+
+	// Thursday has no reminder, until they move the workout themselves.
+	a.at("2026-03-05T08:00:00Z")
+	a.sends(0, "not a workout day")
+	ama.recovers("2026-03-05", obj{"train_at": 330})
+	a.sends(0, "gone by")
+	ama.recovers("2026-03-05", obj{"train_at": 600})
+	ama.recovers("2026-03-05", obj{"rest_day": true})
+	a.at("2026-03-05T10:00:00Z")
+	ama.recovers("2026-03-05", obj{"rest_day": false})
+	a.sends(1, "training after all")
+
+	// For every day, from either side.
+	ama.want(200, "PATCH", "/v1/meals/settings", obj{"hours": obj{"workout": 1080, "lunch": 800}})
+	same(t, "moved with the workout", when(), []any{"18:00", 1080.0})
+	ama.want(200, "PUT", "/v1/me/reminders", obj{"days": []int{1}, "time": "06:15"})
+	same(t, "moved with the reminder", when(), []any{"06:15", 375.0})
+	same(t, "lunch stays", ama.want(200, "GET", "/v1/meals", nil).get("settings", "hours", "lunch"), 800.0)
+	ama.want(200, "PATCH", "/v1/meals/settings", obj{"hours": obj{"lunch": 790, "workout": 375}})
+	same(t, "another meal leaves it alone", when(), []any{"06:15", 375.0})
+}

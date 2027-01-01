@@ -1,11 +1,14 @@
 <script lang="ts">
-  // The workout of a day, with the hour you usually do it.
-  import { ready } from '../core/meals.svelte';
+  // The workout of a day, with the hour you do it.
+  import { clock, ready } from '../core/meals.svelte';
+  import { doneToday, underWay } from '../core/session.svelte';
   import { today } from '../core/store.svelte';
-  import Mover from '../meals/Mover.svelte';
-  import { viewed, workoutAt } from './day.svelte';
+  import { openWhen } from '../sheets/When.svelte';
+  import { liftAt, viewed, workoutAt } from './day.svelte';
   import Workout from './Workout.svelte';
+  const here = $derived(viewed() === today() && !doneToday() && !underWay()), moved = $derived(here && liftAt() !== workoutAt());
 </script>
 
 <Workout />
-{#if ready() && viewed() >= today()}<Mover id="workout" name="Workout" words="You train at" at={workoutAt()} />{/if}
+{#if here || ready() && viewed() >= today()}<div class="mover when-row"><p><span class="b">{here ? `You train at ${clock(liftAt())}` : `You usually train at ${clock(workoutAt())}`}</span>{#if moved}<br /><span class="sm muted">Only today. Usually it is {clock(workoutAt())}</span>{/if}</p>
+  <button type="button" onclick={() => openWhen(!here)} aria-label="Change when you train" class="chip">Change</button></div>{/if}

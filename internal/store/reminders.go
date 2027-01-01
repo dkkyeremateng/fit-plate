@@ -90,6 +90,37 @@ func (s *Store) SetReminder(ctx context.Context, u User, r Reminder) error {
 	return err
 }
 
+// MoveReminder is for someone who now trains at another time. Without reminders there is nothing to move.
+func (s *Store) MoveReminder(ctx context.Context, u User, minute int) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE reminders SET at_minute = ?, last_day = ? WHERE user_id = ? AND at_minute <> ?1", minute, s.passed(u, minute), u.ID)
+	return err
+}
+
+// MoveWorkouts is the other way round: a new time for the reminder is when they train, if they ever said when.
+func (s *Store) MoveWorkouts(ctx context.Context, userID string, minute int) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE food_profiles SET hours = json_set(hours, '$.workout', ?) WHERE user_id = ? AND json_extract(hours, '$.workout') IS NOT NULL", minute, userID)
+	return err
+}
+
+// WorkoutMinute is when someone said they train, or ErrNotFound.
+func (s *Store) WorkoutMinute(ctx context.Context, userID string) (minute int, err error) {
+	err = s.db.QueryRowContext(ctx, "SELECT json_extract(hours, '$.workout') FROM food_profiles WHERE user_id = ? AND json_extract(hours, '$.workout') IS NOT NULL", userID).Scan(&minute)
+	return minute, missing(err)
+}
+
+// remindAgain is for another time on this day only. They asked for it, so the reminder comes then, also when the usual one already came.
+func (s *Store) remindAgain(ctx context.Context, tx *sql.Tx, u User, date string, minute int) error {
+	if day, _, _ := clock(s.Now().In(u.Location())); day != date {
+		return nil
+	}
+	if s.passed(u, minute) != "" { // it has gone by
+		_, err := tx.ExecContext(ctx, "UPDATE reminders SET last_day = ? WHERE user_id = ?", date, u.ID)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE reminders SET last_day = '', reminded_day = '' WHERE user_id = ?", u.ID)
+	return err
+}
+
 // PushDevice returns the phone with this sign-in, or ErrNotFound when reminders are off there.
 func (s *Store) PushDevice(ctx context.Context, tokenHash []byte) (d Device, err error) {
 	err = s.db.QueryRowContext(ctx, "SELECT endpoint, workouts, kitchen FROM push_devices WHERE token_hash = ?", tokenHash).Scan(&d.Endpoint, &d.Workouts, &d.Kitchen)
@@ -190,7 +221,18 @@ func (s *Store) take(ctx context.Context, kind, minuteColumn, lastColumn, remind
 	for _, p := range people {
 		now := s.Now().In(p.Location())
 		day, weekday, minute := clock(now)
-		if p.last >= day || minute < p.minute || minute >= p.minute+int(Late.Minutes()) || kind == ToTrain && !slices.Contains(daysOf(p.days), weekday) {
+		usual := slices.Contains(daysOf(p.days), weekday)
+		if kind == ToTrain {
+			var other *int
+			if err := s.db.QueryRowContext(ctx, "SELECT train_at FROM recovery_days WHERE user_id = ? AND on_date = ?", p.ID, day).Scan(&other); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				failed = errors.Join(failed, err)
+				continue
+			}
+			if other != nil && *other != p.minute { // moved on purpose, so it is a workout day
+				p.minute, usual = *other, true
+			}
+		}
+		if p.last >= day || minute < p.minute || minute >= p.minute+int(Late.Minutes()) || kind == ToTrain && !usual {
 			continue
 		}
 		var here []string

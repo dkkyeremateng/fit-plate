@@ -123,9 +123,12 @@ test('once you have stretched, Today and Recovery stop asking, and the workout s
   for (let n = 0; n < 30 && !await dock(page).getByRole('button', { name: 'Finish' }).isVisible(); n++) await next(page, /^(Next stretch|Other)/);
   await next(page, 'Finish');
   await says(page, 'Stretches done');
+  await expect(page.getByText('When do you want to train?')).toBeVisible(); // Today asks next
+  await tab(page, 'Recovery');
   await expect(now).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stretch again' })).toBeVisible();
   await tab(page, 'Today');
+  await tap(page, 'Keep 5:00 pm');
   await expect(page.getByRole('button', { name: 'Train anyway' })).toBeVisible();
   await expect(page.getByText(/^Better from /)).toBeVisible();
   await expect(now).toHaveCount(0);

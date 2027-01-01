@@ -15,6 +15,7 @@ type RecoveryDay struct {
 	Stretch    *int           // minutes
 	EasyMoves  *int           // minutes
 	RestDay    *bool
+	TrainAt    *int // minutes after midnight, for that day only
 }
 
 // Recovery reads someone's days from a day on, oldest first. Only ever for the person themselves.
@@ -22,11 +23,11 @@ func (s *Store) Recovery(ctx context.Context, userID, from string) ([]RecoveryDa
 	list, at := []RecoveryDay{}, map[string]int{}
 	err := each(ctx, s.db, func(r *sql.Rows) error {
 		d := RecoveryDay{Sore: map[string]int{}}
-		err := r.Scan(&d.Date, &d.SleepHours, &d.Feels, &d.Stretch, &d.EasyMoves, &d.RestDay)
+		err := r.Scan(&d.Date, &d.SleepHours, &d.Feels, &d.Stretch, &d.EasyMoves, &d.RestDay, &d.TrainAt)
 		at[d.Date] = len(list)
 		list = append(list, d)
 		return err
-	}, "SELECT on_date, sleep_hours, feels, stretch_minutes, easy_moves_minutes, rest_day FROM recovery_days WHERE user_id = ? AND on_date >= ? ORDER BY on_date", userID, from)
+	}, "SELECT on_date, sleep_hours, feels, stretch_minutes, easy_moves_minutes, rest_day, train_at FROM recovery_days WHERE user_id = ? AND on_date >= ? ORDER BY on_date", userID, from)
 	if err != nil {
 		return nil, err
 	}
@@ -43,16 +44,21 @@ func (s *Store) Recovery(ctx context.Context, userID, from string) ([]RecoveryDa
 }
 
 // ChangeRecovery saves what is filled in for a day. Everything else stays as it was, so two phones don't undo each other.
-func (s *Store) ChangeRecovery(ctx context.Context, userID string, d RecoveryDay) error {
+func (s *Store) ChangeRecovery(ctx context.Context, u User, d RecoveryDay) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO recovery_days (user_id, on_date, sleep_hours, feels, stretch_minutes, easy_moves_minutes, rest_day) VALUES (?1, ?2, ?3, ?4, ?5, ?6, coalesce(?7, 0))
+		if d.TrainAt != nil {
+			if err := s.remindAgain(ctx, tx, u, d.Date, *d.TrainAt); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO recovery_days (user_id, on_date, sleep_hours, feels, stretch_minutes, easy_moves_minutes, rest_day, train_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, coalesce(?7, 0), ?8)
 			ON CONFLICT DO UPDATE SET sleep_hours = coalesce(?3, sleep_hours), feels = coalesce(?4, feels), stretch_minutes = coalesce(?5, stretch_minutes),
-				easy_moves_minutes = coalesce(?6, easy_moves_minutes), rest_day = coalesce(?7, rest_day)`,
-			userID, d.Date, d.SleepHours, d.Feels, d.Stretch, d.EasyMoves, d.RestDay); err != nil {
+				easy_moves_minutes = coalesce(?6, easy_moves_minutes), rest_day = coalesce(?7, rest_day), train_at = coalesce(?8, train_at)`,
+			u.ID, d.Date, d.SleepHours, d.Feels, d.Stretch, d.EasyMoves, d.RestDay, d.TrainAt); err != nil {
 			return err
 		}
 		for muscle, level := range d.Sore {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO sore_muscles (user_id, on_date, muscle, level) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET level = excluded.level", userID, d.Date, muscle, level); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO sore_muscles (user_id, on_date, muscle, level) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET level = excluded.level", u.ID, d.Date, muscle, level); err != nil {
 				return err
 			}
 		}

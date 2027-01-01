@@ -40,7 +40,14 @@ func (s *server) reminder(ctx context.Context, u store.User) (store.Reminder, er
 	if days == nil {
 		days = usualDays[3]
 	}
-	return store.Reminder{Days: days, Minute: 18 * 60, Kitchen: store.Evening}, err
+	if err != nil {
+		return r, err
+	}
+	minute, err := s.store.WorkoutMinute(ctx, u.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		minute, err = 18*60, nil
+	}
+	return store.Reminder{Days: days, Minute: minute, Kitchen: store.Evening}, err
 }
 
 func (s *server) getReminders(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -82,6 +89,7 @@ func (s *server) setReminders(w http.ResponseWriter, r *http.Request, u store.Us
 		}
 		return at.Hour()*60 + at.Minute()
 	}
+	was := when.Minute
 	if when.Days, when.Minute = in.Days, clock(in.Time, "time"); in.Kitchen != nil {
 		when.Kitchen = clock(*in.Kitchen, "kitchen_time")
 	}
@@ -90,6 +98,11 @@ func (s *server) setReminders(w http.ResponseWriter, r *http.Request, u store.Us
 	}
 	if err := s.store.SetReminder(r.Context(), u, when); err != nil {
 		return err
+	}
+	if when.Minute != was {
+		if err := s.store.MoveWorkouts(r.Context(), u.ID, when.Minute); err != nil {
+			return err
+		}
 	}
 	return s.getReminders(w, r, u)
 }

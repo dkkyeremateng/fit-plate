@@ -357,7 +357,8 @@ paths:
       summary: Choose the days and time
       description: |
         The time is in your account's time zone. A time that has already passed today starts from the next day you chose.
-        Reminders come at most once a day, up to two hours late, and never on a day you have started a workout or chose to rest.
+        A new time is also the usual time of the workout, and the other way round. For one day only, send `train_at` with that day's recovery.
+        Reminders come at most once a day unless the workout was moved, up to two hours late, and never on a day you have started a workout or chose to rest.
         The kitchen reminder has its own time. It comes only on an evening when tomorrow's cooking needs something done.
       requestBody:
         required: true
@@ -1262,7 +1263,7 @@ paths:
                     description: Days with something saved, oldest first.
                     items:
                       type: object
-                      required: [logged_on, sleep_hours, feels, sore, stretch_minutes, easy_moves_minutes, rest_day]
+                      required: [logged_on, sleep_hours, feels, sore, stretch_minutes, easy_moves_minutes, rest_day, train_at]
                       properties:
                         logged_on: { type: string, format: date }
                         sleep_hours: { type: integer, nullable: true, description: 'The night before. 5 is five or less, 9 is nine or more.' }
@@ -1271,6 +1272,7 @@ paths:
                         stretch_minutes: { type: integer, nullable: true }
                         easy_moves_minutes: { type: integer, nullable: true }
                         rest_day: { type: boolean, description: They chose to rest. }
+                        train_at: { type: integer, nullable: true, minimum: 0, maximum: 1439, description: 'When they want to train on this day, in minutes after midnight. Null is the usual time.' }
         default: { $ref: '#/components/responses/Problem' }
   /v1/recovery/{date}:
     parameters:
@@ -1295,6 +1297,7 @@ paths:
                 stretch_minutes: { type: integer, minimum: 1, maximum: 60 }
                 easy_moves_minutes: { type: integer, minimum: 1, maximum: 60 }
                 rest_day: { type: boolean }
+                train_at: { type: integer, minimum: 0, maximum: 1439, description: 'When to train on this day only. The reminder comes then, also when the usual one already came or it is another day of the week.' }
       responses:
         '204': { description: Saved }
         default: { $ref: '#/components/responses/Problem' }

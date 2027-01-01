@@ -1,6 +1,6 @@
 // Reminders of workout days, and of what the kitchen needs for the next day. Both are off until someone turns them on, for each phone on its own.
 import { call, why } from './api';
-import { data } from './store.svelte';
+import { data, save } from './store.svelte';
 import { openSheet, toast } from './ui.svelte';
 
 export const iphone = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -92,6 +92,8 @@ function change(patch: object) {
   timer = setTimeout(async () => { // one request for a few quick taps
     try {
       await call('PUT', '/v1/me/reminders', { days: reminders.info.days, time: reminders.info.time, kitchen_time: reminders.info.kitchen_time });
+      const hours = data.meals?.settings.hours, [h, m] = reminders.info.time.split(':').map(Number);
+      if ('time' in patch && hours?.workout !== undefined) { hours.workout = h * 60 + m; save(); } // the workout moves with it
       toast('Reminders saved');
     } catch (error) {
       toast(why(error));
@@ -99,6 +101,8 @@ function change(patch: object) {
     }
   }, 800);
 }
+// The workout has another usual time, and the API moved the reminder with it.
+export const reminderMoved = (minute: number) => { if (myReminders()) reminders.info.time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`; };
 export function remindDay(day: number) {
   const was: number[] = reminders.info.days, days = was.includes(day) ? was.filter(d => d !== day) : [...was, day].sort();
   if (days.length) change({ days }); else toast('Keep at least one day, or turn reminders off');

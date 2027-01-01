@@ -2,8 +2,8 @@
 import { data } from './store.svelte';
 import { startGentle, led } from './follow.svelte';
 import { breaks, type Step } from './pace.svelte';
-import { keep, muscles, recoveryOn } from './recovery.svelte';
-import { underWay } from './session.svelte';
+import { keep, muscles, recoveryOn, restingToday, suitsToday, trainToday } from './recovery.svelte';
+import { doneToday, underWay } from './session.svelte';
 import { rest } from './timers.svelte';
 import { openTab, toast } from './ui.svelte';
 
@@ -38,6 +38,7 @@ export function begin(kind: Gentle) {
   openTab('workout'); // it uses the player of the workout
   startGentle(NAMES[kind], kind === 'stretch', list, finished => {
     if (finished) keep(kind === 'stretch' ? { stretch_minutes: minutes } : { easy_moves_minutes: minutes });
-    openTab('recovery');
+    // Today asks next when they want to train, if the muscles of the workout still rest.
+    openTab(finished && kind === 'stretch' && suitsToday().kind === 'rest' && trainToday() === null && !restingToday() && !doneToday() ? 'today' : 'recovery');
   });
 }

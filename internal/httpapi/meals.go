@@ -584,11 +584,15 @@ func (s *server) setMeals(w http.ResponseWriter, r *http.Request, u store.User) 
 	if err != nil {
 		return err
 	}
+	moved := false
 	t, err := s.store.ChangeTable(r.Context(), u.ID, s.today(u), func(t *store.Table) (*store.Checked, error) {
+		before, known := t.Me.Hours[workoutAt]
 		plans, avoid := slices.Clone(t.Me.Plans), slices.Clone(t.Me.Avoid)
 		if wrong := s.put(in, u, &t.Me, kg); len(wrong) > 0 {
 			return nil, invalid(wrong...)
 		}
+		after, has := t.Me.Hours[workoutAt]
+		moved = has && (!known || after != before)
 		s.watchCarbs(t)
 		if !slices.Equal(plans, t.Me.Plans) || !slices.Equal(avoid, t.Me.Avoid) {
 			for _, monday := range t.Mondays() {
@@ -599,6 +603,11 @@ func (s *server) setMeals(w http.ResponseWriter, r *http.Request, u store.User) 
 	})
 	if err != nil {
 		return err
+	}
+	if moved { // the reminder of the workout goes with it
+		if err := s.store.MoveReminder(r.Context(), u, t.Me.Hours[workoutAt]); err != nil {
+			return err
+		}
 	}
 	return s.replyMeals(w, r, u, t)
 }

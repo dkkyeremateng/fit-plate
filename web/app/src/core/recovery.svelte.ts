@@ -7,7 +7,7 @@ import { leansOn, restedNow, suits, type Rested } from './rested';
 import { listWords, plural } from './words';
 
 export type Feels = 'tired' | 'all_right' | 'fresh';
-export interface RecoveryDay { logged_on: string; sleep_hours: number | null; feels: Feels | null; sore: Record<string, number>; stretch_minutes: number | null; easy_moves_minutes: number | null; rest_day: boolean }
+export interface RecoveryDay { logged_on: string; sleep_hours: number | null; feels: Feels | null; sore: Record<string, number>; stretch_minutes: number | null; easy_moves_minutes: number | null; rest_day: boolean; train_at?: number | null }
 export const SLEEP: [number, string][] = [[5, '5 or less'], [6, '6'], [7, '7'], [8, '8'], [9, '9 or more']];
 export const FEELS: [Feels, string][] = [['tired', 'Tired'], ['all_right', 'All right'], ['fresh', 'Fresh']];
 export const SORE: [number, string][] = [[0, 'No'], [1, 'A bit'], [2, 'Very']];
@@ -21,6 +21,9 @@ export const answered = () => { const said = recoveryOn(); return !!said && (sai
 export const setSore = (muscle: string, level: number) => keep({ sore: { [muscle]: level } });
 // A rest day chosen by hand. Training after all ends it.
 export const restingToday = () => !!recoveryOn()?.rest_day && !underWay() && !doneToday();
+
+// When they want to train today, if they said so. Else it is the usual time.
+export const trainToday = () => recoveryOn()?.train_at ?? null;
 
 /* ---- Each muscle ---- */
 export interface Muscle extends Rested { name: string }

@@ -14,9 +14,9 @@
   import { openLog } from '../sheets/Log.svelte';
   import { openPicker } from '../sheets/Picker.svelte';
   import { openItem } from './blocks';
-  import { titleOf, type Item } from './day.svelte';
+  import { betterWords, titleOf, type Item } from './day.svelte';
   let { x, day }: { x: Item; day: string } = $props();
-  const list = $derived(exercises()), under = $derived(x.kind === 'workout' && x.state === 'under'), wait = $derived(adviceToday()?.wait), alone = $derived(adviceToday()?.better), plate = $derived(x.kind === 'meal' ? planned(day, x.id)?.plate : null);
+  const list = $derived(exercises()), under = $derived(x.kind === 'workout' && x.state === 'under'), wait = $derived(adviceToday()?.wait), alone = $derived(betterWords()), plate = $derived(x.kind === 'meal' ? planned(day, x.id)?.plate : null);
 </script>
 
 {#if x.kind === 'workout'}

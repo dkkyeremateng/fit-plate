@@ -1,4 +1,4 @@
-import { account, expect, onPhone, openRow, says, tap, test } from '../fitplate.js';
+import { account, expect, onPhone, openRow, openWorkout, says, tap, test } from '../fitplate.js';
 
 // The test browsers can't reach a push service, so this phone makes up an address and nothing is ever sent.
 const pushes = page => page.addInitScript(() => {
@@ -61,6 +61,32 @@ test('the kitchen reminder is its own choice, with its own time', async ({ ama, 
   await openRow(page, 'Reminders');
   await expect(kitchen).not.toBeChecked();
   await expect(workouts).not.toBeChecked();
+});
+
+test('the workout and its reminder are at the same time, whichever one you change', async ({ ama, open }) => {
+  await ama.api('PATCH', '/v1/meals/settings', { health_condition: false, hours: { workout: 330 } });
+  const page = await open(ama, { serviceWorkers: 'block', before: pushes }), time = page.getByLabel('Time', { exact: true });
+  await account(page);
+  await openRow(page, 'Reminders');
+  await page.getByRole('switch', { name: /^Remind me on workout days/ }).click();
+  await says(page, 'The reminder is on');
+  await expect(time).toHaveValue('05:30');
+  await time.fill('06:10');
+  await time.blur();
+  await says(page, 'Reminders saved');
+  await page.reload();
+  await expect(page.locator('.tl.lift, .now-block.sky').first()).toContainText('6:10 am');
+  await openWorkout(page);
+  await tap(page, 'Change when you train');
+  await page.getByRole('button', { name: 'Every day' }).click();
+  await expect(page.getByText('Your reminder moves with it.')).toBeVisible();
+  await time.fill('19:45');
+  await tap(page, 'Save');
+  await says(page, 'You usually train at 7:45 pm now');
+  await page.keyboard.press('Escape');
+  await account(page);
+  await expect(page.getByRole('button', { name: /^Reminders/ })).toContainText('Workouts 7:45 pm');
+  expect((await ama.api('GET', '/v1/me/reminders')).time).toBe('19:45');
 });
 
 test('a message shows what the server says, and always something', async ({ ama, open, browserName }) => {
