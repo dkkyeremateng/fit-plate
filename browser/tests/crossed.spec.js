@@ -153,7 +153,7 @@ test('a tick without a connection stays when what is at home is not saved', asyn
   await expect(page.locator('.shop-count')).toHaveText(/^1 of/);
 });
 
-test('a picture that is not on this phone shows again later', async ({ ama, open }) => {
+test('a picture that is not on this phone shows again later', async ({ ama, open, wrong }) => {
   const page = await open(ama);
   await tab(page, 'Meals');
   await start(page, 'lunch', 'Banku');
@@ -162,7 +162,11 @@ test('a picture that is not on this phone shows again later', async ({ ama, open
   await expect.poll(async () => !!(await logs(ama))[0]?.photo).toBe(true);
   await onPhone(page);
   await page.context().setOffline(true);
-  await page.evaluate(() => caches.delete('mine')); // the phone made room
+  await page.evaluate(() => { // a newer one, which this phone never fetched
+    const key = Object.keys(localStorage).find(k => k.endsWith(':copies')), kept = JSON.parse(localStorage.getItem(key));
+    kept.meals.logs[0].photo = 'newer';
+    localStorage.setItem(key, JSON.stringify(kept));
+  });
   await page.reload();
   await tab(page, 'Meals');
   await page.locator('.mrow.done .mrow-main').click();
@@ -170,6 +174,7 @@ test('a picture that is not on this phone shows again later', async ({ ama, open
   await expect(sheet(page).locator('img.log-photo')).toHaveCount(0);
   await tap(page, 'Edit log');
   await expect(sheet(page).getByText('Your picture shows again when you have a connection.')).toBeVisible();
+  expect(wrong.splice(0).filter(words => !/^Cannot load .*photo\?v=newer\.$/.test(words))).toEqual([]); // Safari says it couldn't
 });
 
 test('the second tap of a double tap on Save does nothing', async ({ ama, open }) => {
