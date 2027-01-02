@@ -1,18 +1,12 @@
 <script lang="ts">
-  // A new meal: from one that is there already, or from nothing.
-  import Find from '../parts/Find.svelte';
-  import { bestFirst, found } from './find';
-  import MealCard from './MealCard.svelte';
+  // A new meal: four ways to start one.
   import { looker, lookOn, lookUnasked } from '../core/estimates.svelte';
-  import { goBlank, goPhoto, goReady, startFrom } from './own.svelte';
-  let typed = $state('');
-  const list = $derived(found(bestFirst().filter(m => !m.ready), typed));
+  import GoRow from '../parts/GoRow.svelte';
+  import { goBlank, goPhoto, goPick, goReady } from './own.svelte';
 </script>
 
-{#if looker() && (lookOn() || lookUnasked())}<button type="button" onclick={goPhoto} class="btn">Start from a picture</button>{/if}
-<button type="button" onclick={goBlank} class="btn quiet">Start from scratch</button>
-<section class="own-part"><h3>Not something you cook?</h3><p class="muted">A bottle of malt, a meat pie or a pot of yoghurt needs no ingredients or steps.</p>
-  <button type="button" onclick={goReady} class="btn quiet">Add something ready to eat or drink</button></section>
-<section class="own-part"><h3>Or start from a meal</h3><p class="muted">You get a copy to change. The meal itself stays as it is.</p>
-  <Find label="Find a meal or a food" bind:value={typed} none={!list.length} />
-  <div class="pick-list">{#each list as meal (meal.id)}<MealCard {meal} go={() => startFrom(meal)} />{/each}</div></section>
+<div class="go-rows">
+  {#if looker() && (lookOn() || lookUnasked())}<GoRow name="From a picture" about="You get a name, the ingredients and the steps to check" icon="camera" colour="var(--tang)" go={goPhoto} />{/if}
+  <GoRow name="Something ready to eat or drink" about="A bottle of malt or a meat pie. No ingredients or steps" icon="market" colour="var(--sky)" go={goReady} />
+  <GoRow name="Change one of our meals" about="You get a copy to change. The meal itself stays as it is" icon="swap" colour="var(--lime)" go={goPick} />
+  <GoRow name="Type it in" about="The name, the ingredients and the steps" icon="book" colour="var(--lime-soft)" go={goBlank} /></div>

@@ -26,6 +26,7 @@
   import Past from '../sheets/Past.svelte';
   import Out from '../sheets/Out.svelte';
   import Picker from '../sheets/Picker.svelte';
+  import Place from '../sheets/Place.svelte';
   import Plan from '../sheets/Plan.svelte';
   import Plus from '../sheets/Plus.svelte';
   import Session from '../sheets/Session.svelte';
@@ -48,7 +49,7 @@
     add: [Add, 'sky'], breaks: [Breaks, 'sky'], care: [Care], edit: [Edit, 'sky'], gear: [GearSheet, 'sky'], more: [More, 'sky'], muscles: [Muscles, 'sky'], options: [Options, 'sky'], past: [Past, 'sky'], plan: [Plan, 'sky'], routine: [Options, 'sky'], session: [Session, 'sky'], swap: [Swap, 'sky'], watch: [Watch, 'sky'],
     food_health: [FoodPart, 'tang'], food_calories: [FoodPart, 'tang'], food_times: [FoodPart, 'tang'], food_home: [FoodPart, 'tang'], food_eating: [FoodPart, 'tang'], food_out: [FoodPart, 'tang'], food_fasting: [FoodPart, 'tang'],
     basics: [Basics, 'tang'], keep: [Keep, 'tang'], stock: [Stock, 'tang'],
-    block: [Block], cooking: [Cooking, 'tang'], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], library: [Library, 'tang'], log: [Log, 'tang'], own: [OwnSheet, 'tang'], out: [Out, 'tang'], picker: [Picker, 'tang'],
+    block: [Block], cooking: [Cooking, 'tang'], diary: [Diary, 'tang'], food: [FoodSheet, 'tang'], library: [Library, 'tang'], log: [Log, 'tang'], own: [OwnSheet, 'tang'], out: [Out, 'tang'], picker: [Picker, 'tang'], place: [Place, 'tang'],
     partner: [Partner, 'berry'], plus: [Plus], waist: [Waist], weights: [Weights], when: [When, 'sky']
   };
 </script>

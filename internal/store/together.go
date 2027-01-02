@@ -28,23 +28,6 @@ type Plate struct {
 	Figures
 }
 
-func (p *Plate) keep() (*string, error) {
-	if p == nil {
-		return nil, nil
-	}
-	raw, err := json.Marshal(p)
-	text := string(raw)
-	return &text, err
-}
-
-func readPlate(text *string) (*Plate, error) {
-	if text == nil {
-		return nil, nil
-	}
-	var p Plate
-	return &p, json.Unmarshal([]byte(*text), &p)
-}
-
 // left is what stays for the other person, so the two parts always add up to the plate.
 func (p Plate) left(had Figures) *Figures {
 	take := func(whole, part *int) *int {
@@ -105,7 +88,7 @@ func (s *Store) MealOffers(ctx context.Context, userID, from string) ([]MealOffe
 		if err := r.Scan(&o.ID, &o.Date, &o.TimeID, &o.TimeName, &o.MealID, &o.Name, &o.Photo, &text, &had.Kcal, &had.Protein, &had.Carbs, &had.Fat, &estimated); err != nil {
 			return err
 		}
-		plate, err := readPlate(text)
+		plate, err := fromText[Plate](text)
 		if plate != nil && !hidden {
 			o.Figures, o.Estimated = plate.left(had), estimated
 		}
@@ -148,7 +131,7 @@ func (s *Store) Corrections(ctx context.Context, userID, from string) ([]Correct
 		if err := r.Scan(&c.ID, &c.LogID, &c.Date, &c.Name, &before, &text, &had.Kcal, &had.Protein, &had.Carbs, &had.Fat, &mine.Kcal, &mine.Protein, &mine.Carbs, &mine.Fat); err != nil {
 			return err
 		}
-		plate, err := readPlate(text)
+		plate, err := fromText[Plate](text)
 		if err != nil {
 			return err
 		}
@@ -186,7 +169,7 @@ func noteOffer(ctx context.Context, tx *sql.Tx, userID, logID, offer string) err
 	} else if err != nil {
 		return err
 	}
-	if plate, err := readPlate(text); err != nil {
+	if plate, err := fromText[Plate](text); err != nil {
 		return err
 	} else if plate != nil {
 		if figures, err = plate.left(had).keep(); err != nil {

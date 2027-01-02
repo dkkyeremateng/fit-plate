@@ -21,6 +21,7 @@ test('asking, taking it back, and saving something nobody could cook from', asyn
   const page = await open(kofi);
   await openOwn(page);
   await row(page, "Auntie's okro stew").click();
+  await tap(page, 'Change this meal');
   await expect(sheet(page).getByText('Smoked catfish goes with it.')).toBeVisible();
   await sheet(page).getByLabel('Minutes to make').fill('45');
   await tap(page, 'Ask to add it for everyone');
@@ -31,8 +32,10 @@ test('asking, taking it back, and saving something nobody could cook from', asyn
   await says(page, 'Request sent');
   await expect(sheet(page).getByText('You asked today. It is waiting to be checked.')).toBeVisible();
   await tap(page, 'Back');
+  await tap(page, 'Back');
   await expect(row(page, "Auntie's okro stew")).toContainText('Waiting to be checked');
   await row(page, "Auntie's okro stew").click();
+  await tap(page, 'Change this meal');
   await tap(page, 'Take back the request');
   await says(page, 'Request taken back');
   await tap(page, 'Ask to add it for everyone');
@@ -40,13 +43,12 @@ test('asking, taking it back, and saving something nobody could cook from', asyn
   await sheet(page).getByLabel('Steps').fill('Cook it.');
   await tap(page, 'Save changes');
   await says(page, "Saved. The request for Auntie's okro stew was taken back");
-  await row(page, "Auntie's okro stew").click();
+  await tap(page, 'Change this meal');
   await expect(sheet(page).getByText('To ask, first add two steps or more.')).toBeVisible();
   await expect(sheet(page).getByRole('button', { name: 'Ask to add it for everyone' })).toBeHidden();
   expect(await request(kofi)).toBe(null);
   // Only the people who run the app get the other side of it.
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  for (let n = 0; n < 3; n++) await page.keyboard.press('Escape');
   await tab(page, 'Today');
   await account(page);
   await expect(page.getByRole('button', { name: /^Meals and foods to check/ })).toBeHidden();
@@ -121,7 +123,9 @@ test('checking a meal: a look at what we have, a correction, a new food, and the
   await openOwn(his);
   await expect(row(his, "Auntie's okro stew")).toContainText('Everyone has it');
   await row(his, "Auntie's okro stew").click();
+  await tap(his, 'Change this meal');
   await expect(sheet(his).getByText('It was added today. What you change here stays yours.')).toBeVisible();
+  await tap(his, 'Back');
   await tap(his, 'Back');
   await tap(his, 'Done');
   await expect(his.getByRole('button', { name: 'Your own meals and foods', exact: true })).toBeVisible();

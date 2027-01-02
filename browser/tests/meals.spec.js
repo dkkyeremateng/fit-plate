@@ -1,5 +1,5 @@
 // Meals: making them fit, logging, pictures, swapping, two people, and what is never shown.
-import { account, allMeals, back, expect, openRow, question, says, tab, tap, onPhone, test } from '../fitplate.js';
+import { account, allMeals, back, choose, expect, onPhone, openRow, question, says, tab, tap, test, unfold } from '../fitplate.js';
 
 const today = page => page.evaluate(() => new Date().toLocaleDateString('en-CA'));
 const plan = async who => (await who.api('GET', '/v1/meals')).weeks.flatMap(w => w.days);
@@ -195,7 +195,7 @@ for (const wide of [false, true]) test(`something else you had takes the place o
   await expect(open1.getByText("Fat isn't filled in.")).toBeVisible();
   // Another meal of the app comes with its plate and recipe.
   await tap(page, 'Edit log');
-  await page.getByLabel('A meal from the list').selectOption(other);
+  await choose(page, (await ama.api('GET', '/v1/food')).meals.find(m => m.id === other).short_name);
   await tap(page, 'Save changes');
   await tap(page, 'Cook');
   await expect(open1.getByRole('heading', { name: 'How to make it' })).toBeVisible();
@@ -448,10 +448,12 @@ test('an extra from the list has its plate and recipe right there', async ({ ama
 
 test('the day is in the order they had it, with the time of an extra', async ({ ama, open }) => {
   const page = await open(ama), order = () => page.locator('.mrow .at').evaluateAll(all => all.map(el => el.textContent.trim())), box = sheet(page).getByLabel('When did you have it?');
+  const edit = async () => { await page.getByRole('button', { name: 'Edit your porridge log' }).click(); await unfold(page, 'Had at'); };
   await setClock(page, 20, 0);
   await tab(page, 'Meals');
   await tap(page, 'Log something else');
   await expect(box).toHaveValue(/^20:0/); // now
+  await unfold(page, 'Had at');
   await sheet(page).getByLabel('What was it?').fill('Porridge');
   await box.fill('21:00');
   await tap(page, 'Save');
@@ -460,13 +462,13 @@ test('the day is in the order they had it, with the time of an extra', async ({ 
   await tap(page, 'Save');
   await expect.poll(order).toEqual(['Breakfast', 'Extra, 10:15 am', 'Lunch', 'Dinner']);
   await expect.poll(async () => (await logs(ama)).map(l => l.eaten_at)).toEqual([615]);
-  await page.getByRole('button', { name: 'Edit your porridge log' }).click();
+  await edit();
   await expect(box).toHaveValue('10:15');
   await box.fill('06:30');
   await tap(page, 'Save changes');
   await expect.poll(order).toEqual(['Extra, 6:30 am', 'Breakfast', 'Lunch', 'Dinner']);
   // Without a time it comes after what was logged.
-  await page.getByRole('button', { name: 'Edit your porridge log' }).click();
+  await edit();
   await box.fill('');
   await tap(page, 'Save changes');
   await page.getByRole('button', { name: 'Log lunch' }).click();
@@ -476,6 +478,7 @@ test('the day is in the order they had it, with the time of an extra', async ({ 
   await expect.poll(order).toEqual(['Breakfast', 'Lunch, 1:00 pm', 'Extra', 'Dinner']);
   await page.getByRole('button', { name: 'Log dinner' }).click();
   await expect(box).toHaveValue(/^20:/);
+  await unfold(page, 'Had at');
   await box.fill('12:20');
   await tap(page, 'Save');
   await expect.poll(order).toEqual(['Breakfast', 'Dinner, 12:20 pm', 'Lunch, 1:00 pm', 'Extra']);
@@ -616,7 +619,7 @@ test('something you had before is logged again with one tap', async ({ ama, open
   await expect(again).toHaveCount(3); // each once, and nothing they skipped
   await expect(again.last()).toContainText('380 kcal');
   await again.filter({ hasText: 'Waakye' }).click();
-  await expect(sheet(page).getByLabel('A meal from the list')).toHaveValue('waakye_bowl');
+  await expect(sheet(page).getByRole('button', { name: /^Choose something else than .*Waakye/ })).toBeVisible();
   await again.filter({ hasText: 'Kelewele' }).click();
   await expect(sheet(page).getByLabel('What was it?')).toHaveValue('Kelewele');
   await expect(sheet(page).getByLabel('Calories, if you know them')).toHaveValue('380');

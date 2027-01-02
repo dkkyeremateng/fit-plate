@@ -289,3 +289,19 @@ func TestEstimatedLog(t *testing.T) {
 	same(t, "changed by hand", ama.logOf(1).get("estimated"), false)
 	ama.refused(422, "invalid", "PUT", logPath(2), but(log, obj{"kcal": nil, "protein_g": nil, "carbs_g": nil, "fat_g": nil}), "estimated")
 }
+
+// What a label said goes with the log, so it can be kept as something ready.
+func TestLogWithLabel(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	label := obj{"from": "known", "unit": "ml", "size": 330.0, "kcal": 42.0, "protein_g": 0.0, "carbs_g": 10.6, "fat_g": 0.0}
+	log := but(ate("2026-03-02", nil, "Coca-Cola"), obj{"kcal": 140, "estimated": true, "label": label})
+	ama.want(204, "PUT", logPath(1), log)
+	same(t, "kept", ama.logOf(1).get("label"), label)
+	ama.want(204, "PUT", logPath(1), but(log, obj{"label": nil}))
+	same(t, "taken away", ama.logOf(1).get("label"), nil)
+	for _, wrong := range []obj{{"size": 0}, {"kcal": 1800}, {"carbs_g": 90}, {"from": "guess"}, {"unit": "oz"}} {
+		ama.refused(422, "invalid", "PUT", logPath(2), but(log, obj{"label": but(label, wrong)}), "label")
+	}
+	ama.refused(422, "invalid", "PUT", logPath(2), but(log, obj{"meal_id": "waakye_bowl", "estimated": false}), "label")
+}

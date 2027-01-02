@@ -1,6 +1,6 @@
 // What happens when answers come late, or not at all: nothing someone typed or saved may get lost.
 import { randomUUID } from 'node:crypto';
-import { closeAll, expect, onPhone, tab, tap, test } from '../fitplate.js';
+import { choose, closeAll, expect, onPhone, tab, tap, test, unfold } from '../fitplate.js';
 const sheet = page => page.getByRole('dialog').last(), lunch = page => page.locator('.mrow').filter({ hasText: 'Lunch' });
 const logs = async who => (await who.api('GET', '/v1/meals/logs')).logs;
 const day = page => page.evaluate(() => new Date().toLocaleDateString('en-CA'));
@@ -32,17 +32,14 @@ test.describe('an estimate', () => {
   test('that comes after the picture went leaves the figures alone', async ({ ama, open, server }) => {
     server.painter.says = PLATE;
     const page = await open(ama);
-    await ama.api('PUT', `/v1/meals/logs/${randomUUID()}`, had(await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('en-CA'); }), { name: 'Waakye special', kcal: 900, fat_g: 20 }));
-    await page.reload();
     await tab(page, 'Meals');
     await start(page, 'lunch', 'Eggs and rice');
-    await picture(page);
-    await sheet(page).getByLabel('Calories, if you know them').fill('450');
     const go = hold(page, server.painter, '/v1/meals/estimate');
-    await tap(page, 'Estimate from the picture');
-    await sheet(page).getByRole('button', { name: /Waakye special/ }).click();
+    await picture(page);
+    await tap(page, 'Fill it in myself');
+    await sheet(page).getByLabel('Calories, if you know them').fill('450');
     await go();
-    expect(await figures(page)).toEqual(['900', '31', '90', '20']);
+    expect(await figures(page)).toEqual(['450', '', '', '']);
   });
 
   test('without one food we know fills nothing in', async ({ ama, open, server }) => {
@@ -51,7 +48,6 @@ test.describe('an estimate', () => {
     await tab(page, 'Meals');
     await start(page, 'lunch', 'Crisps');
     await picture(page);
-    await tap(page, 'Estimate from the picture');
     await expect(sheet(page).getByText("We don't know the food values of what is in your picture")).toBeVisible();
     expect(await figures(page)).toEqual(['', '', '', '']);
     await tap(page, 'Take out cassava crisps');
@@ -66,8 +62,10 @@ test.describe('an estimate', () => {
     await tab(page, 'Meals');
     await tap(page, 'Your own meals and foods');
     await sheet(page).getByRole('button', { name: /^Okro stew/ }).click();
+    await tap(page, 'Change this meal');
     await sheet(page).locator('.file input').setInputFiles(DOT);
     const go = hold(page, server.painter, '/v1/meals/plate');
+    await unfold(page, 'What is on the plate');
     await tap(page, 'Describe it from the picture');
     await expect(sheet(page).getByLabel('Starch', { exact: true })).toBeDisabled();
     await expect(sheet(page).getByRole('button', { name: 'Save changes' })).toBeDisabled();
@@ -78,7 +76,8 @@ test.describe('an estimate', () => {
     await expect.poll(words).toEqual(['Banku', 'Mackerel', 'Okro']);
 
     // Taken away again, they stay away.
-    await sheet(page).getByRole('button', { name: /^Okro stew/ }).click();
+    await tap(page, 'Change this meal');
+    await unfold(page, 'What is on the plate');
     for (const part of ['Starch', 'Protein', 'Veg, fruit or sauce']) await sheet(page).getByLabel(part, { exact: true }).fill('');
     await tap(page, 'Save changes');
     await expect.poll(words).toBe(undefined);
@@ -220,7 +219,7 @@ test('the planned meal chosen from the list is just logged', async ({ ama, open 
   const { meal_id } = (await ama.api('GET', '/v1/meals')).weeks.flatMap(w => w.days).find(d => d.date === date).meals.find(m => m.time_id === 'lunch');
   await tab(page, 'Meals');
   await start(page, 'lunch');
-  await sheet(page).getByLabel('A meal from the list').selectOption(meal_id);
+  await choose(page, (await ama.api('GET', '/v1/food')).meals.find(m => m.id === meal_id).short_name);
   await tap(page, 'Save');
   await expect(page.locator('.mrow.done')).toContainText('Logged');
   await expect(page.locator('.mrow.done')).not.toContainText('instead');

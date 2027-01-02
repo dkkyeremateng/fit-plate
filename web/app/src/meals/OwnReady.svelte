@@ -53,7 +53,7 @@
     <Choice label="How long does it keep" options={[['weeks', 'For weeks'], ['days', 'A few days, in the fridge']]} value={r.lasts} pick={v => { r.lasts = v as typeof r.lasts; }} look="page" />
     <p class="sm muted">When it is in your week, it goes on your market list.</p></section>
   {#if r.values !== 'none'}<TickRow name="Let the app put it in {shared() ? 'our' : 'my'} weeks" about={d.planned ? '' : 'It only comes up when someone chooses it'} on={d.planned} toggle={() => { d.planned = !d.planned; }} />{/if}
-  {#if rest}<p role="alert" class="err">{p.wrong!.words}</p>{/if}
-  <button type="submit" disabled={changing.busy || p.seeing === 'busy'} class="btn big">{p.isNew ? 'Save it' : 'Save changes'}</button>
+  <div class="save-bar">{#if rest}<p role="alert" class="err">{p.wrong!.words}</p>{/if}
+    <button type="submit" disabled={changing.busy || p.seeing === 'busy'} class="btn big">{p.isNew ? 'Save it' : 'Save changes'}</button></div>
   {#if !p.isNew}<button type="button" onclick={() => removeMeal(p)} disabled={changing.busy} class="btn danger">Delete it</button>{/if}
 </form>

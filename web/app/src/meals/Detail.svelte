@@ -6,6 +6,7 @@
   import { canSwap, dayName, extrasOn, fullName, kitchenTimes, logged, logTitle, makeWords, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, planNames, showsPhoto, plateFor, timeWords, unknownIn } from '../core/meals.svelte';
   import { carbLimit, outWords, partnerHas } from '../core/out.svelte';
   import { data, today } from '../core/store.svelte';
+  import { closeSheet } from '../core/ui.svelte';
   import type { Dished } from '../core/types';
   import { lower, plural, upper } from '../core/words';
   import Choice from '../parts/Choice.svelte';
@@ -15,9 +16,10 @@
   import LogDraw from '../parts/LogDraw.svelte';
   import LogPic from '../parts/LogPic.svelte';
   import OutPic from '../parts/OutPic.svelte';
-  import { openLog } from '../sheets/Log.svelte';
+  import { openLog, openLogOf } from '../sheets/Log.svelte';
   import { openOut } from '../sheets/Out.svelte';
   import { openPicker } from '../sheets/Picker.svelte';
+  import { openPlace } from '../sheets/Place.svelte';
   import Had from './Had.svelte';
   import Macros from './Macros.svelte';
   import Mover from './Mover.svelte';
@@ -56,6 +58,8 @@
     return names.length ? step.split(new RegExp(`((?:a pinch of |a little )?\\b(?:${names.join('|')})\\b)`, 'i')) : [step];
   };
   const foodName = (id: string) => foodOf(id)?.name || id, much = (id: string, n: number) => amountOf(id, n, potUnit(foodOf(id))), unknown = $derived(unknownIn(meal)), known = $derived(numbers() && !unknown);
+  // From its own page: this one goes first, because the log opens under it.
+  function logIt() { const it = meal!; closeSheet('own'); openLogOf(it); }
   let failed = $state(''); // a picture that can't be fetched now, without a connection
   const problem = $derived(day ? plan?.misfit : data.meals?.sizes[id]?.misfit), oily = $derived(!batch && !ours && !!meal?.ingredients.some(i => /_oil$|shea_butter/.test(i.food)));
 </script>
@@ -80,7 +84,8 @@
   {#if !under}<section class="meal-top">{#if photo && photo !== failed}<img src={photo} alt="Your picture of {log!.name}" onerror={() => { failed = photo; }} class="log-photo" />{:else if log?.photo && !other && !log.skipped}<LogPic {log} look="huge" />{:else}<Dish id={meal.id} look="huge" />{/if}
     <div class="mt-words">{#if day}<p class="at">{dayName(day)}, {lower(slot!.name)}{mine ? '' : ` for ${name}`}{other ? '' : timeWords(log)}</p>{/if}<h2>{fullName(meal, first.plate.side)}</h2>
       <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal{meal.ready ? '' : ' on your plate'},{' '}{/if}{#if from}{from}{:else}{#if known && mine}{makeWords(meal, ' to make')}{:else}{upper(makeWords(meal, ' to make'))}{/if}{/if}</p></div>
-    {#if out}<div><button type="button" onclick={() => { see = 'had'; }} class="btn glass">Back to your meal out</button></div>{:else if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{/if}
+    {#if out}<div><button type="button" onclick={() => { see = 'had'; }} class="btn glass">Back to your meal out</button></div>{:else if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>
+    {:else if !day}<div class="pair"><button type="button" onclick={logIt} class="btn">Log it</button><button type="button" onclick={() => openPlace(meal.id)} class="btn glass">Put it in my week</button></div>{/if}
   </section>{/if}
   {#if log?.skipped}<p class="note info">You skipped this meal, so nothing from it is counted.</p>{/if}
   {#if log && other}<p class="note info">You had {logTitle(log)} instead.</p><button type="button" onclick={() => { see = 'had'; }} class="btn quiet">See what you had</button>{/if}

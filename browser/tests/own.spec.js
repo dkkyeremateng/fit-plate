@@ -1,6 +1,6 @@
 // Meals and foods people add themselves: only their kitchen sees them, and what nobody knows is never made up.
 import { randomUUID } from 'node:crypto';
-import { allMeals, back, closeAll, expect, question, says, tab, tap, test } from '../fitplate.js';
+import { allMeals, back, choose, closeAll, expect, question, says, tab, tap, test, unfold } from '../fitplate.js';
 
 const sheet = page => page.getByRole('dialog').last();
 const meals = who => who.api('GET', '/v1/meals');
@@ -20,7 +20,7 @@ test('a meal of your own: what is missing, a new food on the way, a photo, and c
   await openOwn(page);
   await expect(sheet(page).getByText(/Only you can see it, unless you ask to add it for everyone\./)).toBeVisible();
   await tap(page, 'Add a meal');
-  await tap(page, 'Start from scratch');
+  await tap(page, /^Type it in/);
   await tap(page, 'Save this meal');
   await expect(sheet(page).getByRole('alert')).toHaveText('Give the meal a name of 2 to 50 letters.');
   await expect(sheet(page).getByLabel('What do you call it?')).toBeFocused();
@@ -53,6 +53,10 @@ test('a meal of your own: what is missing, a new food on the way, a photo, and c
   await expect(sheet(page).getByText('Only you can see your photo.')).toBeVisible();
   await tap(page, 'Save this meal');
   await says(page, 'Meal added');
+  // Its own page, to log it or to put it in the week.
+  await expect(sheet(page).getByRole('heading', { name: /^Auntie's garden egg stew/ })).toBeVisible();
+  await expect(sheet(page).getByRole('button', { name: 'Log it' })).toBeVisible();
+  await tap(page, 'Back');
   await expect(sheet(page).getByRole('button', { name: /^Auntie's garden egg stew/ })).toBeVisible();
   const { own, sizes } = await meals(ama), [{ meal, typed, photo }] = own.meals;
   expect(typed).toMatchObject({ suits: 'main', serves: 2, side: 'banku', steps: ['Cut everything.', 'Fry it slowly.', 'Fry it slowly.'], minutes: 35, planned: true });
@@ -161,6 +165,7 @@ test('your version of a planned meal takes its place, until you delete it', asyn
   const row = sheet(page).getByRole('button', { name: /^Kontomire & Agushi, my way/ });
   await expect(row).toContainText('In place of Kontomire & Agushi');
   await row.click();
+  await tap(page, 'Change this meal');
   await tap(page, 'Delete this meal');
   await question(page).getByRole('button', { name: 'Delete' }).click();
   await says(page, 'Meal deleted');
@@ -195,6 +200,7 @@ test('a new meal can start from another one', async ({ ama, open }) => {
   const page = await open(ama);
   await openOwn(page);
   await tap(page, 'Add a meal');
+  await tap(page, /^Change one of our meals/);
   await sheet(page).getByLabel('Find a meal or a food').fill('agushi');
   await sheet(page).getByRole('button', { name: /^Kontomire & Agushi Stew/ }).click();
   await expect(sheet(page).getByRole('radio', { name: /^Keep both/ })).toHaveAttribute('aria-checked', 'true');
@@ -204,9 +210,11 @@ test('a new meal can start from another one', async ({ ama, open }) => {
   await tap(page, 'Keep editing');
   await tap(page, 'Save this meal');
   await says(page, 'Meal added');
+  await tap(page, 'Back');
   // Back on the list, and a copy of a copy gets a name of its own.
   await expect(sheet(page).getByRole('button', { name: /^Kontomire with yam/ })).toBeVisible();
   await tap(page, 'Add a meal');
+  await tap(page, /^Change one of our meals/);
   await sheet(page).getByLabel('Find a meal or a food').fill('with yam');
   await sheet(page).getByRole('button', { name: /^Kontomire with yam/ }).click();
   await expect(sheet(page).getByLabel('What do you call it?')).toHaveValue('Kontomire with yam, my way');
@@ -216,10 +224,12 @@ test('a new meal can start from another one', async ({ ama, open }) => {
   const { own } = await meals(ama), [first, second] = own.meals;
   expect(first.typed).toMatchObject({ name: 'Kontomire with yam', side: 'yam', from: KONTOMIRE });
   expect(second.typed).toMatchObject({ side: 'yam', from: first.meal.id, look: first.typed.look });
+  await tap(page, 'Back');
   await tap(page, 'Done');
   // On the way to a planned day it lands there.
   await tap(page, 'Swap lunch');
   await tap(page, 'Add your own meal');
+  await tap(page, /^Change one of our meals/);
   await sheet(page).getByLabel('Find a meal or a food').fill('agushi');
   await sheet(page).getByRole('button', { name: /^Kontomire & Agushi Stew/ }).click();
   await tap(page, 'Save this meal');
@@ -301,8 +311,11 @@ test('with a health condition the pages for your own food show no figures', asyn
   await openOwn(page);
   await expect(sheet(page)).not.toContainText(figures);
   await sheet(page).getByRole('button', { name: /^Auntie's okro stew/ }).click();
+  await expect(sheet(page)).not.toContainText(figures);
+  await tap(page, 'Change this meal');
   await expect(sheet(page).getByLabel('Minutes to make')).toHaveValue('40');
   await expect(sheet(page)).not.toContainText(figures);
+  await tap(page, 'Back');
   await tap(page, 'Back');
   await tap(page, 'Add a food');
   await expect(sheet(page).getByRole('button', { name: 'On the packet' })).toHaveCount(0);
@@ -342,6 +355,7 @@ test('without a connection your own meal is still there, and saving says why it 
   await openOwn(page);
   await page.context().setOffline(true);
   await sheet(page).getByRole('button', { name: /^Auntie's okro stew/ }).click();
+  await tap(page, 'Change this meal');
   await sheet(page).getByLabel('Minutes to make').fill('50');
   await tap(page, 'Save changes');
   await expect(sheet(page).getByRole('alert')).toHaveText('No connection. Try again when you are online.');
@@ -449,7 +463,7 @@ test('something bought ready: a name and a label, one of it in the day and on th
   const page = await open(ama);
   await openOwn(page);
   await tap(page, 'Add a meal');
-  await tap(page, 'Add something ready to eat or drink');
+  await tap(page, /^Something ready/);
   await expect(sheet(page).getByRole('heading', { name: 'Add something ready' })).toBeVisible();
   await expect(sheet(page).getByLabel('Steps')).toHaveCount(0);
   await tap(page, 'Save it');
@@ -467,14 +481,18 @@ test('something bought ready: a name and a label, one of it in the day and on th
   await sheet(page).getByLabel('What is it called?').fill('Bottle of malt');
   await tap(page, 'Save it');
   await says(page, 'Meal added');
+  await expect(sheet(page).getByText('There is nothing to cook.')).toBeVisible();
+  await tap(page, 'Back');
   const row = sheet(page).getByRole('button', { name: /^Bottle of malt/ });
   await expect(row).toContainText(/140 kcal.*ready to have/);
   const { own: { meals: [{ meal }] } } = await meals(ama);
 
   // It isn't a food to cook with, and no meal to start from.
   await tap(page, 'Add a meal');
+  await tap(page, /^Change one of our meals/);
   await sheet(page).getByLabel('Find a meal or a food').fill('malt');
   await expect(sheet(page).getByRole('button', { name: /Bottle of malt/ })).toHaveCount(0);
+  await tap(page, 'Back');
   await tap(page, 'Back');
   await tap(page, 'Done');
 
@@ -491,7 +509,7 @@ test('something bought ready: a name and a label, one of it in the day and on th
 
   // And one more, as something extra.
   await tap(page, 'Log something else');
-  await sheet(page).getByLabel('A meal from the list').selectOption('Bottle of malt');
+  await choose(page, 'Bottle of malt');
   await sheet(page).getByRole('button', { name: /^Save/ }).click();
   await expect.poll(async () => (await meals(ama)).logs?.map(l => [l.meal_id, l.kcal, l.carbs_g])).toEqual([[meal.id, 140, 35]]);
 
@@ -502,8 +520,69 @@ test('something bought ready: a name and a label, one of it in the day and on th
   // Changing it starts from what was typed.
   await openOwn(page);
   await sheet(page).getByRole('button', { name: /^Bottle of malt/ }).click();
+  await tap(page, 'Change this meal');
   await expect(sheet(page).getByLabel(/^How much is in one/)).toHaveValue('330');
   await tap(page, "I don't know");
   await tap(page, 'Save changes');
+  await tap(page, 'Back');
   await expect(sheet(page).getByRole('button', { name: /^Bottle of malt/ })).not.toContainText('kcal');
+});
+
+test('from its own page a meal is logged, or takes the place of a planned one', async ({ ama, open }) => {
+  const id = randomUUID();
+  await ama.api('PUT', `/v1/kitchen/meals/${id}`, { ...stew, planned: false });
+  const page = await open(ama), today = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+  const at = async time => (await meals(ama)).weeks.flatMap(w => w.days).find(d => d.date === today).meals.find(m => m.time_id === time)?.meal_id;
+  await openOwn(page);
+  await sheet(page).getByRole('button', { name: /^Auntie's okro stew/ }).click();
+  await tap(page, 'Put it in my week');
+  await expect(sheet(page).getByLabel('Which day')).toHaveValue(today);
+  await sheet(page).getByRole('button', { name: /^Dinner/ }).click();
+  await says(page, "Auntie's okro stew is today's dinner now");
+  expect(await at('dinner')).toBe(id);
+  await tap(page, 'Put it in my week');
+  await expect(sheet(page).getByRole('button', { name: /^Dinner/ })).toBeDisabled(); // it is there
+  await page.keyboard.press('Escape');
+
+  // As dinner it is the planned one, as lunch it is something else.
+  await tap(page, 'Log it');
+  const which = sheet(page).getByLabel('Which meal');
+  await which.selectOption('dinner');
+  await expect(sheet(page).getByText(/^Auntie's okro stew/)).toBeVisible();
+  await which.selectOption('lunch');
+  await sheet(page).getByRole('button', { name: 'About half' }).click();
+  await which.selectOption('dinner');
+  await expect(sheet(page).getByRole('button', { name: 'About half' })).toHaveAttribute('aria-pressed', 'true'); // what they filled in stays
+  await sheet(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(async () => (await meals(ama)).logs.map(l => [l.time_id, l.meal_id, l.planned, l.amount])).toEqual([['dinner', id, true, 'half']]);
+
+  // One of ours, from all meals.
+  await allMeals(page);
+  await page.locator('.library').getByRole('button', { name: /^Jollof/ }).first().click();
+  await tap(page, 'Log it');
+  await expect(which.locator('option[value="dinner"]')).toHaveCount(0); // logged already
+  await which.selectOption('lunch');
+  await sheet(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(async () => (await meals(ama)).logs.map(l => [l.time_id, l.planned]).sort()).toEqual([['dinner', true], ['lunch', false]]);
+});
+
+test('one box for what it was: meals with that name, all of them, or just the words', async ({ ama, open }) => {
+  await ama.api('PUT', `/v1/kitchen/meals/${randomUUID()}`, { ...stew, name: 'Our waakye', side: undefined });
+  const page = await open(ama), box = sheet(page).getByLabel('What was it?'), hits = sheet(page).getByRole('group', { name: 'Meals with that name' }).getByRole('button');
+  await tab(page, 'Meals');
+  await tap(page, 'Log something else');
+  await box.fill('waakye');
+  await expect(hits.first()).toContainText('Our waakye'); // their own comes first
+  await expect(hits.nth(1)).toContainText('Waakye');
+  await hits.nth(1).click();
+  await expect(sheet(page).getByText('How much of it?')).toBeVisible();
+  await tap(page, /^Choose something else than/);
+  await expect(box).toBeFocused();
+  await tap(page, 'Choose from all meals');
+  expect(await sheet(page).getByRole('group', { name: 'All meals' }).getByRole('button').count()).toBeGreaterThan(50);
+  await tap(page, 'Close the list');
+  await box.fill('Kelewele by the road');
+  await expect(hits).toHaveCount(0);
+  await sheet(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(async () => (await meals(ama)).logs.map(l => [l.name, l.meal_id])).toEqual([['Kelewele by the road', null]]);
 });

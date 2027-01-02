@@ -1,6 +1,6 @@
 // A meal two people had together. The partner is asked, sees the name and the time, and nothing else.
 import { randomUUID } from 'node:crypto';
-import { expect, onPhone, says, tab, tap, test } from '../fitplate.js';
+import { choose, expect, onPhone, says, tab, tap, test } from '../fitplate.js';
 
 const logs = async who => (await who.api('GET', '/v1/meals/logs')).logs;
 const sheet = page => page.getByRole('dialog').last();
@@ -85,7 +85,7 @@ test('saying no to a meal, and one for a time you logged already', async ({ ama,
   await expect(card).toContainText('Jollof & Chicken, dinner today');
   await tap(his, 'Add to my day');
   await expect(his.getByText('You already logged dinner, so this goes in as something extra.')).toBeVisible();
-  await expect(his.getByLabel('A meal from the list')).toHaveValue('jollof_chicken');
+  await expect(his.getByRole('button', { name: /^Choose something else than .*Jollof/ })).toBeVisible();
   await tap(his, 'About half');
   await tap(his, 'Save');
   await expect.poll(async () => (await logs(kofi)).map(l => [l.time_id, l.meal_id, l.amount]).sort()).toEqual([['dinner', null, 'all'], [null, 'jollof_chicken', 'half']].sort());
@@ -129,9 +129,9 @@ test('one plate for two: each gets their part of its figures', async ({ ama, kof
   await expect(one).toHaveCount(0);
   await both.click();
   await expect(one).toHaveAttribute('aria-checked', 'false');
-  await hers.getByLabel('A meal from the list').selectOption('jollof_chicken');
+  await choose(hers, 'Jollof');
   await expect(one).toHaveCount(0); // each has a portion of their own
-  await hers.getByLabel('A meal from the list').selectOption('');
+  await tap(hers, /^Choose something else than/);
   await one.click();
   await expect(sheet(hers).getByText('Fill in the calories or grams above to divide them.')).toBeVisible();
   await box('What was it?').fill('Jollof with fried chicken');

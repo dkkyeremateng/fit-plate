@@ -132,9 +132,9 @@ test('a phone with data from before people could add their own food opens as usu
   for (const name of ['Market', 'You', 'Meals']) await tab(page, name);
   await expect(page.locator('.mrow-main').first()).toBeVisible();
   await tap(page, 'Your own meals and foods');
-  await expect(page.getByText(/^None yet\. You can start/)).toBeVisible();
+  await expect(page.getByText(/^None yet\. Start from/)).toBeVisible();
   await tap(page, 'Add a meal');
-  await tap(page, 'Start from scratch');
+  await tap(page, /^Type it in/);
   await expect(page.getByLabel('What do you call it?')).toBeVisible();
 });
 
@@ -160,6 +160,7 @@ test('a phone with data from before things could be added for everyone opens as 
   await tab(page, 'Meals');
   await tap(page, 'Your own meals and foods');
   await page.getByRole('dialog').getByRole('button', { name: /^Auntie's okro stew/ }).click();
+  await tap(page, 'Change this meal');
   await expect(page.getByRole('heading', { name: 'Add it for everyone?' })).toBeVisible();
 });
 

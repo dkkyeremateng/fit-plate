@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { everyones, foodOf, library, lookFor, mealOf, ownThings, potUnit, sideOf, type Size } from '../core/food.svelte';
   import { changing, dayName, numbers, shared } from '../core/meals.svelte';
   import { drawer, drawOn, drawUnasked } from '../core/drawings.svelte';
@@ -12,6 +12,7 @@
   import DrawAsk from '../parts/DrawAsk.svelte';
   import LookAsk from '../parts/LookAsk.svelte';
   import DrawChoice from '../parts/DrawChoice.svelte';
+  import Fold from '../parts/Fold.svelte';
   import FoodPic from '../parts/FoodPic.svelte';
   import Icon from '../parts/Icon.svelte';
   import Number from '../parts/Number.svelte';
@@ -26,9 +27,11 @@
   let { p }: { p: MealPage } = $props();
   const AHEAD: [number, string][] = [[0, 'No'], [2, 'For the next day'], [3, 'For 3 days']];
   const WHEN: [Size, string][] = [['breakfast', 'Breakfast'], ['main', 'Lunch or dinner'], ['snack', 'Snack']];
-  let typed = $state(''), drawings = $state(false);
+  let typed = $state(''), plate = $state(untrack(() => p.fold === 'plate'));
   const d = $derived(p.d), check = $derived(p.check), side = $derived(sideOf(d.side)), look = $derived(d.look || lookFor(d.foods as { food: string; amount: number }[], d.side)), basics = $derived(joinsBasics(d)), unknown = $derived(unknownFoods(d)), share = $derived(shareOf(d));
   const old = $derived(d.from === p.id ? undefined : mealOf(d.from)), first = $derived(shareOf(JSON.parse(p.was) as MealDraft)); // what it started from, and what a share had then
+  const said = $derived(PARTS.some(([id]) => d.plate[id].words.trim()));
+  $effect(() => { if (p.wrong?.field === 'plate') plate = true; });
   const kinds = (x: MealDraft) => x.foods.map(f => f.food).sort().join(), remind = $derived(!!d.steps && kinds(d) !== kinds(JSON.parse(p.was))); // other foods in it now
   const ours = $derived((everyones()?.meals || []).filter(m => !m.shared));
   const words = $derived(typed.toLowerCase().split(/\s+/).filter(Boolean)), name = $derived(typed.trim().replace(/\s+/g, ' '));
@@ -108,6 +111,13 @@
     {#if p.notes.missing.length}<p>Not in our foods: {listWords(p.notes.missing)}. Add it below as a food of your own, or leave it out.</p>{/if}
     {#if p.notes.unsure.length}<div><p>It wasn't sure about this:</p><ul class="est-asks">{#each p.notes.unsure as line, i (i)}<li>{line}</li>{/each}</ul></div>{/if}</div>{/if}
   {#if check}{#if check.request}<p class="muted">{check.request.from} asked {onDay(check.request.asked_on)}. Correct what needs it. They keep their own version.</p>{:else}<p class="muted">Everyone gets what you change here. The person who sent it keeps their own version.</p>{/if}<AlikeList {p} />{/if}
+  <section class="own-part">
+    <div class="own-pic">{#if d.url}<span class="dish photo own-look"><img src={d.url} alt="Your dish" /></span>{:else}<Dish id={look} look="own-look" />{/if}
+      <div class="own-part grow">{#if !check}<label class="btn quiet file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} data-field="picture" />{d.url ? 'Change the photo' : 'Use a photo'}</label>{/if}
+        {#if d.url}<button type="button" onclick={() => dropPicture(p)} class="btn quiet">Remove the photo</button>{/if}</div></div>
+    {@render err('picture')}
+    {#if d.picture && drawUnasked()}<DrawAsk />{:else if d.picture && drawOn()}<p class="note info">After you save, your meal gets a drawing. You keep your photo.</p>{:else if kept && d.picture === undefined}<DrawChoice of={kept} path="/v1/kitchen/meals/{p.id}" took={useMeals} />{/if}
+    {#if d.url}<p class="sm muted">Only {forWhom()} can see your photo.{drawOn() ? ` ${drawer()!.name} gets it if it draws the meal.` : ''}</p>{/if}</section>
   {@render nameField()}
   <div class="own-part"><p class="b">When do you have it?</p><Choice label="When do you have it" options={WHEN} value={d.suits} pick={v => { d.suits = v; }} look="page" /></div>
   <section class="own-part"><h3>What goes in the pot</h3>
@@ -117,32 +127,26 @@
     {@render sideField()}</section>
   <section class="own-part"><h3>How you make it</h3>
     <label class="field-l">Steps<textarea bind:value={d.steps} data-field="steps" rows="6" maxlength="3000" placeholder="Put each step on its own line" aria-invalid={p.wrong?.field === 'steps'} class="input"></textarea></label>{@render err('steps')}
-    <Number label="Minutes to make" bind:value={d.minutes} field="minutes" wrong={p.wrong} whole />
-    {#if d.suits === 'main'}<p class="b">Can you cook it ahead?</p><Choice label="Can you cook it ahead" options={AHEAD} value={d.ahead} pick={v => { d.ahead = v; }} look="page" />
-      <p class="sm muted">{d.ahead === 3 ? 'Soups, stews and beans keep for 3 days in the fridge, or in the freezer.' : d.ahead ? 'For anything with rice cooked in it. Eat it the next day.' : 'Choose this for grilled fish, fried eggs and anything else that is only good fresh.'}</p>{/if}</section>
-  <section class="own-part" data-part="plate" tabindex="-1"><h3>What is on the plate</h3>
+    <Number label="Minutes to make" bind:value={d.minutes} field="minutes" wrong={p.wrong} whole /></section>
+  <div class="rows">
+    {#if d.suits === 'main'}<Fold title="Can you cook it ahead?" now={AHEAD.find(([n]) => n === d.ahead)?.[1]}><Choice label="Can you cook it ahead" options={AHEAD} value={d.ahead} pick={v => { d.ahead = v; }} look="page" />
+      <p class="sm muted">{d.ahead === 3 ? 'Soups, stews and beans keep for 3 days in the fridge, or in the freezer.' : d.ahead ? 'For anything with rice cooked in it. Eat it the next day.' : 'Choose this for grilled fish, fried eggs and anything else that is only good fresh.'}</p></Fold>{/if}
+    <div data-part="plate" tabindex="-1" class="own-part"><Fold title="What is on the plate" now={said ? PARTS.map(([id]) => d.plate[id].words.trim()).filter(Boolean).map((x, i) => i ? lower(x) : x).join(', ') : 'How it looks when you eat it'} bind:open={plate}>
     <p class="sm muted">Say how the food looks when you eat it. Leave out a part that isn't there.</p>
     {#if p.seeing === 'ask' && lookUnasked()}<LookAsk yes={() => { p.seeing = ''; seePlate(p); }} no={() => { p.seeing = ''; }} />
     {:else if p.seeing === 'busy'}<p role="status" class="note info">Looking at the picture. This takes about 5 seconds.</p>
-    {:else if d.url && !check && (lookOn() || lookUnasked())}<button type="button" onclick={() => seePlate(p)} class="btn quiet">Describe it from the picture</button>{/if}
+    {:else if d.url && !check && !said && (lookOn() || lookUnasked())}<button type="button" onclick={() => seePlate(p)} class="btn quiet">Describe it from the picture</button>{/if}
     {#each PARTS as [id, name, like] (id)}<div class="own-said-part"><label class="field-l">{name}<textarea bind:value={d.plate[id].words} disabled={p.seeing === 'busy'} rows="2" maxlength="120" placeholder={like} class="input"></textarea></label>
       {#if d.plate[id].words.trim()}<label class="field-l">How much of the plate<select bind:value={d.plate[id].quarters} disabled={p.seeing === 'busy'} aria-label="How much of the plate is {lower(name)}" class="input"><option value={0}>Don't say</option><option value={1}>A quarter</option><option value={2}>Half</option><option value={3}>Three quarters</option><option value={4}>All of it</option></select></label>{/if}</div>{/each}
-    {@render err('plate')}</section>
-  <section class="own-part"><h3>Picture</h3>
-    <div class="own-pic">{#if d.url}<span class="dish photo own-look"><img src={d.url} alt="Your dish" /></span>{:else}<Dish id={look} look="own-look" />{/if}
-      <div class="own-part grow">{#if !check}<label class="btn quiet file"><input type="file" accept="image/*" onchange={event => addPicture(p, event.currentTarget)} data-field="picture" />{d.url ? 'Change the photo' : 'Use a photo'}</label>{/if}
-        {#if d.url}<button type="button" onclick={() => dropPicture(p)} class="btn quiet">Remove the photo</button>{:else}<button type="button" onclick={() => { drawings = !drawings; }} aria-expanded={drawings} class="btn quiet">{drawings ? 'Close the drawings' : 'Choose a drawing'}</button>{/if}</div></div>
-    {@render err('picture')}
-    {#if d.picture && drawUnasked()}<DrawAsk />{:else if d.picture && drawOn()}<p class="note info">After you save, your meal gets a drawing. You keep your photo.</p>{:else if kept && d.picture === undefined}<DrawChoice of={kept} path="/v1/kitchen/meals/{p.id}" took={useMeals} />{/if}
-    {#if drawings && !d.url}<div class="own-looks" role="group" aria-label="Drawings">{#each ours as m (m.id)}<button type="button" onclick={() => { d.look = m.id; }} aria-pressed={m.id === look} aria-label={m.short_name}><Dish id={m.id} later /></button>{/each}</div>{/if}
-    <p class="sm muted">{d.url ? `Only ${forWhom()} can see your photo.${drawOn() ? ` ${drawer()!.name} gets it if it draws the meal.` : ''}` : d.look ? 'This is the drawing you chose.' : look === 'plain' ? 'Without one, the app picks the closest drawing by what is in the pot.' : 'We picked the closest drawing.'}</p></section>
+    {@render err('plate')}</Fold></div>
+    {#if !d.url}<Fold title="Its drawing" now={d.look ? 'The one you chose' : look === 'plain' ? 'The app picks the closest one by what is in the pot' : 'We picked the closest one'}><div class="own-looks" role="group" aria-label="Drawings">{#each ours as m (m.id)}<button type="button" onclick={() => { d.look = m.id; }} aria-pressed={m.id === look} aria-label={m.short_name}><Dish id={m.id} later /></button>{/each}</div></Fold>{/if}</div>
   {@render values()}
   {#if old && !check}{@render place()}{/if}
   {#if !(d.instead && d.planned && old)}<TickRow name="Let the app put it in {check ? "everyone's" : shared() ? 'our' : 'my'} weeks" about={d.planned ? '' : 'It only comes up when someone chooses it'} on={d.planned} toggle={() => { d.planned = !d.planned; }} />{/if}
   {/if}
-  {#if rest}<p role="alert" class="err">{p.wrong!.words}</p>{/if}
   {#if !p.isNew && !check}<Everyone {p} />{/if}
-  <button type="submit" disabled={changing.busy || p.seeing === 'busy'} class="btn big">{check ? check.request ? 'Add it for everyone' : 'Save for everyone' : p.isNew ? 'Save this meal' : 'Save changes'}</button>
+  <div class="save-bar">{#if rest}<p role="alert" class="err">{p.wrong!.words}</p>{/if}
+    <button type="submit" disabled={changing.busy || p.seeing === 'busy'} class="btn big">{check ? check.request ? 'Add it for everyone' : 'Save for everyone' : p.isNew ? 'Save this meal' : 'Save changes'}</button></div>
   {#if check}<button type="button" onclick={() => goReason(p)} disabled={changing.busy} class="btn {check.request ? 'quiet' : 'danger'}">{check.request ? "Don't add it" : 'Take it out for everyone'}</button>
   {:else if !p.isNew}<button type="button" onclick={() => removeMeal(p)} disabled={changing.busy} class="btn danger">Delete this meal</button>{/if}
 </form>

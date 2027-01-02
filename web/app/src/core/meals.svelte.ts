@@ -263,7 +263,7 @@ export async function send(method: string, path: string, body?: unknown) {
   } finally { changing.busy = false; }
 }
 export const setMeals = (patch: Record<string, unknown>, words = '') => change('PATCH', '/v1/meals/settings', patch, words);
-export const pickMeal = (day: string, time: string, meal: string | null, pot = false) => change('PUT', `/v1/meals/plan/${day}/${time}`, { meal_id: meal, ...(pot && { whole_pot: true }) }, pot ? 'Meals changed' : 'Meal changed');
+export const pickMeal = (day: string, time: string, meal: string | null, pot = false, words = pot ? 'Meals changed' : 'Meal changed') => change('PUT', `/v1/meals/plan/${day}/${time}`, { meal_id: meal, ...(pot && { whole_pot: true }) }, words);
 export const planWeek = (monday: string, how: 'again' | 'fix' | 'copy', words: string) => change('POST', '/v1/meals/plan', { monday, how }, words);
 // Someone who never answered the questions about food, and didn't say "not now".
 export const unasked = () => ready() && settings().health_condition === null && !data.mealsAsked;

@@ -446,3 +446,10 @@
 .est-asks { overflow-wrap: anywhere; margin: 4px 0 0; padding-left: 18px; list-style: disc; display: grid; gap: 2px; }
 .own-said-part { display: grid; gap: 10px; } .own-said-part textarea.input { min-height: 0; } .own-part:focus { outline: none; }
 .lib-top .chips { display: flex; flex-wrap: wrap; gap: 8px; } .suits ul { display: grid; gap: 4px; line-height: 1.4; }
+/* A row that opens, and the button that stays in view at the end of a long page. */
+.fold > summary { min-height: 54px; } .fold-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 2px 0 16px; } .fold-in > .btn { justify-self: start; }
+.rows > * + * { border-top: 1px solid var(--line); } .rows > .stack { padding: 14px 0; }
+.log-pic { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 14px; align-items: center; } .log-pic img { width: 132px; height: 132px; object-fit: cover; border-radius: 24px; } .log-pic .btn { width: 100%; }
+.save-bar { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 8px; margin: 0 calc(var(--pad) * -1) calc((28px + var(--safe)) * -1); padding: 12px var(--pad) calc(14px + var(--safe)); background: var(--card); border-top: 1px solid var(--line); } .save-bar .err:empty { display: none; } .save-bar:has(+ *) { margin-bottom: 0; }
+.sheet:has(.save-bar) { scroll-padding: 110px 0 110px; }
+.own-see { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; } .own-see .meal-top { margin: -20px calc(var(--pad) * -1) 0; padding: 4px 20px 24px; border-radius: 0 0 30px 30px; background: var(--tone); color: var(--tone-ink); } .own-see .meal-top .muted { color: inherit; }

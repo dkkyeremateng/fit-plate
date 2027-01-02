@@ -10,3 +10,8 @@ export function found(list: Meal[], typed: string) {
 // Meals that suit everyone eating come first, and of those what someone wants more often. What was left out comes last.
 const place = (id: string) => isLeftOut(id) ? 9 : problemsOf(id).length || (isWanted(id) ? -1 : 0);
 export const bestFirst = () => [...library()!.meals].sort((a, b) => place(a.id) - place(b.id));
+// Only by name, for what someone had: their own first, then the ones that start with what they typed.
+export function named(list: Meal[], typed: string) {
+  const text = typed.trim().toLowerCase(), words = text.split(/\s+/).filter(Boolean), rank = (m: Meal) => (m.own ? 0 : 2) + (text && m.short_name.toLowerCase().startsWith(text) ? 0 : 1);
+  return list.filter(m => { const all = `${m.name} ${m.short_name}`.toLowerCase(); return words.every(w => all.includes(w)); }).sort((a, b) => rank(a) - rank(b) || a.short_name.localeCompare(b.short_name));
+}

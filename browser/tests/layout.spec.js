@@ -1,6 +1,6 @@
 // Nothing may stick out at the side, on small phones, large ones and with the phone's largest text.
 import { randomUUID } from 'node:crypto';
-import { bodyOnly, closeAll, expect, next, tab, tap, test, trainTogether } from '../fitplate.js';
+import { bodyOnly, closeAll, expect, next, tab, tap, test, trainTogether, unfold } from '../fitplate.js';
 
 const out = page => page.evaluate(() => {
   const wide = document.documentElement.clientWidth;
@@ -116,19 +116,26 @@ for (const [width, height, text] of [[320, 568, 100], [320, 568, 200], [390, 844
     await tap(page, 'Your own meals and foods');
     await fits('your own list');
     await tap(page, 'Add a meal');
+    await fits('how to start');
+    await tap(page, /^Change one of our meals/);
     await fits('what to start from');
     await page.getByRole('dialog').getByRole('button', { name: /^Grandmother/ }).click();
     await page.getByLabel(/^Take out/).first().click();
     await fits('other ingredients');
-    for (const name of ['Back', 'Leave', 'Back']) await tap(page, name);
+    for (const name of ['Back', 'Leave', 'Back', 'Back']) await tap(page, name);
     await page.getByRole('dialog').getByRole('button', { name: /^Grandmother/ }).click();
+    await fits('its own page');
+    await tap(page, 'Put it in my week');
+    await fits('where to put it');
+    await page.keyboard.press('Escape');
+    await tap(page, 'Change this meal');
     await page.getByLabel('Add a food').fill('Supercalifragilisticexpialidocious');
-    await tap(page, 'Choose a drawing');
+    await unfold(page, 'Its drawing');
     await fits('your own meal');
     await tap(page, /^Add "Super/);
     await tap(page, 'On the packet');
     await fits('your own food');
-    for (const name of ['Back', 'Leave', 'Back', 'Done']) await tap(page, name);
+    for (const name of ['Back', 'Leave', 'Back', 'Back', 'Done']) await tap(page, name);
     await tap(page, 'Next week');
     await fits('Next week');
     await tab(page, 'Market');
@@ -213,7 +220,6 @@ test.describe('from a picture', () => {
       await page.getByRole('radio', { name: /^Something else/ }).click();
       await page.getByLabel('What was it?').fill(long);
       await box.locator('.file input').setInputFiles(dot);
-      await tap(page, 'Estimate from the picture');
       await expect(page.getByRole('group', { name: 'Figures and recipes from a picture' })).toBeVisible();
       await page.getByRole('group', { name: 'Figures and recipes from a picture' }).scrollIntoViewIfNeeded();
       await fits('the question');
@@ -222,6 +228,9 @@ test.describe('from a picture', () => {
       await expect(page.getByText('What is in your picture')).toBeVisible();
       await fits('what is in it');
       await page.getByText('What is in your picture').evaluate(el => el.scrollIntoView());
+      await unfold(page, 'Answer 1 question');
+      await unfold(page, 'Type the figures yourself');
+      await fits('the questions and the figures');
       await page.getByLabel('Is anything else different?').evaluate(el => el.scrollIntoView());
       await tap(page, 'Save');
       await page.locator(width < 1100 ? '.mrow.done .mrow-main' : '.b-col.today .b-cell.done .b-main').click();
@@ -237,7 +246,7 @@ test.describe('from a picture', () => {
       await closeAll(page);
       await tap(page, 'Your own meals and foods');
       await tap(page, 'Add a meal');
-      await tap(page, 'Start from a picture');
+      await tap(page, /^From a picture/);
       await fits('starting from a picture');
       server.painter.names = ['Fried plantain with shito and fried chicken wings', long, 'Waakye with stew, shito and fried fish'];
       await box.locator('.file input').setInputFiles(dot);

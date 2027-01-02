@@ -153,6 +153,15 @@ export const says = (page, words) => expect(page.getByRole('status').filter({ ha
 // The app itself is on the phone now. `ready` comes a moment before it answers for this page, and the browser sometimes cancels a reload in between.
 export const onPhone = page => page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated');
 export const account = page => tap(page, 'Settings');
+// What they had, chosen from our meals by its name.
+export async function choose(page, name) {
+  const sheet = page.getByRole('dialog').last();
+  await sheet.getByLabel('What was it?').fill(name);
+  await sheet.getByRole('group', { name: 'Meals with that name' }).getByRole('button').first().click();
+  await expect(sheet.getByRole('button', { name: /^Choose something else than/ })).toBeVisible();
+}
+// Opens a row that is folded away.
+export const unfold = (page, words) => page.getByRole('dialog').last().locator('summary').filter({ hasText: words }).click();
 // Every meal there is: a page of its own on a phone.
 export const allMeals = page => page.getByRole('button', { name: /^All \d+ meals/ }).click();
 // Closes every sheet, from the top one down.

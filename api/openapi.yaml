@@ -1620,6 +1620,7 @@ paths:
                 skipped: { type: boolean, description: 'They didn''t have this meal. It needs a `time_id`, 0 for every figure and no `plate`. `meal_id` and `name` are of the planned meal. Its picture goes, and `with_partner` counts as false.' }
                 eaten_at: { type: integer, nullable: true, minimum: 0, maximum: 1439, description: 'When they finished eating, in minutes after midnight. Ask for every meal they had, and fill in the time it is now. It gives the order of the day, and how long a fast really is. Left out counts as null.' }
                 estimated: { type: boolean, description: 'The figures were worked out from a picture, and not changed by hand since. Only for a meal they typed in. Say it with the figures.' }
+                label: { nullable: true, description: 'When it came from a packet or bottle, what the label says. Then it can be kept as a meal with `ready`. Only for something they typed in.', allOf: [{ $ref: '#/components/schemas/LogLabel' }] }
                 out: { type: boolean, description: 'They ate it out, or didn''t after all. Does the same as `PUT /v1/meals/out/{date}`, up to six days later. Leave it out to keep what was there. True isn''t for a planned or a skipped meal.' }
       responses:
         '204': { description: Saved }
@@ -3641,6 +3642,19 @@ components:
         protein_g: { type: number, minimum: 0, maximum: 100 }
         carbs_g: { type: number, minimum: 0, maximum: 100 }
         fat_g: { type: number, minimum: 0, maximum: 100 }
+    LogLabel:
+      type: object
+      description: The figures are for 100 g or 100 ml, as in `SeenLabel`. `size` is how much is in one.
+      required: [from, unit, size, kcal, protein_g, carbs_g, fat_g]
+      additionalProperties: false
+      properties:
+        from: { type: string, enum: [label, known] }
+        unit: { type: string, enum: [g, ml] }
+        size: { type: number, minimum: 1, maximum: 5000 }
+        kcal: { type: number, minimum: 0, maximum: 900 }
+        protein_g: { type: number, minimum: 0, maximum: 100 }
+        carbs_g: { type: number, minimum: 0, maximum: 100 }
+        fat_g: { type: number, minimum: 0, maximum: 100 }
     Estimate:
       type: object
       required: [foods, questions]
@@ -3667,6 +3681,7 @@ components:
         skipped: { type: boolean, description: They didn't have it. Never show it as something they ate. }
         eaten_at: { type: integer, nullable: true, description: 'Minutes after midnight, when they said so.' }
         estimated: { type: boolean, description: The figures were worked out from a picture. }
+        label: { nullable: true, allOf: [{ $ref: '#/components/schemas/LogLabel' }] }
         plate: { nullable: true, allOf: [{ $ref: '#/components/schemas/SharedPlate' }] }
         with: { type: string, nullable: true, description: The name of the partner you had it with. }
         share_photo: { type: boolean, description: That partner may see the picture. }

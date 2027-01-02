@@ -1,6 +1,6 @@
 // How often you cook: one pot for more days, from the fridge or the freezer.
 import { randomUUID } from 'node:crypto';
-import { closeAll, expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
+import { closeAll, expect, openRow, question, says, tab, tap, test, unfold } from '../fitplate.js';
 
 const sheet = page => page.getByRole('dialog').last();
 // It is in the food settings.
@@ -152,6 +152,8 @@ test('a meal of your own can be cooked ahead', async ({ ama, open }) => {
   await tab(page, 'Meals');
   await tap(page, 'Your own meals and foods');
   await sheet(page).getByRole('button', { name: /^Auntie/ }).click();
+  await tap(page, 'Change this meal');
+  await unfold(page, 'Can you cook it ahead?');
   const ahead = sheet(page).getByRole('group', { name: 'Can you cook it ahead' });
   await expect(ahead.getByRole('button', { name: 'No', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await ahead.getByRole('button', { name: 'For 3 days' }).click();

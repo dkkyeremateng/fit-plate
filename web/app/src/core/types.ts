@@ -63,7 +63,9 @@ export interface Pot { meal_id: string; cook_on: string; scale: number; uses: Us
 // skipped: they didn't have it, and every figure is 0.
 // Everything after `photo` is missing in what a phone kept from before it was there.
 export interface MealLog extends Pictured { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null;
-  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean; eaten_at?: number | null; estimated?: boolean; out?: boolean } // eaten_at: minutes after midnight, when they said so. estimated: the figures were worked out from a picture. out: eaten out or not after all, until it is sent
+  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean; eaten_at?: number | null; estimated?: boolean; label?: LogLabel | null; out?: boolean } // eaten_at: minutes after midnight, when they said so. estimated: the figures were worked out from a picture. out: eaten out or not after all, until it is sent
+// What the label of something bought says for 100 g or ml, and how much is in one.
+export interface LogLabel { from: 'label' | 'known'; unit: 'g' | 'ml'; size: number; kcal: number; protein_g: number; carbs_g: number; fat_g: number }
 // A photo, and the drawing made from it. drawn: the drawing takes its place, once there is one.
 export interface Pictured { photo?: string | null; drawn?: boolean; drawing?: { state: 'waiting' | 'ready' | 'failed'; tag: string | null } | null }
 export interface MealSettings {

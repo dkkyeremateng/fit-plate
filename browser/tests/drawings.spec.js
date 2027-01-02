@@ -1,5 +1,5 @@
 // Pictures of meals that become drawings: the question first, what is sent, what shows, and the ways back.
-import { account, allMeals, closeAll, expect, openRow, tab, tap, test } from '../fitplate.js';
+import { account, allMeals, choose, closeAll, expect, openRow, tab, tap, test } from '../fitplate.js';
 
 test.use({ draws: true });
 const sheet = page => page.getByRole('dialog').last();
@@ -130,7 +130,7 @@ test('the photo of a meal of your own becomes a drawing too', async ({ ama, open
   await tab(page, 'Meals');
   await tap(page, 'Your own meals and foods');
   await tap(page, 'Add a meal');
-  await tap(page, 'Start from scratch');
+  await tap(page, /^Type it in/);
   await sheet(page).getByLabel('What do you call it?').fill('Saturday waakye');
   await sheet(page).getByLabel('Add a food').fill('Onions');
   await sheet(page).getByRole('button', { name: 'Onions', exact: true }).click();
@@ -151,7 +151,7 @@ test('the photo of a meal of your own becomes a drawing too', async ({ ama, open
   await closeAll(page);
   await page.getByRole('button', { name: 'Log lunch' }).click();
   await page.getByRole('radio', { name: /^Something else/ }).click();
-  await sheet(page).getByRole('combobox').first().selectOption({ label: 'Saturday waakye' });
+  await choose(page, 'Saturday waakye');
   await sheet(page).locator('.file input').setInputFiles(DOT);
   await tap(page, 'Save');
   await ready(ama);

@@ -1,6 +1,6 @@
 // Figures and recipes from a picture of a meal: the question first, what is sent, correcting it, and what is saved.
 import { randomUUID } from 'node:crypto';
-import { account, allMeals, closeAll, expect, openRow, tab, tap, test } from '../fitplate.js';
+import { account, allMeals, closeAll, expect, openRow, tab, tap, test, unfold } from '../fitplate.js';
 
 test.use({ draws: true });
 const sheet = page => page.getByRole('dialog').last();
@@ -27,10 +27,8 @@ test('the figures come from the picture after they agree, and follow what they c
   const page = await open(ama), kcal = sheet(page).getByLabel('Calories, if you know them'), total = sheet(page).getByRole('status').filter({ hasText: 'It is an estimate' });
   server.painter.says = PLATE;
   await tab(page, 'Meals');
-  await lunch(page);
+  await lunch(page, 'Eggs and rice');
   await picture(page);
-  await page.getByLabel('What was it?').fill('Eggs and rice');
-  await tap(page, 'Estimate from the picture');
   await expect(ask(page)).toContainText('go to Google');
   await expect(ask(page)).toContainText('up to 55 days');
   expect(server.painter.got.length).toBe(0);
@@ -54,7 +52,7 @@ test('the figures come from the picture after they agree, and follow what they c
   await tap(page, 'Take out cassava crisps');
   await expect(sheet(page).getByText('Cassava crisps')).toHaveCount(0);
   // In words.
-  await expect(sheet(page).getByRole('button', { name: 'Work it out again' })).toBeDisabled();
+  await unfold(page, 'Answer 1 question');
   await sheet(page).getByLabel('How many eggs were there?').fill('one, a big one');
   server.painter.says = seen([['Boiled egg', 50, 'eggs'], ['Boiled rice', 200, 'cooked_rice']]);
   await sheet(page).getByLabel('Is anything else different?').fill('Only one egg');
@@ -63,7 +61,7 @@ test('the figures come from the picture after they agree, and follow what they c
   const again = server.painter.got[1];
   expect(again.input.filter(x => x.type === 'image').length).toBe(0);
   expect(JSON.stringify(again.input)).toContain('Question: How many eggs were there? Answer: one, a big one. Only one egg');
-  await expect(sheet(page).getByLabel('Is something different?')).toHaveValue(''); // no questions left
+  await expect(sheet(page).getByLabel('What is different?')).toHaveValue(''); // no questions left
   expect(JSON.stringify(again.input)).not.toContain('crisps');
 
   const last = Number(await kcal.inputValue());
@@ -74,6 +72,7 @@ test('the figures come from the picture after they agree, and follow what they c
   await expect(sheet(page)).toContainText('These figures are an estimate from your picture.');
   // Their own figure isn't an estimate.
   await tap(page, 'Edit log');
+  await unfold(page, 'Calories and grams');
   await sheet(page).getByLabel('Calories, if you know them').fill('410');
   await tap(page, 'Save changes');
   await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ kcal: 410, estimated: false });
@@ -88,7 +87,6 @@ test('a bottle or a packet goes by its label', async ({ ama, open, server }) => 
   await tab(page, 'Meals');
   await lunch(page, 'Coca-Cola');
   await picture(page);
-  await tap(page, 'Estimate from the picture');
   await expect(sheet(page).getByText('The usual figures for this product. Check them with the label')).toBeVisible();
   await expect(kcal).toHaveValue('140');
   await expect(sheet(page).getByLabel('Carbs', { exact: true })).toHaveValue('35');
@@ -109,7 +107,7 @@ test('something ready gets its label from the picture, to check', async ({ ama, 
   await tab(page, 'Meals');
   await tap(page, 'Your own meals and foods');
   await tap(page, 'Add a meal');
-  await tap(page, 'Add something ready to eat or drink');
+  await tap(page, /^Something ready/);
   await expect(fill).toHaveCount(0);
   await picture(page, 'What you buy');
   await expect(sheet(page).getByLabel('What is it called?')).toHaveValue('Coca-Cola'); // and the rest follows by itself
@@ -134,15 +132,13 @@ test('something ready gets its label from the picture, to check', async ({ ama, 
   await expect.poll(async () => (await ama.api('GET', '/v1/meals')).own.meals[0]?.typed.ready).toMatchObject({ size: 330, values: { kcal: 42, protein: 0, fat: 0, carbs: 10.6 } });
 });
 
-test('when the name is clear, one tap gets it and the figures', async ({ ama, open, server }) => {
+test('when the name is clear, the picture is enough for it and the figures', async ({ ama, open, server }) => {
   await agreed(ama);
   const page = await open(ama), what = page.getByLabel('What was it?'), kcal = sheet(page).getByLabel('Calories, if you know them'), again = sheet(page).getByRole('button', { name: 'Estimate again with the new name' });
   Object.assign(server.painter, { says: COKE, names: ['Coca-Cola'] });
   await tab(page, 'Meals');
   await lunch(page);
   await picture(page);
-  expect(server.painter.got.length).toBe(0); // only when they tap for it
-  await tap(page, 'Estimate from the picture');
   await expect(kcal).toHaveValue('140');
   await expect(what).toHaveValue('Coca-Cola');
   await expect(again).toHaveCount(0);
@@ -163,8 +159,6 @@ test('without a name they get some to choose from, before anything is estimated'
   await tab(page, 'Meals');
   await lunch(page);
   await picture(page);
-  expect(server.painter.got.length).toBe(0); // only when they tap for it
-  await tap(page, 'Estimate from the picture');
   await expect(ideas.getByRole('radio', { name: 'Palm nut soup' })).toHaveAttribute('aria-checked', 'false');
   await expect(what).toHaveValue('');
   await expect(sheet(page).getByText('What is in your picture')).toHaveCount(0);
@@ -175,10 +169,11 @@ test('without a name they get some to choose from, before anything is estimated'
   expect(JSON.stringify(server.painter.got[1].input)).toContain('Light soup');
   // Another picture is another meal, so the name that came with this one goes.
   await picture(page);
+  await expect(ideas.getByRole('radio', { name: 'Light soup' })).toHaveAttribute('aria-checked', 'false');
   await expect(what).toHaveValue('');
   // No name to be had.
   server.painter.names = [];
-  await tap(page, 'Estimate from the picture');
+  await picture(page);
   await expect(sheet(page).getByRole('alert').filter({ hasText: /\w/ })).toBeVisible();
   await expect(what).toBeFocused();
 });
@@ -189,18 +184,20 @@ test('a picture can come last, and a picture without food says so', async ({ ama
   await tab(page, 'Meals');
   await lunch(page, 'Eggs and rice');
   server.painter.says = { food_in_picture: false, size_from: '', questions: [], foods: [] };
-  const [choose] = await Promise.all([page.waitForEvent('filechooser'), tap(page, 'Estimate from a picture')]);
-  await choose.setFiles(DOT);
-  await expect(sheet(page).getByAltText('What you had')).toBeVisible();
+  await picture(page);
   await expect(sheet(page).getByRole('alert').filter({ hasText: /\w/ })).toBeVisible();
   expect(server.painter.got.length).toBe(1);
   server.painter.says = PLATE;
   await tap(page, 'Estimate from the picture');
   await expect(sheet(page).getByText('What is in your picture')).toBeVisible();
   // Another picture is another plate.
+  server.painter.says = seen([['Kenkey', 300, 'cooked_rice']]);
   await picture(page);
-  await expect(sheet(page).getByText('What is in your picture')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Estimate from the picture' })).toBeVisible();
+  await expect(sheet(page).getByLabel('How much kenkey, in grams')).toBeVisible();
+  await expect(sheet(page).getByLabel('How much boiled eggs, in grams')).toHaveCount(0);
+  // And none at all takes the button for it away.
+  await tap(page, 'Remove picture');
+  await expect(page.getByRole('button', { name: 'Estimate from the picture' })).toHaveCount(0);
 });
 
 test('a service that is down leaves the rest of the form alone', async ({ ama, open, server, wrong }) => {
@@ -208,10 +205,9 @@ test('a service that is down leaves the rest of the form alone', async ({ ama, o
   const page = await open(ama);
   await tab(page, 'Meals');
   await lunch(page, 'Eggs and rice');
-  await picture(page);
   server.painter.wrong = true;
   server.problems = () => []; // the warning about it belongs here
-  await tap(page, 'Estimate from the picture');
+  await picture(page);
   await expect(sheet(page).getByRole('alert').filter({ hasText: /\w/ })).toBeVisible();
   expect(wrong.splice(0)).toEqual([expect.stringMatching(/^502 .*\/v1\/meals\/estimate$/)]);
   await sheet(page).getByLabel('Calories, if you know them').fill('500');
@@ -225,7 +221,6 @@ test('no means no, until they turn it on in Settings', async ({ ama, open, serve
   await tab(page, 'Meals');
   await lunch(page, 'Eggs and rice');
   await picture(page);
-  await tap(page, 'Estimate from the picture');
   await ask(page).getByRole('button', { name: 'No thanks' }).click();
   await expect(page.getByRole('button', { name: /^Estimate from/ })).toHaveCount(0);
   await expect(sheet(page)).toContainText("The app doesn't guess calories from them.");
@@ -272,7 +267,7 @@ test('a recipe from a meal they logged is a draft until they save it', async ({ 
   const page = await open(ama), own = async () => (await ama.api('GET', '/v1/meals')).own.meals.map(x => ({ ...x.typed, pictured: !!(x.photo || x.meal.photo) }));
   await tab(page, 'Meals');
   await lunch(page, 'Tomato rice');
-  await picture(page);
+  await picture(page); // the question can wait
   await tap(page, 'Save');
   await expect.poll(async () => !!(await logs(ama))[0]?.photo).toBe(true);
   await page.locator('.mrow.done .mrow-main').click();
@@ -328,8 +323,11 @@ test('figures they already had stay when the recipe comes, also under another na
   const page = await open(ama);
   await tab(page, 'Meals');
   await lunch(page, 'Tomato rice');
+  await unfold(page, 'Calories and grams');
   await sheet(page).getByLabel('Calories, if you know them').fill('410');
   await picture(page);
+  expect(server.painter.got.length).toBe(0); // they have figures already
+  await expect(page.getByRole('button', { name: 'Estimate from the picture' })).toBeVisible();
   await tap(page, 'Save');
   await page.locator('.mrow.done .mrow-main').click();
   server.painter.says = RECIPE;
@@ -343,7 +341,7 @@ test('figures they already had stay when the recipe comes, also under another na
 
 test('a recipe starts with the picture, then a name to check', async ({ ama, open, server }) => {
   await ama.api('PATCH', '/v1/me', { draw_with: 'no' });
-  const page = await open(ama), start = async () => { await tap(page, 'Your own meals and foods'); await tap(page, 'Add a meal'); await tap(page, 'Start from a picture'); };
+  const page = await open(ama), start = async () => { await tap(page, 'Your own meals and foods'); await tap(page, 'Add a meal'); await tap(page, /^From a picture/); };
   const name = sheet(page).getByLabel('What do you call it?'), write = page.getByRole('button', { name: 'Write the recipe' });
   Object.assign(server.painter, { says: RECIPE, names: ['Jollof rice', 'Tomato rice'] });
   await tab(page, 'Meals');
@@ -380,7 +378,7 @@ test('no thanks on the way to a recipe keeps the picture for the form', async ({
   await ama.api('PATCH', '/v1/me', { draw_with: 'no' });
   const page = await open(ama);
   await tab(page, 'Meals');
-  for (const name of ['Your own meals and foods', 'Add a meal', 'Start from a picture']) await tap(page, name);
+  for (const name of ['Your own meals and foods', 'Add a meal', /^From a picture/]) await tap(page, name);
   await picture(page, 'Your dish');
   await ask(page).getByRole('button', { name: 'No thanks' }).click();
   await expect(sheet(page).getByLabel('Steps')).toHaveValue('');
@@ -390,7 +388,7 @@ test('no thanks on the way to a recipe keeps the picture for the form', async ({
 
 test('without a suggestion they type the name', async ({ ama, open, server, wrong }) => {
   await agreed(ama);
-  const page = await open(ama), start = async () => { await tap(page, 'Your own meals and foods'); await tap(page, 'Add a meal'); await tap(page, 'Start from a picture'); };
+  const page = await open(ama), start = async () => { await tap(page, 'Your own meals and foods'); await tap(page, 'Add a meal'); await tap(page, /^From a picture/); };
   await tab(page, 'Meals');
   await start();
   server.painter.wrong = true;
@@ -401,6 +399,80 @@ test('without a suggestion they type the name', async ({ ama, open, server, wron
   await sheet(page).getByLabel('What do you call it?').fill('Tomato rice');
   await expect(sheet(page).getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Write the recipe' })).toBeVisible();
+});
+
+test('a bottle they logged is kept for next time, with its label', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama), own = async () => (await ama.api('GET', '/v1/meals')).own.meals;
+  Object.assign(server.painter, { says: COKE, names: ['Coca-Cola'] });
+  await tab(page, 'Meals');
+  await tap(page, 'Log something else');
+  await picture(page);
+  await sheet(page).getByLabel('How much coca-cola, in ml').fill('165'); // half of it
+  await tap(page, 'Save');
+  await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ kcal: 70, label: { from: 'known', unit: 'ml', size: 330, kcal: 42, carbs_g: 10.6 } });
+  const row = page.locator('.mrow-main').filter({ hasText: 'Coca-Cola' });
+  await row.click();
+  await expect(page.getByRole('button', { name: 'Write the recipe' })).toHaveCount(0);
+  await tap(page, 'Keep it for next time');
+  await expect(sheet(page).getByLabel('What is it called?')).toHaveValue('Coca-Cola');
+  await expect(sheet(page).getByLabel(/^How much is in one/)).toHaveValue('330');
+  await expect(sheet(page).getByAltText('What you buy')).toBeVisible();
+  await tap(page, 'Save it');
+  await expect.poll(async () => (await own())[0]?.typed).toMatchObject({ name: 'Coca-Cola', planned: false, ready: { size: 330, values: { kcal: 42, protein: 0, fat: 0, carbs: 10.6 } } });
+  await expect(page.getByRole('button', { name: 'Keep it for next time' })).toHaveCount(0);
+  expect((await logs(ama))[0]).toMatchObject({ kcal: 70, meal_id: null }); // half of one stays half of one
+  await closeAll(page);
+  // Next time its name is enough.
+  await tap(page, 'Log something else');
+  await sheet(page).getByLabel('What was it?').fill('coca');
+  await sheet(page).getByRole('group', { name: 'Meals with that name' }).getByRole('button', { name: /^Coca-Cola/ }).click();
+  await tap(page, 'Save');
+  await expect.poll(async () => (await logs(ama)).map(l => l.kcal).sort()).toEqual([140, 70]);
+  const { id } = (await own())[0].meal;
+  expect((await logs(ama)).find(l => l.kcal === 140)).toMatchObject({ meal_id: id, label: null });
+});
+
+test('all of a bottle they logged becomes that meal, and something without a label can be kept too', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama);
+  Object.assign(server.painter, { says: COKE, names: ['Coca-Cola'] });
+  await tab(page, 'Meals');
+  await tap(page, 'Log something else');
+  await picture(page);
+  await expect(sheet(page).getByText('What is in your picture')).toBeVisible();
+  await tap(page, 'Save');
+  await page.locator('.mrow-main').filter({ hasText: 'Coca-Cola' }).click();
+  await tap(page, 'Keep it for next time');
+  await tap(page, 'Save it');
+  await expect.poll(async () => { const { logs: [log], own: { meals: [x] } } = await ama.api('GET', '/v1/meals'); return !!x && log.meal_id === x.meal.id && !log.estimated && log.kcal; }).toBe(140);
+  await closeAll(page);
+  server.painter.says = seen([['Meat pie', 120, 'eggs']]);
+  await lunch(page, 'Meat pie');
+  await picture(page);
+  await expect(sheet(page).getByText('What is in your picture')).toBeVisible();
+  await tap(page, 'Save');
+  await page.locator('.mrow-main').filter({ hasText: 'Meat pie' }).click();
+  await tap(page, 'It was bought ready, keep it for next time');
+  await expect(sheet(page).getByRole('button', { name: 'For all of it' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet(page).getByLabel('Calories (kcal)')).toHaveValue('180');
+});
+
+test('they need not wait for the picture', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama, { serviceWorkers: 'block' });
+  let go; const held = new Promise(done => { go = done; });
+  await page.route('**/v1/meals/estimate', async route => { await held; await route.abort(); });
+  Object.assign(server.painter, { says: COKE, names: ['Coca-Cola'] });
+  await tab(page, 'Meals');
+  await lunch(page, 'Eggs and rice');
+  await picture(page);
+  await expect(sheet(page).getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await tap(page, 'Fill it in myself');
+  await sheet(page).getByLabel('Calories, if you know them').fill('500');
+  await tap(page, 'Save');
+  await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ name: 'Eggs and rice', kcal: 500, estimated: false });
+  go();
 });
 
 // It asks about what would be lost, and goes back one page at a time.
@@ -420,8 +492,8 @@ test('without the switch for this person, nothing is offered', async ({ kofi, op
   await away(page);
   await tap(page, 'Your own meals and foods');
   await tap(page, 'Add a meal');
-  await expect(page.getByRole('button', { name: 'Start from scratch' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start from a picture' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Type it in/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^From a picture/ })).toHaveCount(0);
 });
 
 test('what is on the plate comes from the picture, in words to correct', async ({ ama, open, server }) => {
@@ -432,11 +504,13 @@ test('what is on the plate comes from the picture, in words to correct', async (
   await tab(page, 'Meals');
   await tap(page, 'Your own meals and foods');
   await sheet(page).getByRole('button', { name: /^Fried yam and chicken/ }).click();
+  await tap(page, 'Change this meal');
   await picture(page, 'Your dish');
   await tap(page, 'Save changes');
-  await expect(sheet(page).getByRole('button', { name: 'Add a meal' })).toBeVisible();
+  await expect(sheet(page).getByRole('button', { name: 'Put it in my week' })).toBeVisible(); // its own page again
   await expect.poll(async () => (await ama.api('GET', '/v1/meals')).own.meals[0].photo).toBeTruthy();
-  await closeAll(page);
+  await tap(page, 'Back');
+  await tap(page, 'Done');
   await allMeals(page);
   await page.locator('.library').getByRole('button', { name: /^Fried yam and chicken/ }).click();
   await expect(plate).toHaveCount(0);
