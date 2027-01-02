@@ -16,12 +16,12 @@ export const lookWords = () => { const { name, days } = looker()!; return `When 
 // label: what the maker prints on a packet or bottle, for 100 g or ml. Read in the picture, or known by the service.
 export interface Label { from: 'label' | 'known'; unit: 'g' | 'ml'; kcal: number; protein_g: number; carbs_g: number; fat_g: number }
 export interface Food { name: string; grams: number; label?: Label; parts: { food: string; grams: number }[]; left_out: string[]; kcal: number; protein_g: number; carbs_g: number; fat_g: number }
-export interface Look { foods: (Food & { now: number | null })[] | null; questions: string[]; said: string; busy: '' | 'look' | 'fix'; wrong: string; naming: Naming } // now: the grams they changed it to
+export interface Look { foods: (Food & { now: number | null })[] | null; questions: string[]; said: string; busy: '' | 'look' | 'fix'; wrong: string; naming: Naming; made: string } // now: the grams they changed it to. made: the name it was made for
 export interface Draft { suits: 'breakfast' | 'main' | 'snack'; serves: number; foods: { food: string; amount: number }[]; side: string; steps: string[]; minutes: number; missing: string[]; unsure: string[]; plate?: PlatePart[] }
 // What it could be called. given: the one that was filled in from these, to know if they typed another.
 export interface Naming { names: string[]; given: string; busy: boolean; wrong: string }
 export const newNaming = (): Naming => ({ names: [], given: '', busy: false, wrong: '' });
-export const newLook = (): Look => ({ foods: null, questions: [], said: '', busy: '', wrong: '', naming: newNaming() });
+export const newLook = (): Look => ({ foods: null, questions: [], said: '', busy: '', wrong: '', naming: newNaming(), made: '' });
 
 const WAIT = 65e3; // a little longer than the API waits itself
 async function send<T>(path: string, body: unknown): Promise<T> {
@@ -56,7 +56,11 @@ async function fill(look: Look, busy: 'look' | 'fix', get: () => Promise<{ foods
     return true;
   } catch (error) { look.wrong = lookWrong(error); return false; } finally { look.busy = ''; }
 }
-export const estimate = (look: Look, name: string, picture: Blob) => fill(look, 'look', () => send('/v1/meals/estimate', form(name, picture)));
+export async function estimate(look: Look, name: string, picture: Blob) {
+  if (!await fill(look, 'look', () => send('/v1/meals/estimate', form(name, picture)))) return false;
+  look.made = name.trim();
+  return true;
+}
 // Each food as it is now, with everything in it in the same proportion.
 const asNow = ({ now, ...f }: Food & { now: number | null }): Food => { const by = (now || 0) / f.grams; return { ...f, grams: now || 0, parts: f.parts.map(p => ({ ...p, grams: p.grams * by })), kcal: f.kcal * by, protein_g: f.protein_g * by, carbs_g: f.carbs_g * by, fat_g: f.fat_g * by }; };
 const counted = (look: Look) => ($state.snapshot(look.foods) || []).map(asNow).filter(f => f.grams > 0);

@@ -21,12 +21,17 @@
     const mine = look, photo = await picture().catch(() => null); // another picture, or a meal they had before, gets a new one
     if (mine !== look) return;
     if (!photo) { look.wrong = "The picture couldn't be read. Add it again."; return; }
-    if (name.trim()) { if (await estimate(mine, name, photo) && mine === look) fill(); return; }
-    // Without a name the amounts come out a lot worse, so that comes first, and they check it.
-    if (await findNames(mine.naming, photo)) { if (mine === look && !name.trim()) call(mine.naming.names[0]); }
-    else box?.closest('form')?.querySelector<HTMLElement>('[data-field="name"]')?.focus();
+    // Without a name the amounts come out a lot worse, so that comes first. One that is clear goes straight on. They choose between more.
+    if (!name.trim()) {
+      const ok = await findNames(mine.naming, photo);
+      if (mine !== look) return;
+      if (!ok) { box?.closest('form')?.querySelector<HTMLElement>('[data-field="name"]')?.focus(); return; }
+      if (!name.trim()) { if (mine.naming.names.length > 1) return; call(mine.naming.names[0]); }
+    }
+    if (await estimate(mine, name, photo) && mine === look) fill();
   }
   function call(x: string) { look.naming.given = x; named(x); }
+  function choose(x: string) { call(x); run(); }
   async function chosen(event: Event & { currentTarget: HTMLInputElement }) { await add(event); if (has) run(); }
   async function again() { const mine = look; if (mine.said.trim() && await correct(mine, name) && mine === look) fill(); }
   function drop(i: number) { look.foods!.splice(i, 1); fill(); if (!look.foods!.length) look.foods = null; }
@@ -35,10 +40,12 @@
 {#if looker() && (lookOn() || lookUnasked())}<div bind:this={box} class="stack est" style="gap:12px">
   <input bind:this={picker} type="file" accept="image/*" onchange={chosen} hidden aria-label="Picture to estimate from" />
   {#if asking && lookUnasked()}<LookAsk yes={() => { asking = false; go(); }} />
-  {:else if look.busy === 'look'}<p role="status" class="note info">Looking at your picture. This takes about 10 seconds.</p>
-  {:else if !look.foods}<NameIdeas naming={look.naming} {name} pick={call} words="The estimate is made for the name you choose, so check it first." />
-    {#if !look.naming.busy}<button type="button" onclick={go} class="btn soft"><Icon name="camera" />{has ? 'Estimate from the picture' : 'Estimate from a picture'}</button>{#if !name.trim() && !look.naming.wrong}<p class="sm muted">Without a name above, you get one to check first.</p>{/if}{/if}
+  {:else if look.busy === 'look'}<p role="status" class="note info">{#if look.naming.given && look.naming.given === name}It looks like <b>{name}</b>. Working out the figures takes about 10 seconds.{:else}Looking at your picture. This takes about 10 seconds.{/if}</p>
+  {:else if !look.foods}<NameIdeas naming={look.naming} {name} pick={choose} words={look.naming.names.length > 1 ? 'Choose one, and the figures follow.' : 'Change the name if that is wrong.'} />
+    {#if !look.naming.busy && (name.trim() || look.naming.names.length < 2)}<button type="button" onclick={go} class="btn soft"><Icon name="camera" />{has ? 'Estimate from the picture' : 'Estimate from a picture'}</button>{#if !name.trim() && !look.naming.wrong}<p class="sm muted">Without a name above, the app looks for one first.</p>{/if}{/if}
   {:else}
+    {#if name.trim() && name.trim() !== look.made}<div class="stack" style="gap:8px"><p class="note">These figures were made for <b>{look.made}</b>.</p><button type="button" onclick={run} disabled={!!look.busy} class="btn soft"><Icon name="camera" />Estimate again with the new name</button></div>
+    {:else if look.naming.given === look.made}<p class="sm muted">The name came from your picture. If it's wrong, change it above and estimate again.</p>{/if}
     <div><p class="b">What is in your picture</p><p class="sm muted">{packed ? 'Check how much you had. For a big pack it is one portion.' : 'Check each amount. They often come out too low, rice most of all.'}</p></div>
     <ul class="rule">{#each look.foods as f, i (f)}{const counts = $derived(hasValues(f)), unit = $derived(f.label?.unit === 'ml' ? 'ml' : 'grams')}
       <li class="own-row"><span class="own-what"><span class="b">{f.name}</span>{#if f.label}<br /><span class="sm muted">{LABEL[f.label.from]}</span>{:else if !counts || f.left_out.length}<br /><span class="sm muted">{counts ? `Not counted: ${f.left_out.join(', ')}` : "Not counted, we don't have its food values"}</span>{/if}</span>

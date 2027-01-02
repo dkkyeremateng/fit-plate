@@ -107,8 +107,7 @@ test('something ready gets its label from the picture, to check', async ({ ama, 
   await tap(page, 'Add something ready to eat or drink');
   await expect(fill).toHaveCount(0);
   await picture(page, 'What you buy');
-  await expect(sheet(page).getByLabel('What is it called?')).toHaveValue('Coca-Cola');
-  await fill.click();
+  await expect(sheet(page).getByLabel('What is it called?')).toHaveValue('Coca-Cola'); // and the rest follows by itself
   await expect(sheet(page).getByText('From the label in your picture.')).toBeVisible();
   await expect(sheet(page).getByLabel('Calories (kcal)')).toHaveValue('42');
   await expect(sheet(page).getByLabel('Carbs (g)')).toHaveValue('10.6');
@@ -130,6 +129,28 @@ test('something ready gets its label from the picture, to check', async ({ ama, 
   await expect.poll(async () => (await ama.api('GET', '/v1/meals')).own.meals[0]?.typed.ready).toMatchObject({ size: 330, values: { kcal: 42, protein: 0, fat: 0, carbs: 10.6 } });
 });
 
+test('when the name is clear, one tap gets it and the figures', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama), what = page.getByLabel('What was it?'), kcal = sheet(page).getByLabel('Calories, if you know them'), again = sheet(page).getByRole('button', { name: 'Estimate again with the new name' });
+  Object.assign(server.painter, { says: COKE, names: ['Coca-Cola'] });
+  await tab(page, 'Meals');
+  await lunch(page);
+  await picture(page);
+  expect(server.painter.got.length).toBe(0); // only when they tap for it
+  await tap(page, 'Estimate from the picture');
+  await expect(kcal).toHaveValue('140');
+  await expect(what).toHaveValue('Coca-Cola');
+  await expect(again).toHaveCount(0);
+  // The name was wrong after all.
+  server.painter.says = { ...COKE, foods: [{ ...COKE.foods[0], name: 'Coca-Cola Zero', label: { ...COKE.foods[0].label, kcal: 0, carbs_g: 0 } }] };
+  await what.fill('Coca-Cola Zero');
+  await expect(sheet(page).getByText('These figures were made for Coca-Cola.')).toBeVisible();
+  await again.click();
+  await expect(kcal).toHaveValue('0');
+  await expect(again).toHaveCount(0);
+  expect(server.painter.got.length).toBe(3);
+});
+
 test('without a name they get some to choose from, before anything is estimated', async ({ ama, open, server }) => {
   await agreed(ama);
   const page = await open(ama), what = page.getByLabel('What was it?'), ideas = page.getByRole('radiogroup', { name: 'Which one is it' });
@@ -139,12 +160,11 @@ test('without a name they get some to choose from, before anything is estimated'
   await picture(page);
   expect(server.painter.got.length).toBe(0); // only when they tap for it
   await tap(page, 'Estimate from the picture');
-  await expect(ideas.getByRole('radio', { name: 'Palm nut soup' })).toHaveAttribute('aria-checked', 'true');
-  await expect(what).toHaveValue('Palm nut soup');
+  await expect(ideas.getByRole('radio', { name: 'Palm nut soup' })).toHaveAttribute('aria-checked', 'false');
+  await expect(what).toHaveValue('');
   await expect(sheet(page).getByText('What is in your picture')).toHaveCount(0);
   await ideas.getByRole('radio', { name: 'Light soup' }).click();
-  await expect(what).toHaveValue('Light soup');
-  await tap(page, 'Estimate from the picture');
+  await expect(what).toHaveValue('Light soup'); // choosing is enough
   await expect(sheet(page).getByText('What is in your picture')).toBeVisible();
   expect(server.painter.got.length).toBe(2);
   expect(JSON.stringify(server.painter.got[1].input)).toContain('Light soup');

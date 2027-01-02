@@ -9,7 +9,7 @@
   import NameIdeas from '../parts/NameIdeas.svelte';
   import Number from '../parts/Number.svelte';
   import TickRow from '../parts/TickRow.svelte';
-  import { addPicture, callIt, dropPicture, forWhom, inOne, nameFrom, readLabel, removeMeal, saveMeal, type MealPage } from './own.svelte';
+  import { addPicture, callReady, dropPicture, forWhom, inOne, nameFrom, readLabel, removeMeal, saveMeal, type MealPage } from './own.svelte';
   let { p }: { p: MealPage } = $props();
   const d = $derived(p.d), r = $derived(p.d.ready!), one = $derived(inOne(r)), step = $derived(p.photo);
   const WHEN: [Size, string][] = [['breakfast', 'Breakfast'], ['main', 'Lunch or dinner'], ['snack', 'Snack']];
@@ -31,7 +31,7 @@
     {@render err('picture')}
     <p class="sm muted">Optional. Only {forWhom()} can see it.</p></section>
   {#if step?.asking && lookUnasked()}<LookAsk yes={() => { step.asking = false; nameFrom(p); }} no={() => { p.photo = undefined; }} />
-  {:else if step && d.url && lookOn()}<NameIdeas naming={step.naming} name={d.name} pick={x => callIt(p, x)} words="Check that it is right." />{/if}
+  {:else if step && d.url && lookOn()}<NameIdeas naming={step.naming} name={d.name} pick={x => callReady(p, x)} words={step.naming.names.length > 1 ? '' : 'Check that it is right.'} />{/if}
   <div class="own-part"><label class="field-l">What is it called?<input bind:value={d.name} data-field="name" maxlength="50" autocomplete="off" placeholder="Bottle of malt, for example" aria-invalid={p.wrong?.field === 'name'} class="input" /></label>{@render err('name')}</div>
   <div class="own-part"><p class="b">When do you have it?</p><Choice label="When do you have it" options={WHEN} value={d.suits} pick={v => { d.suits = v; }} look="page" /></div>
   <section class="own-part" data-part="label"><h3>What the label says</h3>

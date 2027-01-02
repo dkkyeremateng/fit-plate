@@ -228,7 +228,7 @@ export function fillFrom(log: MealLog, meal: Meal) {
   const { side, kcal, protein_g, carbs_g, fat_g } = plateOf(log, meal)!;
   return saveLog({ ...log, meal_id: meal.id, name: fullName(meal, side), kcal, protein_g, carbs_g, fat_g });
 }
-// A name for the picture they just added. The recipe waits until they checked it.
+// A name for the picture they just added. The recipe waits until they checked it. The label of something ready is read at once when the name is clear.
 export async function nameFrom(p: MealPage) {
   const step = p.photo;
   if (!step || !p.d.picture || !lookOn() && !lookUnasked()) return;
@@ -236,7 +236,13 @@ export async function nameFrom(p: MealPage) {
   if (p.d.name.trim()) return;
   step.naming = newNaming();
   const mine = step.naming, picture = $state.snapshot(p.d.picture) as Blob;
-  if (await findNames(mine, picture) && p.photo?.naming === mine && !p.d.name.trim()) callIt(p, mine.names[0]);
+  if (!await findNames(mine, picture) || p.photo?.naming !== mine || p.d.name.trim()) return;
+  if (!p.d.ready) callIt(p, mine.names[0]); else if (mine.names.length === 1) callReady(p, mine.names[0]);
+}
+export function callReady(p: MealPage, name: string) {
+  callIt(p, name);
+  const r = p.d.ready!;
+  if (numbers() && (r.from || Object.values(r.label).every(n => !Number.isFinite(n)))) readLabel(p, true); // what they typed stays
 }
 export function callIt(p: MealPage, name: string) { p.photo!.naming.given = p.d.name = name; p.wrong = null; }
 export async function cookFrom(p: MealPage) {
@@ -289,7 +295,8 @@ export async function seePlate(p: MealPage) {
 }
 
 // What the label of something ready says, as far as the picture tells.
-export async function readLabel(p: MealPage) {
+// quiet: they didn't tap for it, so the page doesn't move.
+export async function readLabel(p: MealPage, quiet = false) {
   if (p.seeing === 'busy' || !p.d.url) return;
   p.wrong = null;
   if (!p.d.name.trim()) return wrong(p, 'name', 'Say what it is first.');
@@ -300,10 +307,11 @@ export async function readLabel(p: MealPage) {
     const ok = await estimate(look, p.d.name.slice(0, 50), p.d.picture ? $state.snapshot(p.d.picture) as Blob : await pictureAt(url));
     if (!own.pages.includes(p) || p.d.url !== url) return; // another picture by now
     const one = look.foods?.find(f => f.label), all = totals(look), r = p.d.ready!;
-    if (!ok) return wrong(p, 'label', look.wrong);
+    const not = (words: string) => { if (quiet) p.wrong = { field: 'label', words }; else wrong(p, 'label', words); };
+    if (!ok) return not(look.wrong);
     if (one) Object.assign(r, { values: 'hundred', label: { kcal: one.label!.kcal, protein: one.label!.protein_g, fat: one.label!.fat_g, carbs: one.label!.carbs_g }, size: one.grams, from: one.label!.from });
     else if (all) Object.assign(r, { values: 'one', label: all, size: null, from: 'guess' });
-    else wrong(p, 'label', "The picture doesn't tell what is in it. Type it from the label, or take a picture of the side with the figures.");
+    else not("The picture doesn't tell what is in it. Type it from the label, or take a picture of the side with the figures.");
   } catch { if (page() === p) wrong(p, 'label', "The picture couldn't be read. Add it again."); } finally { p.seeing = ''; }
 }
 
