@@ -116,7 +116,8 @@ test('no figures with a health condition, and no question without a partner', as
   await page.getByRole('radio', { name: /^Something else/ }).click();
   await expect(page.getByLabel('What was it?')).toBeVisible();
   for (const name of ['Calories, if you know them', 'Protein', 'Carbs', 'Fat']) await expect(page.getByLabel(name)).toHaveCount(0);
-  await expect(sheet(page).getByRole('switch')).toHaveCount(0);
+  await expect(sheet(page).getByRole('switch')).toHaveCount(1); // only if they ate it out
+  await expect(sheet(page).getByRole('switch', { name: /^I ate this out/ })).not.toContainText('room');
 });
 
 test('one plate for two: each gets their part of its figures', async ({ ama, kofi, server, open }) => {

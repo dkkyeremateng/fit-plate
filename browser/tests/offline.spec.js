@@ -178,6 +178,7 @@ for (const old of [false, true]) {
         try { const kept = JSON.parse(localStorage.getItem(key)); strip(kept); localStorage.setItem(key, JSON.stringify(kept)); } catch { /* not ours */ }
       }
     });
+    await page.waitForTimeout(100); // closing a sheet goes back a page, and that would stop the reload
     await page.context().setOffline(true);
     await page.reload();
     await tap(page, 'Start workout');
