@@ -404,6 +404,8 @@
 .own-what .link { padding: 0; text-align: left; }
 .own-much { width: 104px; flex: none; display: grid; gap: 2px; }
 .own-much .input { margin: 0; padding-inline: 12px; }
+/* A short unit, in the box behind the number. */
+.own-much.in { align-items: center; } .own-much.in > * { grid-area: 1 / 1; } .own-much.in .input { padding-right: 38px; } .own-much.in .muted { justify-self: end; margin-right: 14px; pointer-events: none; }
 .own-x { width: 44px; height: 44px; margin-right: -10px; flex: none; display: grid; place-items: center; }
 .own-x .ico { width: 20px; height: 20px; }
 .own-about { display: block; margin-top: 6px; } .own-about.muted { font-weight: 400; }

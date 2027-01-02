@@ -91,7 +91,10 @@ test('a bottle or a packet goes by its label', async ({ ama, open, server }) => 
   await expect(kcal).toHaveValue('140');
   await expect(sheet(page).getByLabel('Carbs', { exact: true })).toHaveValue('35');
   // Half the bottle.
-  await sheet(page).getByLabel('How much coca-cola, in ml').fill('165');
+  const much = sheet(page).getByLabel('How much coca-cola, in ml'), [box, unit] = await Promise.all([much, much.locator('xpath=following-sibling::span')].map(x => x.boundingBox()));
+  expect(Math.abs(unit.y + unit.height / 2 - box.y - box.height / 2)).toBeLessThan(2); // the unit is in the box, behind the number
+  expect(unit.x + unit.width).toBeLessThan(box.x + box.width - 8);
+  await much.fill('165');
   await expect(kcal).toHaveValue('70');
   await tap(page, 'Save');
   await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ name: 'Coca-Cola', kcal: 70, carbs_g: 18, protein_g: 0 });
