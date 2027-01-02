@@ -24,6 +24,7 @@ How the lists are made. The sums are in `internal/market`: `market.go` (what a k
 - What is at home counts for as long as the food keeps there, and for a week at least. Raw fish and meat in the fridge count for 2 days. Of something that comes out of a packet, like salt, only that there is one matters: the next is due after its usual time.
 - Whoever shops for two weeks or a month buys the fresh things for seven days from the day they shop. When a new week begins before those are over, what is left of them counts as being at home. The list asks for more from two days before they run out.
 - A day that is over keeps what its cooking took, also when someone changes their meal times, eating plan or calories later, or joins or leaves the kitchen. Only the days to come are worked out again.
+- Nothing is bought for a meal someone eats out. In a shared kitchen the list then buys for one, and when both eat out it leaves the meal out. Food that was ticked for it already isn't moved to another week: the app says to count it under what is at home.
 - Without a freezer any more, what was bought to go in it no longer counts.
 - A kitchen says how often it shops, in the food settings. Every week shows this week and the next. Every 2 weeks or every month shows only that list, because the fresh things for each week are on it. Nothing that was ticked is lost when that changes, and what people added and haven't bought moves along.
 

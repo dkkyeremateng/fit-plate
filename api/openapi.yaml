@@ -1510,6 +1510,33 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Meals' }
         default: { $ref: '#/components/responses/Problem' }
+  /v1/meals/out/{date}:
+    parameters:
+      - { name: date, in: path, required: true, description: From today to the end of the plan., schema: { type: string, format: date }, example: 2026-03-07 }
+    put:
+      tags: [Meals]
+      operationId: setOut
+      summary: Say that you eat out on one day, or are home after all
+      description: |
+        Nothing is planned, bought or cooked for who is out. The meal counts in their day as `out.kcal`, and what it has more than its share of the day comes off
+        their other meals, a bit each day, over that week and at least the three days after. A day never gets more than a tenth smaller, nor below `kcal_floor`.
+        Plates stay as they are for who has no target, wants to gain, said yes to the health question, or shouldn't be helped to lose weight.
+        Meals they eat out every week are `usual_out` in the settings. A planned meal that is logged already stays.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [time_ids, out]
+              additionalProperties: false
+              properties:
+                time_ids: { type: array, minItems: 1, items: { type: string }, example: [dinner] }
+                out: { type: boolean, description: 'False: at home after all.' }
+                both: { type: boolean, description: 'Also for the partner you share a kitchen with.' }
+      responses:
+        '200': { $ref: '#/components/responses/Meals' }
+        default: { $ref: '#/components/responses/Problem' }
   /v1/meals/tastes/{meal_id}:
     parameters:
       - { name: meal_id, in: path, required: true, description: 'From the library, or one of your own.', schema: { type: string, maxLength: 60 }, example: waakye_bowl }
@@ -1593,6 +1620,7 @@ paths:
                 skipped: { type: boolean, description: 'They didn''t have this meal. It needs a `time_id`, 0 for every figure and no `plate`. `meal_id` and `name` are of the planned meal. Its picture goes, and `with_partner` counts as false.' }
                 eaten_at: { type: integer, nullable: true, minimum: 0, maximum: 1439, description: 'When they finished eating, in minutes after midnight. Ask for every meal they had, and fill in the time it is now. It gives the order of the day, and how long a fast really is. Left out counts as null.' }
                 estimated: { type: boolean, description: 'The figures were worked out from a picture, and not changed by hand since. Only for a meal they typed in. Say it with the figures.' }
+                out: { type: boolean, description: 'They ate it out, or didn''t after all. Does the same as `PUT /v1/meals/out/{date}`, up to six days later. Leave it out to keep what was there. True isn''t for a planned or a skipped meal.' }
       responses:
         '204': { description: Saved }
         default: { $ref: '#/components/responses/Problem' }
@@ -2200,7 +2228,7 @@ paths:
                             required: [time_name, meal_id, name]
                             properties:
                               time_name: { type: string }
-                              meal_id: { type: string, description: 'Not in your library when they added the meal themselves. Show its name then.' }
+                              meal_id: { type: string, nullable: true, description: 'Not in your library when they added the meal themselves. Show its name then. Null when they eat out.' }
                               name: { type: string }
         default: { $ref: '#/components/responses/Problem' }
   /v1/review:
@@ -3525,6 +3553,17 @@ components:
         fast_hours: { type: integer, enum: [0, 12, 14, 16, 20], description: 0 stops it. }
         eating_from: { type: integer, minimum: 240, maximum: 1200, description: Minutes after midnight. }
         later_start: { nullable: true, allOf: [{ $ref: '#/components/schemas/LaterStart' }] }
+        usual_out: { $ref: '#/components/schemas/UsualOut' }
+    UsualOut:
+      type: array
+      description: The meals you eat out every week. A change counts from today on.
+      items:
+        type: object
+        required: [time_id, days]
+        additionalProperties: false
+        properties:
+          time_id: { type: string }
+          days: { type: array, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 is Monday. }
     LaterStart:
       type: object
       description: |
@@ -3624,7 +3663,7 @@ components:
         today: { type: string, format: date }
         settings:
           type: object
-          required: [health_condition, sex, birth_year, height_cm, activity, weight_goal, kcal_target, kcal_by_hand, kcal_floor, hide_kcal, eating_plans, avoid, meal_times, hours, fast_hours, eating_from, later_start]
+          required: [health_condition, sex, birth_year, height_cm, activity, weight_goal, kcal_target, kcal_by_hand, kcal_floor, hide_kcal, eating_plans, avoid, meal_times, hours, fast_hours, eating_from, later_start, usual_out]
           properties:
             health_condition: { type: boolean, nullable: true, description: Null until they answer. }
             sex: { type: string, nullable: true }
@@ -3643,6 +3682,7 @@ components:
             fast_hours: { type: integer, nullable: true }
             eating_from: { type: integer, nullable: true }
             later_start: { nullable: true, allOf: [{ $ref: '#/components/schemas/LaterStart' }] }
+            usual_out: { $ref: '#/components/schemas/UsualOut' }
         numbers: { type: boolean, description: 'False after a yes to the health question, or when they chose to hide calories.' }
         day: { $ref: '#/components/schemas/DayFigures' }
         carb_limit_g: { type: integer, nullable: true }
@@ -3700,19 +3740,29 @@ components:
                 type: array
                 items:
                   type: object
-                  required: [date, meals]
+                  required: [date, meals, less_kcal]
                   properties:
                     date: { type: string, format: date }
+                    less_kcal: { type: integer, description: How much smaller your meals at home are this day to make up for meals out. }
                     meals:
                       type: array
                       description: Nothing for days before the first plan.
                       items:
                         type: object
-                        required: [time_id, meal_id, plate, partner_plate, misfit, cook_on]
+                        required: [time_id, meal_id, plate, partner_plate, misfit, cook_on, out, partner_out]
                         properties:
                           cook_on: { type: string, format: date, nullable: true, description: 'The earlier day it is cooked. Null: on the day itself.' }
                           time_id: { type: string }
-                          meal_id: { type: string, nullable: true, description: Null when nothing in the app fits. }
+                          meal_id: { type: string, nullable: true, description: 'Null when nothing in the app fits, or when everyone who eats then is out.' }
+                          out:
+                            type: object
+                            nullable: true
+                            description: 'You eat this one out, so you have no `plate`. In a shared kitchen `meal_id` can still be there for your partner.'
+                            required: [kcal, known]
+                            properties:
+                              kcal: { type: integer, description: What it counts as in your day. }
+                              known: { type: boolean, description: 'From your log. Else it goes by an average: 1,400 kcal for a main meal, from 20 popular restaurant meals measured in Accra, without drinks.' }
+                          partner_out: { type: boolean, description: The partner you share a kitchen with eats this one out. }
                           plate: { $ref: '#/components/schemas/Plate' }
                           partner_plate:
                             type: object

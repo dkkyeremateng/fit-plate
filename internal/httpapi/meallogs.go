@@ -124,6 +124,7 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 		Skipped     bool         `json:"skipped"`
 		EatenAt     *int         `json:"eaten_at"`
 		Estimated   bool         `json:"estimated"`
+		Out         *bool        `json:"out"`
 		// Some apps send back what they got. These two only change with the picture.
 		Drawn   any `json:"drawn"`
 		Drawing any `json:"drawing"`
@@ -173,6 +174,7 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 		check(err == nil && len(*in.Offer) == 36, "offer", "Use the ID of the offer, or null.")
 		together.Offer = offer.String()
 	}
+	check(in.Out == nil || in.TimeID != nil && !(*in.Out && (in.Planned || in.Skipped)), "out", "Only for one of their meal times, and not for the planned meal or a skipped one.")
 	if len(wrong) > 0 {
 		return invalid(wrong...)
 	}
@@ -181,6 +183,15 @@ func (s *server) saveMealLog(w http.ResponseWriter, r *http.Request, u store.Use
 		return idTaken
 	} else if err != nil {
 		return err
+	}
+	if in.Out != nil && in.Date >= training.AddDays(today, -outLate) {
+		_, err := s.store.ChangeTable(r.Context(), u.ID, today, func(t *store.Table) (*store.Checked, error) {
+			t.SetOut(&t.Me, in.Date, []string{*in.TimeID}, *in.Out)
+			return nil, nil
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return noContent(w)
 }

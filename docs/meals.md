@@ -49,6 +49,13 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **Skipped meals.** Someone can say they skipped a meal. It counts as 0, gets a dash instead of a tick, and changes nothing else: not the other meals, the calorie target or what the kitchen cooks. A day with nothing but a skipped meal is left out of the averages. A partner never sees it.
 
+**Eating out.** Someone can say which meals they eat out every week, or for one day. Nothing is planned, bought or cooked for those, but they count in the day and in the week.
+- A main meal counts as 1,400 kcal until it is logged. Twenty popular restaurant meals in Accra had 1,412 kcal on average, without drinks [25]. Nobody seems to have measured breakfasts and snacks, so those are scaled by their size in the day: 1,100 and 450 kcal. A meal out never counts as less than the meal it replaces. Once it is logged, the figures of the log count instead.
+- What it has above its share of the day comes off the other meals of that week, and of at least the three days after it. It starts on the day the app knew, so nothing that was eaten or cooked already changes. Starches and other sides get smaller first.
+- No day gives up more than a tenth of its calories, and none goes under the lowest target the app allows. So a big meal out is often only partly made up. Both limits are our own judgement. A plate that is under its target already, as on many keto and low carb days, stays as it is.
+- Nothing gets smaller without a target, when the health question is unanswered or answered with yes, for a goal to gain, at a low or nearly low weight, or from 65.
+- The app calls this eating out, and never a cheat day. It doesn't ask anyone to skip a meal or train more for it.
+
 **Meals someone wants more often, or never.** For each meal in the library someone can say so. More often brings it back in most weeks, still with a day in between. Never means the app doesn't pick it, and everyone can still choose it. In a shared kitchen what either person never wants isn't planned when both eat. Two meals always stay for each meal time. Skipping or swapping a meal is never read as not liking it.
 
 **Fewer different foods.** A kitchen can ask for this, for a shorter market list. Every food that no other planned meal uses then counts against a meal two and a half times as much, the dry ones too, and the other weeks of the shop are looked at as well. In 24 made-up kitchens that cook every day, a month went from 74 different foods to 50, in 31 different meals instead of 41. No meal is there more than twice a week. Turning it on plans the days after today again. Turning it off changes nothing until a new week is planned.
@@ -109,6 +116,7 @@ Anyone can ask for a reminder the evening before. It names the cooked meals and 
 22. [UK government, home food fact checker](https://www.gov.uk/government/publications/home-food-fact-checker)
 23. [CDC, food after an emergency](https://www.cdc.gov/food-safety/foods/keep-food-safe-after-emergency.html)
 24. [US Department of Agriculture, leftovers and food safety](https://www.fsis.usda.gov/food-safety/safe-food-handling-and-preparation/food-safety-basics/leftovers-and-food-safety) (search extract only)
+25. [Roberts 2018](https://doi.org/10.1136/bmj.k4864), calories of restaurant meals in five countries
 
 ## What people add themselves
 

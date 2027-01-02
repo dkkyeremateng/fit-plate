@@ -38,6 +38,9 @@ type FoodProfile struct {
 	LaterOn    *string // one day they start eating later than that, after a late meal
 	LaterFrom  *int
 	Tastes     map[string]string // meals they want more often or never, by ID. SetTaste saves them
+	Out        meals.Away        // when they eat out
+	Kg         float64           // their newest weight. 0 is not known
+	today      string            // the day it was read
 }
 
 // Male is for the formula and the lowest target.
@@ -45,7 +48,8 @@ func (p FoodProfile) Male() bool { return p.Sex != nil && *p.Sex == "male" }
 
 // Eater is what planning and sizing need to know.
 func (p FoodProfile) Eater() meals.Eater {
-	e := meals.Eater{ID: p.UserID, Plans: p.Plans, Avoid: p.Avoid, Times: p.Times, Taste: p.Tastes}
+	e := meals.Eater{ID: p.UserID, Plans: p.Plans, Avoid: p.Avoid, Times: p.Times, Taste: p.Tastes, Away: p.Out}
+	e.Away.Least = p.leastInDay(p.today)
 	if p.Kcal != nil {
 		e.Kcal = *p.Kcal
 	}
@@ -73,6 +77,8 @@ type Table struct {
 	was       meals.Days             // the plan as it was read
 	asPlanned map[string]bool        // today's meal times where somebody had what was planned
 	had       map[[2]string][]string // what people in the kitchen logged from today on, by day and meal time
+
+	hadPlanned map[[3]string]bool // who had what was planned then
 }
 
 // Eaters lists everyone in the kitchen, whoever asks first.
@@ -239,12 +245,10 @@ func (t *Table) clearAhead() {
 
 // settle makes the plan whole after a change: what is empty gets planned, and every pot gets the days it feeds.
 func (t *Table) settle() {
-	// A meal time nobody has any more leaves the days to come.
-	times := meals.KitchenTimes(t.Eaters())
+	// A meal time nobody has any more leaves the days to come, and so does one that everybody eats out.
+	eaters := t.Eaters()
 	for day, all := range t.Plan {
-		maps.DeleteFunc(all, func(id, _ string) bool {
-			return day >= t.Today && !slices.ContainsFunc(times, func(x meals.KitchenTime) bool { return x.ID == id })
-		})
+		maps.DeleteFunc(all, func(id, _ string) bool { return day >= t.Today && !eats(eaters, day, id) })
 	}
 	// What doesn't keep that long comes out of a new pot. The freezer may be gone, or someone's own meal is only good fresh now.
 	for day, all := range t.Cooked {
@@ -281,15 +285,26 @@ func (t *Table) settle() {
 	}
 }
 
-// gaps says if a day still to come has a meal time without an answer.
+func eats(list []meals.Eater, day, time string) bool {
+	return slices.ContainsFunc(list, func(e meals.Eater) bool { return e.Eats(day, time) })
+}
+
+// gaps says if a day still to come has a meal time without an answer, or a meal that nobody is home for.
 func (t *Table) gaps() bool {
-	times := meals.KitchenTimes(t.Eaters())
+	eaters := t.Eaters()
+	for day, all := range t.Plan {
+		for time := range all {
+			if day >= t.Today && !eats(eaters, day, time) {
+				return true
+			}
+		}
+	}
 	for _, monday := range t.Mondays() {
 		if _, ok := t.Turns[monday]; !ok {
 			return true
 		}
 		for _, day := range meals.Week(monday) {
-			for _, x := range times {
+			for _, x := range meals.KitchenTimesOn(eaters, day) {
 				if _, ok := t.Plan[day][x.ID]; !ok && day >= t.Today {
 					return true
 				}
@@ -311,9 +326,13 @@ func (t *Table) fill() {
 
 const profileColumns = "user_id, health_condition, sex, birth_year, height_cm, activity, weight_goal, kcal_target, kcal_by_hand, hide_kcal, eating_plans, carbs_since, avoid, meal_times, hours, fast_hours, eating_from, later_on, later_from"
 
-func readProfile(ctx context.Context, q querier, userID string) (FoodProfile, error) {
+func readProfile(ctx context.Context, q querier, userID, today string) (FoodProfile, error) {
 	p, err := readSettings(ctx, q, userID)
 	if err != nil {
+		return p, err
+	}
+	p.today = today
+	if err := readOut(ctx, q, &p, today); err != nil {
 		return p, err
 	}
 	p.Tastes = map[string]string{}
@@ -369,7 +388,7 @@ func (s *Store) readTable(ctx context.Context, q querier, userID, kitchen, today
 		return nil, err
 	}
 	t.Freezer = t.shops.Freezer
-	if t.Me, err = readProfile(ctx, q, userID); err != nil {
+	if t.Me, err = readProfile(ctx, q, userID, today); err != nil {
 		return nil, err
 	}
 	if err := s.readOwn(ctx, q, t); err != nil {
@@ -378,7 +397,7 @@ func (s *Store) readTable(ctx context.Context, q querier, userID, kitchen, today
 	var other string
 	err = q.QueryRowContext(ctx, "SELECT user_id FROM kitchen_members WHERE kitchen_id = ? AND user_id <> ?", kitchen, userID).Scan(&other)
 	if err == nil {
-		p, err := readProfile(ctx, q, other)
+		p, err := readProfile(ctx, q, other, today)
 		if err != nil {
 			return nil, err
 		}
@@ -386,17 +405,18 @@ func (s *Store) readTable(ctx context.Context, q querier, userID, kitchen, today
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	t.had, t.asPlanned = map[[2]string][]string{}, map[string]bool{}
+	t.had, t.asPlanned, t.hadPlanned = map[[2]string][]string{}, map[string]bool{}, map[[3]string]bool{}
 	err = each(ctx, q, func(r *sql.Rows) error {
 		var at [2]string
-		var meal string
+		var meal, who string
 		var planned bool
-		err := r.Scan(&at[0], &at[1], &meal, &planned)
+		err := r.Scan(&at[0], &at[1], &meal, &planned, &who)
+		t.hadPlanned[[3]string{who, at[0], at[1]}] = planned
 		if t.had[at] = append(t.had[at], meal); planned && at[0] == today {
 			t.asPlanned[at[1]] = true
 		}
 		return err
-	}, "SELECT logged_on, coalesce(time_id, ''), coalesce(meal_id, ''), planned FROM meal_logs l JOIN kitchen_members m ON m.user_id = l.user_id WHERE m.kitchen_id = ? AND logged_on >= ? AND skipped = 0", kitchen, today)
+	}, "SELECT logged_on, coalesce(time_id, ''), coalesce(meal_id, ''), planned, l.user_id FROM meal_logs l JOIN kitchen_members m ON m.user_id = l.user_id WHERE m.kitchen_id = ? AND logged_on >= ? AND skipped = 0", kitchen, today)
 	if err != nil {
 		return nil, err
 	}
@@ -518,9 +538,22 @@ func (s *Store) changeTable(ctx context.Context, userID, today string, change fu
 		if err != nil {
 			return err
 		}
+		before := t.Eaters()
+		for i := range before {
+			before[i].Away = copyOut(before[i].Away)
+		}
 		checked, err := change(tx, t)
 		if err != nil {
 			return err
+		}
+		for i, p := range t.people() {
+			if sameOut(before[i].Away, p.Out) {
+				continue
+			}
+			if err := saveOut(ctx, tx, p, today); err != nil {
+				return err
+			}
+			t.homeAgain(before)
 		}
 		if checked != nil {
 			if _, err := tx.ExecContext(ctx, "INSERT INTO check_ins (user_id, checked_on, source, old_kcal, new_kcal, weekly_kg) VALUES (?, ?, ?, ?, ?, ?)", userID, today, checked.Source, checked.From, checked.To, checked.Weekly); err != nil {

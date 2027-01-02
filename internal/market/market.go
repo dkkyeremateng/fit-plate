@@ -404,7 +404,8 @@ func (m *Market) over(from, to string) map[string]float64 {
 	var planned []string
 	dates := datesTo(from, to)
 	for _, date := range dates {
-		if n := len(m.Plan[date]); n > 0 && (date < m.Today || n >= len(meals.KitchenTimes(m.Eaters))) {
+		n, home := len(m.Plan[date]), len(meals.KitchenTimesOn(m.Eaters, date))
+		if home == 0 || n > 0 && (date < m.Today || n >= home) { // a day that everyone eats out is planned too
 			planned = append(planned, date)
 		}
 	}

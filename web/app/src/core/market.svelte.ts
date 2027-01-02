@@ -55,6 +55,7 @@ const lists = $derived.by((): Shopping[] => {
   });
 });
 export const shopping = (id = shopFor()) => lists.find(l => l.id === id);
+export const isBought = (id: string) => lists.some(l => l.rows.some(r => r.id === id && r.bought > 0));
 export const leftToBuy = () => shopping()?.rows.filter(r => !r.done).length ?? 0;
 
 /* ---- Ticking ---- A ticked thing stays where it is for a moment, so a wrong tap is easy to take back and nothing moves under your finger. */

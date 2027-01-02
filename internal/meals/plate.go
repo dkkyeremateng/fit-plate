@@ -118,6 +118,7 @@ type Eater struct {
 	Avoid []string
 	Times []Time
 	Taste map[string]string // meals they want More of or Never, by ID
+	Away  Away              // when they eat out
 }
 
 func (e Eater) kcal() float64 { return float64(cmp.Or(e.Kcal, StandardKcal)) }
@@ -230,9 +231,10 @@ func (e Eater) plateFor(m Meal, t Time, p EatingPlan) Plate {
 	return plateOf(m, p, max(step, amount))
 }
 
-// Day sizes everything someone has on a day: meal time to meal. Portions shrink when the day would go over their
-// calories or a carb limit.
-func (e Eater) Day(l *Library, planned map[string]string) map[string]Plate {
+// Day sizes everything someone has at home on a day: meal time to meal. Portions shrink when the day would go over their
+// calories or a carb limit. A meal out keeps its share of both, and what it has more than that comes off the other meals of
+// its week, a bit from each day.
+func (e Eater) Day(l *Library, date string, planned map[string]string) map[string]Plate {
 	p := Combine(e.Plans)
 	type item struct {
 		time  string
@@ -241,7 +243,7 @@ func (e Eater) Day(l *Library, planned map[string]string) map[string]Plate {
 	}
 	var list []*item
 	for _, t := range e.Times {
-		if m, ok := l.Find(planned[t.ID]); ok {
+		if m, ok := l.Find(planned[t.ID]); ok && !e.IsOut(date, t.ID) {
 			list = append(list, &item{t.ID, m, e.plateFor(m, t, p)})
 		}
 	}
@@ -255,27 +257,37 @@ func (e Eater) Day(l *Library, planned map[string]string) map[string]Plate {
 		}
 		return best
 	}
-	// Many small meals round up. Trim the biggest while that brings the day nearer to its calories.
-	for {
-		over := -e.kcal()
-		for _, x := range list {
-			over += float64(x.plate.Kcal)
+	// trim makes the biggest smaller while that brings the day nearer to its calories. It leaves the least it is given.
+	trim := func(room, near, least float64, can func(Plate) bool) {
+		for {
+			var sum float64
+			for _, x := range list {
+				sum += float64(x.plate.Kcal)
+			}
+			over := sum - room
+			if over < near {
+				return
+			}
+			big := biggest(func(q Plate) bool { return can(q) && q.stepKcal > 0 && over > q.stepKcal/2 && sum-q.stepKcal >= least }, func(q Plate) float64 { return float64(q.Kcal) })
+			if big == nil {
+				return
+			}
+			smaller(big)
 		}
-		if over < 50 {
-			break
-		}
-		big := biggest(func(q Plate) bool { return q.stepKcal > 0 && over > q.stepKcal/2 }, func(q Plate) float64 { return float64(q.Kcal) })
-		if big == nil {
-			break
-		}
-		smaller(big)
+	}
+	all, home := func(Plate) bool { return true }, 1-e.outShare(date)
+	trim(e.kcal()*home, 50, 0, all) // many small meals round up
+	if less := e.less(date); less > 0 {
+		room, least := e.kcal()*home-less, float64(e.Away.Least)*home
+		trim(room, 1, least, func(q Plate) bool { return q.Side != "" }) // the side first, because most of the protein isn't in there
+		trim(room, 1, least, all)
 	}
 	for p.Carbs > 0 {
 		var carbs float64
 		for _, x := range list {
 			carbs += float64(x.plate.Carbs)
 		}
-		if carbs <= p.Carbs {
+		if carbs <= p.Carbs*home {
 			break
 		}
 		big := biggest(func(q Plate) bool { return q.stepCarbs > 0.2 }, func(q Plate) float64 { return q.stepCarbs * q.Amount })
@@ -284,11 +296,11 @@ func (e Eater) Day(l *Library, planned map[string]string) map[string]Plate {
 		}
 		smaller(big)
 	}
-	out := map[string]Plate{}
+	plates := map[string]Plate{}
 	for _, x := range list {
-		out[x.time] = x.plate
+		plates[x.time] = x.plate
 	}
-	return out
+	return plates
 }
 
 // Needs is what cooking on one day takes from the market for everyone who eats: food to amount, before any rounding. A pot
@@ -301,7 +313,7 @@ func Needs(l *Library, eaters []Eater, plan, cooked Days, on string) map[string]
 			continue
 		}
 		for _, e := range eaters {
-			plates := e.Day(l, plan[day])
+			plates := e.Day(l, day, plan[day])
 			for _, t := range e.Times {
 				plate, ok := plates[t.ID]
 				if !ok {
@@ -330,7 +342,7 @@ func Needs(l *Library, eaters []Eater, plan, cooked Days, on string) map[string]
 func BasicsOn(l *Library, eaters []Eater, plan Days, date string) map[string][]string {
 	uses := map[string][]string{}
 	for _, e := range eaters {
-		plates := e.Day(l, plan[date])
+		plates := e.Day(l, date, plan[date])
 		for _, t := range e.Times {
 			plate, ok := plates[t.ID]
 			if !ok {

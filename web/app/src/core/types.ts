@@ -54,7 +54,8 @@ export interface MealOffer { id: string; date: string; time_id: string | null; t
 export interface Plate { side: string | null; amount: number; scale: number; kcal: number; protein_g: number; fat_g: number; carbs_g: number }
 export type Dished = Pick<Plate, 'side' | 'amount' | 'scale'>;
 export interface Misfit { why: 'avoided' | 'meat' | 'starch' | 'protein' | 'carbs' | 'unknown'; foods?: string[]; grams?: number }
-export interface Planned { time_id: string; meal_id: string | null; plate: Plate | null; partner_plate: Dished | null; misfit: Misfit | null; cook_on?: string | null }
+export interface Planned { time_id: string; meal_id: string | null; plate: Plate | null; partner_plate: Dished | null; misfit: Misfit | null; cook_on?: string | null;
+  out?: { kcal: number; known: boolean } | null; partner_out?: boolean } // out: you eat this one somewhere else, and what it counts as. Not in an answer kept from before you could
 // A pot that feeds more than the meal it is cooked for. scale: servings in it, for everyone together.
 export interface Use { date: string; time_id: string; from: 'fresh' | 'fridge' | 'freezer' }
 export interface Pot { meal_id: string; cook_on: string; scale: number; uses: Use[] }
@@ -62,13 +63,14 @@ export interface Pot { meal_id: string; cook_on: string; scale: number; uses: Us
 // skipped: they didn't have it, and every figure is 0.
 // Everything after `photo` is missing in what a phone kept from before it was there.
 export interface MealLog extends Pictured { id: string; date: string; time_id: string | null; time_name: string; planned: boolean; meal_id: string | null; name: string; amount: 'half' | 'all' | 'more'; kcal: number | null; protein_g: number | null; carbs_g: number | null; photo?: string | null;
-  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean; eaten_at?: number | null; estimated?: boolean } // eaten_at: minutes after midnight, when they said so. estimated: the figures were worked out from a picture
+  fat_g?: number | null; with?: string | null; share_photo?: boolean; partner_first?: boolean; offer?: string; plate?: SharedPlate | null; skipped?: boolean; eaten_at?: number | null; estimated?: boolean; out?: boolean } // eaten_at: minutes after midnight, when they said so. estimated: the figures were worked out from a picture. out: eaten out or not after all, until it is sent
 // A photo, and the drawing made from it. drawn: the drawing takes its place, once there is one.
 export interface Pictured { photo?: string | null; drawn?: boolean; drawing?: { state: 'waiting' | 'ready' | 'failed'; tag: string | null } | null }
 export interface MealSettings {
   health_condition: boolean | null; sex: string | null; birth_year: number | null; height_cm: number | null; activity: string | null; weight_goal: string; kcal_target: number | null; kcal_by_hand: boolean; kcal_floor: number;
   hide_kcal: boolean; eating_plans: string[]; avoid: string[]; meal_times: MealTime[]; hours: Record<string, number>; fast_hours: number | null; eating_from: number | null;
   later_start?: { date: string; from: number } | null; // one day they start eating later, after a late meal. Not in an answer kept from before it was there
+  usual_out?: { time_id: string; days: number[] }[]; // the meals you eat out every week. 1 is Monday. The same
 }
 export interface Figures { kcal: number; protein_g: number; fat_g: number; carbs_g: number }
 export interface CheckIn { state: 'care' | 'none' | 'low' | 'waiting' | 'data' | 'ready'; due_on: string | null; recent_days: number; earlier_days: number; weekly_kg: number; from_kcal: number; to_kcal: number; why: string | null; see: string | null }
@@ -77,12 +79,12 @@ export interface Meals {
   today: string; settings: MealSettings; numbers: boolean; day: Figures | null; carb_limit_g: number | null; check_in: CheckIn;
   kitchen: { shared: boolean; ask: 'me' | 'partner' | null; times: (MealTime & { me: boolean; partner: boolean })[]; cooking?: { every: number; from: string | null; next: string | null; has_freezer: boolean } };
   pots?: Pot[]; // like cooking, not in an answer kept from before there was a choice
-  weeks: { monday: string; misfits: number; days: { date: string; meals: Planned[] }[] }[];
+  weeks: { monday: string; misfits: number; days: { date: string; meals: Planned[]; less_kcal?: number }[] }[]; // less_kcal: how much smaller your meals at home are for meals out
   sizes: Record<string, { plates: Record<string, Plate>; misfit: Misfit | null; suits_partner: boolean | null }>; logs: MealLog[];
   had_before?: MealLog[]; tastes?: Record<string, { me: Taste | null; partner: Taste | null }>; // not in an answer from before you could say so
   own?: Own; // not in an answer kept from before people could add their own
 }
-export interface TheirMeals { today: string; days: { date: string; meals: { time_name: string; meal_id: string; name?: string }[] }[] }
+export interface TheirMeals { today: string; days: { date: string; meals: { time_name: string; meal_id: string | null; name?: string }[] }[] }
 // What your kitchen added: each as it is in the library, and as it was typed.
 export interface TypedFood {
   name: string; category: string; count: string; raw?: string; has: string[]; like?: string; packet?: { kcal: number; protein: number; fat: number; carbs: number }; grams?: number; keep?: Keeping;

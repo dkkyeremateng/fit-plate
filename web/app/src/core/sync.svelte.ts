@@ -197,7 +197,7 @@ export const putLog = (list: MealLog[], id: string, log: MealLog | null) => {
   return (log ? [...left, log] : left).sort(byTime);
 };
 async function sendLog(id: string, still: () => boolean) {
-  const log = data.mealLogs[id];
+  const log = data.mealLogs[id], about = log || data.meals?.logs.find(l => l.id === id);
   if (data.held[`meals/${id}`]) return;
   try {
     if (log) {
@@ -208,8 +208,10 @@ async function sendLog(id: string, still: () => boolean) {
     } else await call('DELETE', `/v1/meals/logs/${id}`);
     if (still() && data.meals) {
       const was = data.meals.logs.find(l => l.id === id);
-      data.meals.logs = putLog(data.meals.logs, id, log && { ...log, offer: undefined, photo: was?.photo ?? null, drawn: was?.drawn, drawing: was?.drawing });
+      data.meals.logs = putLog(data.meals.logs, id, log && { ...log, offer: undefined, out: undefined, photo: was?.photo ?? null, drawn: was?.drawn, drawing: was?.drawing });
       sends++;
+      // What a meal out had changes the portions after it.
+      if (log?.out !== undefined || data.meals.weeks.some(w => w.days.some(d => d.date === about?.date && d.meals.some(m => m.out && m.time_id === about.time_id)))) data.stale = true;
     }
   } catch (error: any) {
     if (error.later || error.status === 401 || !still()) throw error;

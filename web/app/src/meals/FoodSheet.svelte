@@ -5,6 +5,7 @@
   import { avoidOf } from '../core/food.svelte';
   import { SHOPS, shopsFor } from '../core/market.svelte';
   import { changing, clockWords, myTimes, numbers, planNames, settings } from '../core/meals.svelte';
+  import { usualWords } from '../core/out.svelte';
   import { data } from '../core/store.svelte';
   import { listWords, lower, upper } from '../core/words';
   import GoRow from '../parts/GoRow.svelte';
@@ -27,6 +28,7 @@
     ['times', 'clock', 'var(--sky)', upper(listWords(myTimes().map(t => t.id.startsWith('own_') ? t.name : lower(t.name))))],
     ['home', 'pot', 'var(--tang)', `Cook ${lower(rhythmName())}${data.market ? `, shop ${lower(SHOPS.find(x => x[0] === shopsFor())?.[1] || '')}` : ''}`],
     ['eating', 'meals', 'var(--tang-soft)', `${upper(planNames())}${without ? `, without ${without}` : ''}`],
+    ['out', 'out', 'var(--lime)', usualWords()],
     ['fasting', 'fast', 'var(--sky)', fast ? `${s.fast_hours} hours, eating ${clockWords(s.eating_from!)} to ${clockWords(s.eating_from! + fast.eating_hours * 60)}` : 'Off']
   ]);
 </script>

@@ -148,6 +148,7 @@ type settingsReply struct {
 	FastHours  *int           `json:"fast_hours"`
 	EatingFrom *int           `json:"eating_from"`
 	Later      *laterStart    `json:"later_start"`
+	Out        []usualOut     `json:"usual_out"`
 }
 
 // laterStart is one day someone starts eating later, after a late meal the evening before.
@@ -171,11 +172,15 @@ type plannedMeal struct {
 	Partner *potReply     `json:"partner_plate"`
 	Misfit  *meals.Misfit `json:"misfit"`
 	CookOn  *string       `json:"cook_on"` // nil: on the day itself
+
+	Out        *outReply `json:"out"`         // they eat this one somewhere else
+	PartnerOut bool      `json:"partner_out"` // so does the partner they share a kitchen with
 }
 
 type plannedDay struct {
 	Date  string        `json:"date"`
 	Meals []plannedMeal `json:"meals"`
+	Less  int           `json:"less_kcal"` // how much smaller their meals at home are for meals out
 }
 
 type mealWeek struct {
@@ -318,7 +323,7 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 		return err
 	}
 	out := mealsReply{Today: t.Today, Numbers: !value(p.Health) && !p.HideKcal, Weeks: []mealWeek{}, Sizes: map[string]sizeReply{},
-		Settings: settingsReply{p.Health, p.Sex, p.BirthYear, p.HeightCm, p.Activity, p.Goal, p.Kcal, p.ByHand, meals.Floor(p.Male(), 0), p.HideKcal, p.Plans, p.Avoid, p.Times, p.Hours, p.FastHours, p.EatingFrom, laterOf(p, t.Today)}}
+		Settings: settingsReply{p.Health, p.Sex, p.BirthYear, p.HeightCm, p.Activity, p.Goal, p.Kcal, p.ByHand, meals.Floor(p.Male(), 0), p.HideKcal, p.Plans, p.Avoid, p.Times, p.Hours, p.FastHours, p.EatingFrom, laterOf(p, t.Today), usualOuts(p)}}
 	if limit := meals.Combine(p.Plans).Carbs; limit > 0 {
 		n := int(limit)
 		out.Carbs = &n
@@ -359,16 +364,21 @@ func (s *server) replyMeals(w http.ResponseWriter, r *http.Request, u store.User
 	for _, monday := range t.Mondays() {
 		week := mealWeek{Monday: monday}
 		for _, date := range meals.Week(monday) {
-			day, mine, theirs := plannedDay{date, []plannedMeal{}}, me.Day(t.Library, t.Plan[date]), map[string]meals.Plate{}
+			mine, theirs := me.Day(t.Library, date, t.Plan[date]), map[string]meals.Plate{}
+			day := plannedDay{date, []plannedMeal{}, lessOn(t, me, date, mine)}
 			if partner != nil {
-				theirs = partner.Day(t.Library, t.Plan[date])
+				theirs = partner.Day(t.Library, date, t.Plan[date])
 			}
 			for _, x := range times {
 				id, ok := t.Plan[date][x.ID]
-				if !ok {
+				meal := plannedMeal{TimeID: x.ID, MealID: orNil(id), CookOn: orNil(t.Cooked[date][x.ID]), PartnerOut: partner != nil && partner.IsOut(date, x.ID)}
+				if me.IsOut(date, x.ID) {
+					kcal, known := me.OutKcal(date, x.Time)
+					meal.Out = &outReply{kcal, known}
+				}
+				if !ok && meal.Out == nil && !meal.PartnerOut {
 					continue
 				}
-				meal := plannedMeal{TimeID: x.ID, MealID: orNil(id), CookOn: orNil(t.Cooked[date][x.ID])}
 				if m, ok := t.Library.Find(id); ok {
 					if plate, ok := mine[x.ID]; ok {
 						meal.Plate, meal.Misfit = replyPlate(plate), replyMisfit(me.Misfit(m))
@@ -424,6 +434,7 @@ type settingsInput struct {
 	FastHours  *int            `json:"fast_hours"` // 0 stops it
 	EatingFrom *int            `json:"eating_from"`
 	Later      json.RawMessage `json:"later_start"` // null takes it away
+	Out        *[]usualOut     `json:"usual_out"`
 }
 
 // put changes a profile, and lists what can't be used.
@@ -599,6 +610,13 @@ func (s *server) setMeals(w http.ResponseWriter, r *http.Request, u store.User) 
 		after, has := t.Me.Hours[workoutAt]
 		moved = has && (!known || after != before)
 		s.watchCarbs(t)
+		if in.Out != nil {
+			list, why := readUsualOut(*in.Out, t.Me.Times)
+			if why != "" {
+				return nil, invalid(fieldError{"usual_out", why})
+			}
+			t.SetUsualOut(list)
+		}
 		if !slices.Equal(plans, t.Me.Plans) || !slices.Equal(avoid, t.Me.Avoid) {
 			for _, monday := range t.Mondays() {
 				t.Replan(monday, meals.KeepFitting)
@@ -1086,9 +1104,9 @@ func (s *server) partnerMeals(w http.ResponseWriter, r *http.Request, u store.Us
 		return notShared
 	}
 	type meal struct {
-		Time   string `json:"time_name"`
-		MealID string `json:"meal_id"`
-		Name   string `json:"name"`
+		Time   string  `json:"time_name"`
+		MealID *string `json:"meal_id"` // nil: they eat out
+		Name   string  `json:"name"`
 	}
 	type day struct {
 		Date  string `json:"date"`
@@ -1107,12 +1125,15 @@ func (s *server) partnerMeals(w http.ResponseWriter, r *http.Request, u store.Us
 	if err != nil {
 		return err
 	}
+	me := t.Me.Eater()
 	for _, monday := range t.Mondays() {
 		for _, date := range meals.Week(monday) {
 			d := day{date, []meal{}}
 			for _, x := range t.Me.Times {
-				if m, ok := t.Library.Find(t.Plan[date][x.ID]); ok {
-					d.Meals = append(d.Meals, meal{x.Name, m.ID, m.ShortName})
+				if me.IsOut(date, x.ID) {
+					d.Meals = append(d.Meals, meal{x.Name, nil, "Eating out"})
+				} else if m, ok := t.Library.Find(t.Plan[date][x.ID]); ok {
+					d.Meals = append(d.Meals, meal{x.Name, &m.ID, m.ShortName})
 				}
 			}
 			out.Days = append(out.Days, d)

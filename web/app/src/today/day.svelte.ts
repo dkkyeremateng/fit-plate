@@ -4,6 +4,7 @@ import { daysChosen, trainingDays } from '../core/days.svelte';
 import { gentleDone } from '../core/gentle.svelte';
 import { mealOf } from '../core/food.svelte';
 import { eatingHours, extrasOn, logged, mealHours, minuteNow, myTimes, planned, ready, settings, timesOf } from '../core/meals.svelte';
+import { isOut } from '../core/out.svelte';
 import { restedFrom, trainToday } from '../core/recovery.svelte';
 import { myReminders } from '../core/reminders.svelte';
 import { doneToday, underWay, workout } from '../core/session.svelte';
@@ -17,7 +18,7 @@ export const viewed = () => at.on === today() ? at.day : today();
 export const seeDay = (day: string) => { Object.assign(at, { day, on: today() }); };
 
 export type Lift = 'done' | 'rest' | 'under' | 'todo' | 'plan';
-export type Item = { id: string; at: number; done: boolean } & ({ kind: 'meal'; name: string; meal?: Meal; log?: MealLog } | { kind: 'extra'; log: MealLog } | { kind: 'workout'; state: Lift; name: string; label: string; did?: Done });
+export type Item = { id: string; at: number; done: boolean } & ({ kind: 'meal'; name: string; meal?: Meal; log?: MealLog; out?: boolean } | { kind: 'extra'; log: MealLog } | { kind: 'workout'; state: Lift; name: string; label: string; did?: Done });
 // The hour you usually train, in minutes after midnight: where you put it, else the time of your reminder.
 export function workoutAt() {
   const own = data.meals?.settings.hours.workout;
@@ -68,7 +69,7 @@ export function dayItems(day: string): Item[] {
     for (const t of myTimes()) {
       const log = logged(day, t.id), plan = planned(day, t.id);
       if (day < now && !log && !plan) continue; // from before there was a plan
-      items.push({ kind: 'meal', id: t.id, at: when[t.id], name: t.name, meal: mealOf(plan?.meal_id), log, done: !!log });
+      items.push({ kind: 'meal', id: t.id, at: when[t.id], name: t.name, out: isOut(day, t.id), meal: isOut(day, t.id) ? undefined : mealOf(plan?.meal_id), log, done: !!log });
     }
     for (const log of extrasOn(day)) items.push({ kind: 'extra', id: log.id, at: when[log.id], log, done: true });
   }
@@ -99,4 +100,4 @@ export function upNow(items: Item[]): Up {
   if (eat && now < eat.from && !(next && next.at < eat.from)) return { card: 'fast', x: next };
   return next ? show(next) : resting && !stretched && lift && lift.at > now ? show(lift) : null;
 }
-export const titleOf = (x: Item) => x.kind === 'workout' ? x.state === 'rest' ? 'Rest day' : x.name : x.log ? mealOf(x.log.meal_id)?.short_name || x.log.name : x.kind === 'meal' && x.meal ? x.meal.short_name : 'Nothing planned';
+export const titleOf = (x: Item) => x.kind === 'workout' ? x.state === 'rest' ? 'Rest day' : x.name : x.log ? mealOf(x.log.meal_id)?.short_name || x.log.name : x.kind === 'meal' && x.out ? 'Eating out' : x.kind === 'meal' && x.meal ? x.meal.short_name : 'Nothing planned';

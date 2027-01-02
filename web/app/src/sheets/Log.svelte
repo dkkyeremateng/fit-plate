@@ -13,7 +13,7 @@
   interface Base { meal_id: string | null; name: string; kcal: number | null; protein_g: number | null; carbs_g: number | null; fat_g: number | null }
   interface Draft {
     old: MealLog | null; date: string; time_id: string | null; time_name: string; plan: Base | null; what: 'plan' | 'other' | 'skip'; was: Base | null; meal_id: string; name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null;
-    who: string; together: boolean; show: boolean; shared: boolean; share: SharedPlate['part']; offer: MealOffer | null; extra: string; // who: the partner it can be with. show: they may see the picture. shared: the figures are of one plate for two, and share is your part of it
+    out: boolean; wasOut: boolean; who: string; together: boolean; show: boolean; shared: boolean; share: SharedPlate['part']; offer: MealOffer | null; extra: string; // out: eaten out. who: the partner it can be with. show: they may see the picture. shared: the figures are of one plate for two, and share is your part of it
     amount: MealLog['amount']; picture: Blob | null | undefined; url: string; wrong: string; busy: boolean;
     eaten: string | null; opened: string; // when they finished eating, as in a time box. Null until they touch it. opened: the time it was then
     look: Look; guess: string; // guess: the figures that were estimated, to know if they were changed by hand since
@@ -56,7 +56,7 @@
   const eatenOf = (d: Draft) => d.eaten ?? (d.old && !d.old.skipped ? d.old.eaten_at != null ? boxOf(d.old.eaten_at) : '' : d.date === today() ? startsAt(d) : '');
   const figuresOf = (d: Draft) => [d.kcal, d.protein, d.carbs, d.fat].join('|');
   // What would be lost by leaving now.
-  const typedIn = (d: Draft) => [d.eaten, d.meal_id, d.name.trim(), d.kcal, d.protein, d.carbs, d.fat, d.amount, d.together, d.show, d.shared, d.share].join('|');
+  const typedIn = (d: Draft) => [d.eaten, d.meal_id, d.name.trim(), d.kcal, d.protein, d.carbs, d.fat, d.amount, d.together, d.show, d.shared, d.share, d.out].join('|');
   function stay() {
     const d = open.now;
     if (!d) return false;
@@ -75,7 +75,7 @@
     open.now = {
       old, date, time_id, time_name, plan, was, what: old?.skipped ? 'skip' : other || !plan ? 'other' : 'plan', meal_id: other ? listed : '', name: other && !listed ? from!.name.slice(0, 60) : '',
       kcal: typed?.kcal ?? null, protein: typed?.protein_g ?? null, carbs: typed?.carbs_g ?? null, fat: typed?.fat_g ?? null,
-      who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, shared: !!(old?.with && old.plate), share: old?.plate?.part || 'half', offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false, eaten: null, opened: boxOf(minuteNow()), look: newLook(), guess: '', first: '', loading: false, coming: null, theirs: false
+      out: old?.out ?? !!now?.out, wasOut: !!now?.out, who: old?.with || data.partner?.name || '', together: !!offer || !!old?.with, show: !!old?.share_photo, shared: !!(old?.with && old.plate), share: old?.plate?.part || 'half', offer, extra: '', amount: old?.amount || 'all', picture: undefined, url: old ? pictureUrl(old) : '', wrong: '', busy: false, eaten: null, opened: boxOf(minuteNow()), look: newLook(), guess: '', first: '', loading: false, coming: null, theirs: false
     };
     if (old?.estimated || typed && offer?.estimated) open.now.guess = figuresOf(open.now);
     open.now.first = typedIn(open.now);
@@ -88,6 +88,7 @@
   import { looker, lookOn, lookUnasked } from '../core/estimates.svelte';
   import { hasArt, library } from '../core/food.svelte';
   import { AMOUNTS, clockWords, everyLog, hadLately, logTitle, removeLog, saveLog, settings } from '../core/meals.svelte';
+  import { makesRoom } from '../core/out.svelte';
   import { niceDay } from '../core/store.svelte';
   import { listWords } from '../core/words';
   import Choice from '../parts/Choice.svelte';
@@ -177,7 +178,7 @@
     const log: MealLog = { id: d.old?.id || newID(), date: d.date, time_id: d.time_id, time_name: d.time_name, planned: d.what === 'plan', meal_id: whole.meal_id, name: whole.name, amount,
       kcal: had(all.kcal), protein_g: had(all.protein_g), carbs_g: had(all.carbs_g), fat_g: had(all.fat_g), plate, photo: d.old?.photo ?? null,
       eaten_at: eaten, estimated: d.what === 'other' && !whole.meal_id && figuresOf(d) === d.guess && Object.values(all).some(n => n !== null),
-      drawn: d.old?.drawn, drawing: d.old?.drawing, with: d.together && d.who || null, share_photo: d.together && d.show, partner_first: d.old?.partner_first || !!d.offer, ...(answers && { offer: answers }) };
+      drawn: d.old?.drawn, drawing: d.old?.drawing, ...(d.time_id && d.what === 'other' && (d.out !== d.wasOut || d.old?.out !== undefined) && late(d.date) && { out: d.out }), with: d.together && d.who || null, share_photo: d.together && d.show, partner_first: d.old?.partner_first || !!d.offer, ...(answers && { offer: answers }) };
     try { await saveLog(log, $state.snapshot(d.picture) as Blob | null | undefined); } catch (error) {
       console.error('A meal could not be kept', error);
       Object.assign(d, { busy: false, wrong: "The picture couldn't be kept on this phone. Remove it to save the meal without one." });
@@ -187,6 +188,7 @@
     closeSheet('log');
     onlyOnce();
   }
+  const late = (day: string) => day >= addDays(today(), -6); // the API doesn't change older days
   let failed = $state(''); // a picture that can't be fetched now, without a connection
   const remove = () => ask({ title: 'Delete this entry?', body: d!.url ? 'The meal and its picture are removed for good.' : 'The meal is removed from what you logged.', yes: 'Delete', no: 'Keep it', danger: true, onYes() { removeLog(d!.old!.id); closeSheet('log'); toast('Entry deleted'); } });
 </script>
@@ -200,7 +202,7 @@
     {#if d.plan || d.time_id && !d.offer}<div role="radiogroup" aria-label="What you had" class="rule">
       {#if d.plan}<Radio name={d.plan.name} about={quiet || d.plan.kcal === null ? 'The planned meal' : `The planned meal, ${Math.round(d.plan.kcal / 10) * 10} kcal`} on={d.what === 'plan'} pick={() => { d.what = 'plan'; }} />{/if}
       <Radio name={d.plan ? 'Something else' : 'I had something'} on={d.what === 'other'} pick={() => { d.what = 'other'; }} />
-      {#if d.time_id && !d.offer}<Radio name="I skipped it" about={quiet ? 'Your other meals stay as they are' : 'It counts as 0 kcal, and your other meals stay as they are'} on={d.what === 'skip'} pick={() => { d.what = 'skip'; d.wrong = ''; }} />{/if}</div>{/if}
+      {#if d.time_id && !d.offer}<Radio name="I skipped it" about={quiet ? 'Your other meals stay as they are' : d.wasOut ? 'It counts as 0 kcal' : 'It counts as 0 kcal, and your other meals stay as they are'} on={d.what === 'skip'} pick={() => { d.what = 'skip'; d.wrong = ''; }} />{/if}</div>{/if}
     {#if d.what === 'other'}
       {#if lately.length}<div class="stack" style="gap:8px"><p class="b">Have it again</p><div class="plus-meals again">{#each lately as l (l.id)}
         <button type="button" onclick={() => again(l)} aria-pressed={isAgain(l)} class="plus-meal"><LogPic log={l} /><span class="b">{logTitle(l)}</span>{#if !quiet && !mealOf(l.meal_id) && l.kcal !== null}<span class="sm">{Math.round(l.kcal / BY[l.amount])} kcal</span>{/if}</button>{/each}</div></div>{/if}
@@ -210,6 +212,7 @@
           <label class="field-l">{split ? 'Calories on the whole plate' : 'Calories, if you know them'}<NumInput whole bind:value={d.kcal} class="input" /></label>
           <div class="three">{@render grams('Protein', 500, () => d.protein, n => { d.protein = n; })}{@render grams('Carbs', 1000, () => d.carbs, n => { d.carbs = n; })}{@render grams('Fat', 500, () => d.fat, n => { d.fat = n; })}</div>
           <p class="sm muted">{split ? 'For the whole plate, in grams.' : 'In grams, for example from the packet.'} Leave empty what you don't know.</p>{/if}{/if}{/if}
+    {#if d.what === 'other' && d.time_id && late(d.date)}<SwitchRow name="I ate this out" about={d.wasOut ? 'As in your plan' : makesRoom() ? 'Your other meals in the days around it then make some room' : 'It then shows as eating out in your week'} on={d.out} toggle={() => { d.out = !d.out; }} />{/if}
     {#if d.what === 'plan' || d.meal_id}<div class="stack" style="gap:8px"><p class="b">How much of it?</p><Choice label="How much" options={Object.entries(AMOUNTS).map(([key, [words]]) => [key as MealLog['amount'], words])} value={d.amount} pick={v => { d.amount = v; }} /></div>{/if}</section>
   {#if d.what !== 'skip'}{const eat = $derived(asksWhen(d) ? eatingHours(d.date) : null)}<section class="slab"><label class="field-l">{eat ? 'When did you finish eating?' : 'When did you have it?'}<input type="time" value={eatenOf(d)} oninput={event => { d.eaten = event.currentTarget.value; d.wrong = ''; }} class="input" /></label>
     <p class="sm muted">{#if eat}Your eating hours are {clockWords(eat.from)} to {clockWords(eat.to)}. {d.old && d.old.eaten_at == null || d.date !== today() ? 'You can leave this empty if you ate in that time.' : 'Change this if you ate earlier.'} It sets how long your fast shows, and the order of your day.{:else}It sets the order of your day. {eatenOf(d) ? 'Change it if you had it at another time.' : 'You can leave it empty if you don\'t remember.'}{/if}</p></section>{/if}

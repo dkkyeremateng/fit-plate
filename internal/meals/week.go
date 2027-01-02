@@ -124,7 +124,8 @@ type slot struct {
 type planner struct {
 	Order
 	plans  map[string]EatingPlan
-	slots  []slot // in the order of the day
+	slots  map[string][]slot // by day, in the order of the day
+	pools  map[string][]Meal // by meal time and who eats then
 	uses   map[string]int
 	basket map[string]bool
 	offBy  map[string]float64
@@ -135,15 +136,12 @@ type planner struct {
 
 // Plan plans a week with fixed rules. It never uses a food that someone eating the meal avoids.
 func Plan(o Order) Days {
-	p := &planner{Order: o, plans: map[string]EatingPlan{}, uses: map[string]int{}, basket: map[string]bool{}, offBy: map[string]float64{}, turn: o.Seed + strconv.Itoa(o.Turn), plan: maps.Clone(o.Before), cooked: Days{}}
+	p := &planner{Order: o, plans: map[string]EatingPlan{}, slots: map[string][]slot{}, pools: map[string][]Meal{}, uses: map[string]int{}, basket: map[string]bool{}, offBy: map[string]float64{}, turn: o.Seed + strconv.Itoa(o.Turn), plan: maps.Clone(o.Before), cooked: Days{}}
 	if p.plan == nil {
 		p.plan = Days{}
 	}
 	for _, e := range o.Eaters {
 		p.plans[e.ID] = Combine(e.Plans)
-	}
-	for _, t := range KitchenTimes(o.Eaters) {
-		p.slots = append(p.slots, slot{t, p.pool(t)})
 	}
 	if o.Fewer {
 		for _, all := range o.Rest {
@@ -156,7 +154,7 @@ func Plan(o Order) Days {
 	}
 	days := Week(o.Monday)
 	for _, day := range days {
-		for _, s := range p.slots {
+		for _, s := range p.on(day) {
 			if m, ok := p.stays(day, s); ok {
 				p.uses[m.ID]++
 				p.buy(m)
@@ -187,7 +185,7 @@ func Plan(o Order) Days {
 				for _, id := range out[days[d]] {
 					near[id] = true
 				}
-				for _, s := range p.slots {
+				for _, s := range p.on(days[d]) {
 					if m, ok := p.stays(days[d], s); ok {
 						near[m.ID] = true
 					}
@@ -197,7 +195,7 @@ func Plan(o Order) Days {
 		delete(near, "")
 		out[day] = p.day(day, near)
 		p.plan[day] = out[day]
-		for _, s := range p.slots {
+		for _, s := range p.on(day) {
 			id := out[day][s.ID]
 			if was, ok := p.stays(day, s); id != "" && (!ok || was.ID != id) {
 				p.uses[id]++
@@ -206,6 +204,32 @@ func Plan(o Order) Days {
 		}
 	}
 	return out
+}
+
+// on lists the meal times of a day that somebody is home for.
+func (p *planner) on(day string) []slot {
+	if list, ok := p.slots[day]; ok {
+		return list
+	}
+	list := []slot{}
+	for _, t := range KitchenTimesOn(p.Eaters, day) {
+		key := t.key()
+		if _, ok := p.pools[key]; !ok {
+			p.pools[key] = p.pool(t)
+		}
+		list = append(list, slot{t, p.pools[key]})
+	}
+	p.slots[day] = list
+	return list
+}
+
+// key is the meal time with who eats then.
+func (t KitchenTime) key() string {
+	key := t.ID
+	for _, e := range t.Who {
+		key += " " + e.ID
+	}
+	return key
 }
 
 // pool is what may go in a meal time: what suits everyone, else what suits the person who leads and nobody has to avoid. When
@@ -353,6 +377,9 @@ func (p *planner) short(day string, s slot, m Meal) (n int) {
 		on, n = day, 1
 	}
 	for d := training.AddDays(day, c.pots()); d < training.AddDays(start, c.Every); d = training.AddDays(d, c.pots()) {
+		if !slices.ContainsFunc(p.Eaters, func(e Eater) bool { return e.Eats(d, s.ID) }) {
+			continue
+		}
 		if _, stays := p.stays(d, s); !stays && !c.Lasts(m, training.DaysBetween(on, d)) {
 			n++
 		}
@@ -383,7 +410,7 @@ func (p *planner) extra(m Meal) float64 {
 
 // off is how far a meal is from the calories for that time.
 func (p *planner) off(m Meal, t KitchenTime) float64 {
-	key := m.ID + " " + t.ID
+	key := m.ID + " " + t.key()
 	if x, ok := p.offBy[key]; ok {
 		return x
 	}
@@ -402,7 +429,7 @@ type choice struct {
 
 // day picks the meals of one day. Full meals first, so the snacks fit around them.
 func (p *planner) day(day string, near map[string]bool) map[string]string {
-	order := slices.Clone(p.slots)
+	order := slices.Clone(p.on(day))
 	slices.SortStableFunc(order, func(a, b slot) int {
 		return cmp.Compare(btoi(a.Size == Snack), btoi(b.Size == Snack))
 	})
@@ -433,7 +460,7 @@ func (p *planner) day(day string, near map[string]bool) map[string]string {
 		l, sum := limit{who: e, after: make([]float64, len(order)+1)}, 0.0
 		for i := len(order) - 1; i >= 0; i-- {
 			l.after[i+1] = sum
-			if e.has(order[i].ID) && len(options[i]) > 0 {
+			if e.Eats(day, order[i].ID) && len(options[i]) > 0 {
 				least := math.Inf(1)
 				for _, m := range options[i] {
 					least = min(least, plan.leastCarbs(m))
@@ -441,7 +468,7 @@ func (p *planner) day(day string, near map[string]bool) map[string]string {
 				sum += least
 			}
 		}
-		l.most = max(plan.Carbs, sum) + 0.01
+		l.most = max(plan.Carbs*(1-e.outShare(day)), sum) + 0.01
 		limits = append(limits, l)
 	}
 	// What each meal costs here, whatever else the day has.
@@ -535,7 +562,7 @@ func (p *planner) day(day string, near map[string]bool) map[string]string {
 			}
 			next, over := slices.Clone(used), false
 			for i, l := range limits {
-				if l.who.has(s.ID) {
+				if l.who.Eats(day, s.ID) {
 					next[i] += p.plans[l.who.ID].leastCarbs(c.meal)
 				}
 				over = over || next[i]+l.after[n+1] > l.most
@@ -564,7 +591,7 @@ func (p *planner) day(day string, near map[string]bool) map[string]string {
 		for _, m := range options[i] {
 			var carbs float64
 			for _, l := range limits {
-				if l.who.has(s.ID) {
+				if l.who.Eats(day, s.ID) {
 					carbs += p.plans[l.who.ID].leastCarbs(m)
 				}
 			}
@@ -600,14 +627,14 @@ func Pick(o Order, plan Days, uses [][2]string, lasts, roll int) string {
 	for _, e := range o.Eaters {
 		p.plans[e.ID] = Combine(e.Plans)
 	}
-	times := KitchenTimes(o.Eaters)
+	times := KitchenTimesOn(o.Eaters, day)
 	i := slices.IndexFunc(times, func(t KitchenTime) bool { return t.ID == time })
 	if i < 0 {
 		return ""
 	}
 	who := []Eater{} // a pot can feed somebody at another time too
 	for _, e := range o.Eaters {
-		if slices.ContainsFunc(uses, func(x [2]string) bool { return e.has(x[1]) }) {
+		if slices.ContainsFunc(uses, func(x [2]string) bool { return e.Eats(x[0], x[1]) }) {
 			who = append(who, e)
 		}
 	}
@@ -664,7 +691,11 @@ func (p *planner) withinCarbs(list []Meal, plan Days, uses [][2]string) []Meal {
 			}
 			for _, x := range uses {
 				var before, after float64
+				most := way.Carbs * (1 - e.outShare(x[0]))
 				for _, t := range e.Times {
+					if e.IsOut(x[0], t.ID) {
+						continue
+					}
 					var least float64
 					if now, ok := p.Library.Find(plan[x[0]][t.ID]); ok {
 						least = way.leastCarbs(now)
@@ -675,7 +706,7 @@ func (p *planner) withinCarbs(list []Meal, plan Days, uses [][2]string) []Meal {
 					}
 					after += least
 				}
-				over, more = max(over, after-way.Carbs), max(more, after-max(way.Carbs, before))
+				over, more = max(over, after-most), max(more, after-max(most, before))
 			}
 		}
 		return over, more

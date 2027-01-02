@@ -150,7 +150,7 @@ func Pots(l *Library, eaters []Eater, plan, cooked Days) []Pot {
 	for _, day := range slices.Sorted(maps.Keys(plan)) {
 		plates := make([]map[string]Plate, len(eaters))
 		for i, e := range eaters {
-			plates[i] = e.Day(l, plan[day])
+			plates[i] = e.Day(l, day, plan[day])
 		}
 		for _, time := range times {
 			m, ok := l.Find(plan[day][time])

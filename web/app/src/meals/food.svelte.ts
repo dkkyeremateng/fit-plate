@@ -1,4 +1,4 @@
-// Your food settings: your health answer, calories, meal times, how often you cook and shop, what you eat and don't eat, and fasting. A list of pages, or step by step the first time.
+// Your food settings: your health answer, calories, meal times, how often you cook and shop, what you eat and don't eat, when you eat out, and fasting. A list of pages, or step by step the first time.
 import { call, why } from '../core/api';
 import { library } from '../core/food.svelte';
 import { change, doneAsking, lowWeight, setMeals, settings } from '../core/meals.svelte';
@@ -6,7 +6,7 @@ import { trend, myDays } from '../core/progress.svelte';
 import { today } from '../core/store.svelte';
 import { ask, bring, closeSheet, nameSheet, openSheet, toast, ui } from '../core/ui.svelte';
 
-export type Section = 'health' | 'calories' | 'times' | 'home' | 'eating' | 'fasting';
+export type Section = 'health' | 'calories' | 'times' | 'home' | 'eating' | 'out' | 'fasting';
 interface Body { sex: string | null; birth_year: number | null; height_cm: number | null; weight_kg: number | null; activity: string | null; weight_goal: string }
 export interface Answer { need_kcal: number; kcal: number; floor_kcal: number; weekly_kg: number; day: { protein_g: number; fat_g: number; carbs_g: number } }
 interface Food {
@@ -29,7 +29,7 @@ export function openFood(at?: 'steps') {
   openSheet('food', { title: at ? steps()[0][1] : 'Your food settings', close: at ? 'Later' : 'Done', onClose: ended });
 }
 // One page of it, from the list or from anywhere else. A page can open another one on top, and keeps its ticks.
-export const PAGES: Record<Section, string> = { health: 'Health', calories: 'Daily calories', times: 'Meals in a day', home: 'Cooking and shopping', eating: 'What you eat', fasting: 'Fasting' };
+export const PAGES: Record<Section, string> = { health: 'Health', calories: 'Daily calories', times: 'Meals in a day', home: 'Cooking and shopping', eating: 'What you eat', out: 'Eating out', fasting: 'Fasting' };
 export function openPage(at: Section) {
   food.now ||= start();
   const id = `food_${at}`;

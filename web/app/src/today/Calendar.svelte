@@ -2,6 +2,7 @@
   // The week on a computer: seven columns with hours, and what you tapped at the side.
   import { minutes } from '../core/pace.svelte';
   import { ateEarly, ateLate, clock, eatingHours, loggedCount, logWords, kcalWords, minuteNow, myTimes, planned, ready } from '../core/meals.svelte';
+  import { outWords } from '../core/out.svelte';
   import { DAY_NAMES } from '../core/progress.svelte';
   import { exercises } from '../core/session.svelte';
   import { data, today, weekOf } from '../core/store.svelte';
@@ -10,6 +11,7 @@
   import Dish from '../parts/Dish.svelte';
   import Icon from '../parts/Icon.svelte';
   import LogPic from '../parts/LogPic.svelte';
+  import OutPic from '../parts/OutPic.svelte';
   import Rings from '../parts/Rings.svelte';
   import { trainedOn } from '../train/week.svelte';
   import { openFast, openItem } from './blocks';
@@ -32,7 +34,7 @@
   const more = (x: Item, day: string) => {
     if (x.kind === 'workout') return x.state === 'rest' ? '' : x.done ? 'Done' : x.state === 'plan' ? '' : `${minutes()} min`;
     const plate = x.kind === 'meal' ? planned(day, x.id)?.plate : null;
-    return [x.kind === 'extra' ? '' : x.name, x.log ? lower(logWords(x.log)) : x.kind === 'meal' ? kcalWords(plate, x.meal) : ''].filter(Boolean).join(', ');
+    return [x.kind === 'extra' ? '' : x.name, x.log ? lower(logWords(x.log)) : x.kind === 'meal' ? x.out ? outWords(day, x.id).replace('counts as ', '') : kcalWords(plate, x.meal) : ''].filter(Boolean).join(', ');
   };
 </script>
 
@@ -50,7 +52,7 @@
         {#each placed.list as { x, top, high } (x.id)}{const first = $derived(firstOf(x))}
           <button type="button" onclick={() => openItem(x, day)} aria-pressed={isSel(x.kind, day, x.id)} style:top="{top}px" style:height="{high}px" class={['ev', x.kind, x.kind === 'workout' && x.state, { done: x.done, next: x === now }]}><b>{titleOf(x)}</b>
             <span class="ev-w"><span class="ev-at">{#if x.done}<Icon name={x.kind !== 'workout' && x.log?.skipped ? 'minus' : 'check'} heavy={3.2} />{/if}{x.kind === 'extra' ? 'Extra' : short(x.at)}</span><span class="ev-more">{more(x, day)}</span></span>
-            {#if x.kind !== 'workout'}{#if x.log}<LogPic log={x.log} />{:else if x.kind === 'meal' && x.meal}<Dish id={x.meal.id} />{/if}{:else if first}<Thumb id={first} />{/if}</button>{/each}
+            {#if x.kind !== 'workout'}{#if x.log}<LogPic log={x.log} />{:else if x.kind === 'meal' && x.out}<OutPic />{:else if x.kind === 'meal' && x.meal}<Dish id={x.meal.id} />{/if}{:else if first}<Thumb id={first} />{/if}</button>{/each}
         {#if day === today() && minute >= from * 60 && minute <= to * 60}<span class="cal-now" style:top="{px(minute / 60 - from)}px"></span>{/if}</div>{/each}
   </div>
 </section>

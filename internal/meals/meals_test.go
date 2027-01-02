@@ -176,7 +176,7 @@ func checkWeek(t *testing.T, name string, week Days, who ...Eater) {
 			seen[id] = true
 		}
 		for _, e := range who {
-			plan, plates := Combine(e.Plans), e.Day(BuiltIn(), week[day])
+			plan, plates := Combine(e.Plans), e.Day(BuiltIn(), day, week[day])
 			kcal, carbs := 0, 0
 			for _, p := range plates {
 				kcal, carbs = kcal+p.Kcal, carbs+p.Carbs

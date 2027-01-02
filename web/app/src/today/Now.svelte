@@ -3,6 +3,7 @@
   import { adviceToday, restToday, trainWords } from '../core/advice.svelte';
   import { fromWords } from '../core/cooking.svelte';
   import { clock, kcalWords, leftWords, planned } from '../core/meals.svelte';
+  import { outWords } from '../core/out.svelte';
   import { extraWords, minutes } from '../core/pace.svelte';
   import { exercises } from '../core/session.svelte';
   import { openTab } from '../core/ui.svelte';
@@ -11,7 +12,9 @@
   import Figure from '../figures/Figure.svelte';
   import Dish from '../parts/Dish.svelte';
   import Icon from '../parts/Icon.svelte';
+  import OutPic from '../parts/OutPic.svelte';
   import { openLog } from '../sheets/Log.svelte';
+  import { openOut } from '../sheets/Out.svelte';
   import { openPicker } from '../sheets/Picker.svelte';
   import { openItem } from './blocks';
   import { betterWords, titleOf, type Item } from './day.svelte';
@@ -27,8 +30,8 @@
   </section>
 {:else if x.kind === 'meal'}
   <section class="now-block tang">
-    <button type="button" onclick={() => openItem(x, day)} aria-label="{x.name}, open it" class="now-top"><span class="now-words"><span class="at">{x.name}, {clock(x.at)}</span><b class="now-t">{titleOf(x)}</b>{#if x.meal}<span>{#if kcalWords(plate, x.meal)}{upper(kcalWords(plate, x.meal, true))}<br />{/if}{#if fromWords(day, x.id)}{upper(fromWords(day, x.id))}{:else}{leftWords(x.meal.minutes)} to make{/if}</span>{/if}</span></button>
-    {#if x.meal}<Dish id={x.meal.id} look="now-dish" />{/if}
-    <div class="now-do duo-do"><button type="button" onclick={() => openLog(day, x.id)} aria-label="Log {lower(x.name)}" class="btn big">Log it</button><button type="button" onclick={() => openPicker(day, x.id)} aria-label="Swap {lower(x.name)}" class="btn big glass"><Icon name="swap" />Swap</button></div>
+    <button type="button" onclick={() => openItem(x, day)} aria-label="{x.name}, open it" class="now-top"><span class="now-words"><span class="at">{x.name}, {clock(x.at)}</span><b class="now-t">{titleOf(x)}</b>{#if x.meal}<span>{#if kcalWords(plate, x.meal)}{upper(kcalWords(plate, x.meal, true))}<br />{/if}{#if fromWords(day, x.id)}{upper(fromWords(day, x.id))}{:else}{leftWords(x.meal.minutes)} to make{/if}</span>{:else if x.out}<span>{#if outWords(day, x.id)}{upper(outWords(day, x.id))}<br />{/if}Log it with a name or a picture</span>{/if}</span></button>
+    {#if x.meal}<Dish id={x.meal.id} look="now-dish" />{:else if x.out}<OutPic look="now-dish" />{/if}
+    <div class="now-do duo-do"><button type="button" onclick={() => openLog(day, x.id)} aria-label="Log {lower(x.name)}" class="btn big">Log it</button><button type="button" onclick={() => x.out ? openOut(day, x.id) : openPicker(day, x.id)} aria-label="{x.out ? 'Change' : 'Swap'} {lower(x.name)}" class="btn big glass"><Icon name="swap" />{x.out ? 'Change' : 'Swap'}</button></div>
   </section>
 {/if}

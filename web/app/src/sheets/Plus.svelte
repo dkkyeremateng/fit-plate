@@ -11,9 +11,11 @@
   import { closeSheet } from '../core/ui.svelte';
   import { logged, myTimes, planned, ready } from '../core/meals.svelte';
   import { mealOf } from '../core/food.svelte';
+  import { isOut } from '../core/out.svelte';
   import { openTab, bring } from '../core/ui.svelte';
   import Dish from '../parts/Dish.svelte';
   import LogPic from '../parts/LogPic.svelte';
+  import OutPic from '../parts/OutPic.svelte';
   import Tock from '../parts/Tock.svelte';
   import { part, show } from '../us/whose.svelte';
   import { openLog } from './Log.svelte';
@@ -30,7 +32,7 @@
 
 {#if ready()}<section class="slab"><h3>A meal from today</h3>
   <div class="plus-meals">{#each myTimes() as t (t.id)}{const had = $derived(logged(day, t.id))}{const meal = $derived(mealOf(planned(day, t.id)?.meal_id))}
-    <button type="button" onclick={() => log(t.id)} class={['plus-meal', { done: had }]}>{#if had}<LogPic log={had} /><Tock log={had} />{:else}<Dish id={meal?.id} />{/if}<span class="b">{t.name}</span><span class="sm">{had ? had.skipped ? 'Skipped' : 'Logged' : meal?.short_name || 'Nothing planned'}</span></button>{/each}</div>
+    <button type="button" onclick={() => log(t.id)} class={['plus-meal', { done: had }]}>{#if had}<LogPic log={had} /><Tock log={had} />{:else if isOut(day, t.id)}<OutPic />{:else}<Dish id={meal?.id} />{/if}<span class="b">{t.name}</span><span class="sm">{had ? had.skipped ? 'Skipped' : 'Logged' : isOut(day, t.id) ? 'Eating out' : meal?.short_name || 'Nothing planned'}</span></button>{/each}</div>
   <GoRow name="Something else you had" about="Name it, and add a picture if you like" icon="camera" colour="var(--tang)" go={() => log(null)} /></section>{/if}
 {#if days}
   {#if !kg}<section class="slab"><h3>Weight</h3><WeighIn done={() => closeSheet('plus')} /></section>{/if}
