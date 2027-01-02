@@ -1,5 +1,5 @@
 // Meals: making them fit, logging, pictures, swapping, two people, and what is never shown.
-import { account, allMeals, back, expect, openRow, question, says, tab, tap, test } from '../fitplate.js';
+import { account, allMeals, back, expect, openRow, question, says, tab, tap, onPhone, test } from '../fitplate.js';
 
 const today = page => page.evaluate(() => new Date().toLocaleDateString('en-CA'));
 const plan = async who => (await who.api('GET', '/v1/meals')).weeks.flatMap(w => w.days);
@@ -116,6 +116,46 @@ test('a picture is kept without a connection, sent later, and seen on another ph
   await account(other);
   await tap(other, 'Sign out');
   await expect(other.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('a picture of your own is there as quickly as the ones in the app, without a connection too', async ({ ama, open }) => {
+  const page = await open(ama, { clock: false }); // about what is really drawn
+  const kept = () => page.evaluate(async () => (await (await caches.open('mine')).keys()).map(x => new URL(x.url)).map(x => x.pathname + x.search));
+  await onPhone(page);
+  await page.reload(); // from here on the worker passes on everything
+  await tab(page, 'Meals');
+  await page.getByRole('button', { name: 'Log lunch' }).click();
+  await page.getByRole('radio', { name: /^Something else/ }).click();
+  await page.getByLabel('What was it?').fill('Wedding jollof');
+  await sheet(page).locator('input[type=file]').setInputFiles(DOT);
+  await expect(sheet(page).getByAltText('What you had')).toBeVisible();
+  await tap(page, 'Save');
+  await expect.poll(async () => !!(await logs(ama))[0]?.photo).toBe(true);
+  const [{ id, photo }] = await logs(ama);
+  await expect.poll(kept).toEqual([`/v1/meals/logs/${id}/photo?v=${photo}`]);
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.locator('.photo img').first()).toBeVisible();
+  // Every time the page opens, it is there from the first frame.
+  for (let i = 0; i < 3; i++) {
+    const first = await page.evaluate(() => new Promise(done => {
+      document.querySelector('#tabs [data-tab="meals"]').click();
+      requestAnimationFrame(() => done([...document.querySelectorAll('.photo img')].map(img => img.complete && img.naturalWidth > 0)));
+    }));
+    expect(first.length).toBeGreaterThan(1); // in the week and in the day
+    expect(first).not.toContain(false);
+    await tab(page, 'Today');
+  }
+  await page.context().setOffline(false);
+  // It goes from the phone with the log, and when they sign out.
+  await ama.api('DELETE', `/v1/meals/logs/${id}`);
+  await page.reload();
+  await expect.poll(kept).toEqual([]);
+  await page.evaluate(async () => { await (await caches.open('mine')).put('/v1/meals/logs/x/photo?v=1', new Response('x')); });
+  await account(page);
+  await tap(page, 'Sign out');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => caches.has('mine'))).toBe(false);
 });
 
 for (const wide of [false, true]) test(`something else you had takes the place of the planned meal${wide ? ', on a computer' : ''}`, async ({ ama, open }) => {

@@ -14,4 +14,4 @@
   }
 </script>
 
-{#if photo && photo !== failed}<span class="dish photo {look}"><img src={photo} alt="" loading="lazy" onerror={() => { failed = photo; }} /></span>{:else if !id}<span class="dish none {look}"></span>{:else}<span class="dish {look}" {@attach watch}>{@html art}</span>{/if}
+{#if photo && photo !== failed}<span class="dish photo {look}"><img src={photo} alt="" decoding="sync" onerror={() => { failed = photo; }} /></span>{:else if !id}<span class="dish none {look}"></span>{:else}<span class="dish {look}" {@attach watch}>{@html art}</span>{/if}

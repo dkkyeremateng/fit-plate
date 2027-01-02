@@ -211,6 +211,7 @@ Phones pick up a new version the next time the app is opened with a connection, 
 made by `tools/pictures/make.py` and `compose.py` from the Open Exercises Dataset (CC BY 4.0, so keep the credit in Settings). A page shows the drawing first and the picture once it is on the phone.
 Nothing is downloaded when the phone is offline, saves data or is on 2G or 3G, or for 5 minutes after a picture took more than 6 seconds.
 Phones keep pictures apart from the app, so an update doesn't download them again.
+People's own pictures of meals, and the drawings of them, are kept on their phone too, until the log or the meal goes or they sign out (`web/app/src/core/mine.ts`).
 A new exercise needs a drawing, and a picture only if a good one exists.
 Stretches have `once: true`: the figure eases in and stays there, instead of starting again.
 In `moves.ts`, `main` lists the muscles a move is for (painted red) and `helps` the ones that help (orange). Keep them the same as in the picture.

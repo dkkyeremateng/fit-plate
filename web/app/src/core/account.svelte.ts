@@ -8,6 +8,7 @@ import { ask, closeAll, closeSheet, openSheet, toast, toTop, ui } from './ui.sve
 import { loadReminders, stopHere } from './reminders.svelte';
 import { stopTimers } from './workout.svelte';
 import { forgetFood } from './food.svelte';
+import { dropMine } from './mine';
 import { checking } from './review.svelte';
 import { dropPictures, isPicture, placeOf } from './photos';
 import { view } from './session.svelte';
@@ -99,7 +100,7 @@ function leavePhone() {
   forget();
   forgetFood();
   checking.now = null;
-  dropPictures(waiting).catch(error => console.warn('Pictures of meals may still be on this phone', error));
+  Promise.all([dropPictures(waiting), dropMine()]).catch(error => console.warn('Pictures of meals may still be on this phone', error));
   sub.signedOut = false;
   ui.tab = 'today';
   Object.assign(view, { label: null, again: false, setup: false });

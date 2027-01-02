@@ -6,7 +6,8 @@
   import { guideLost } from './core/follow.svelte';
   import { moves, stretches } from './core/pace.svelte';
   import { isBig, shopsFor } from './core/market.svelte';
-  import { ready } from './core/meals.svelte';
+  import { ownPictures, ready } from './core/meals.svelte';
+  import { holdPictures } from './core/mine';
   import { news, openPartner, unchosen } from './core/partner.svelte';
   import { exercises, versions } from './core/session.svelte';
   import { inSetup } from './core/setup.svelte';
@@ -58,6 +59,7 @@
   // The pictures of the next workout come ahead, so they are there without a connection too.
   const ahead = $derived(setup || late ? [] : [...exercises().flatMap(e => [e.id, ...versions(e).map(v => v.own.id)]).map(moveOf), ...moves().map(m => m.move), ...(data.me!.cool_down ? stretches().map(m => m.move) : [])]);
   $effect(() => { const list = ahead; untrack(() => list.forEach(move => wantSheet(move))); });
+  $effect(() => { if (!ready()) return; const list = ownPictures(); untrack(() => holdPictures(list).catch(error => console.warn('Your pictures are not kept on this phone', error))); });
   const TABS: [Tab, IconName, string][] = [['today', 'day', 'Today'], ['workout', 'train', 'Train'], ['recovery', 'recovery', 'Recovery']];
   const WHOSE = $derived([['us', 'Together'], ['me', 'Just me'], ['partner', shortName(them || '')]] as [Whose, string][]);
 </script>

@@ -10,4 +10,4 @@
   $effect(() => { readPictures(); });
 </script>
 
-{#if url && url !== failed}<span class="dish photo {look}"><img src={url} alt="" onerror={() => { failed = url; }} /></span>{:else if log.meal_id}<Dish id={log.meal_id} look={log.skipped ? `${look} gone` : look} />{:else}<span class="dish typed {look}"><Dish id="plain" /><Icon name="meals" /></span>{/if}
+{#if url && url !== failed}<span class="dish photo {look}"><img src={url} alt="" decoding="sync" onerror={() => { failed = url; }} /></span>{:else if log.meal_id}<Dish id={log.meal_id} look={log.skipped ? `${look} gone` : look} />{:else}<span class="dish typed {look}"><Dish id="plain" /><Icon name="meals" /></span>{/if}

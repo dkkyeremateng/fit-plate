@@ -1,6 +1,6 @@
 // Your meals: what is planned, what you had, and your eating hours. The API plans and sizes them, this only shows them.
 import { call, why } from './api';
-import { avoidOf, foodOf, hasArt, library, mealOf, nameOf, type Meal, type MealTime, type Size } from './food.svelte';
+import { avoidOf, foodOf, hasArt, library, mealOf, nameOf, ownThings, seenOf, type Meal, type MealTime, type Size } from './food.svelte';
 import { dropPicture, isPicture, keepPicture, pictureOf, placeOf } from './photos';
 import { newID } from './session.svelte';
 import { addDays, data, dayWords, niceDay, now, save, saveCopies, today, weekOf } from './store.svelte';
@@ -65,9 +65,10 @@ export const logTitle = (l: MealLog) => mealOf(l.meal_id)?.short_name || l.name;
 export const logWords = (l: MealLog) => l.skipped ? 'Skipped' : [l.amount === 'all' ? '' : AMOUNTS[l.amount][0], numbers() && l.kcal !== null ? `${l.estimated ? 'about ' : ''}${l.kcal} kcal` : '', l.with ? `with ${l.with}` : ''].filter(Boolean).join(', ').replace(/^(with|about)/, word => upper(word));
 
 const pictures = $state<Record<string, string>>({}); // of logs whose picture still waits on this phone
+const photoAt = (log: MealLog) => log.photo ? `/v1/meals/logs/${log.id}/photo?v=${log.photo}` : '';
 export function pictureUrl(log: MealLog) {
   if (data.mealPics[log.id] === 'remove') return '';
-  return pictures[log.id] || (log.photo ? `/v1/meals/logs/${log.id}/photo?v=${log.photo}` : '');
+  return pictures[log.id] || photoAt(log);
 }
 // What shows for a log: a drawing in the place of the picture, once there is one. Empty for the drawing the app has of a meal.
 export function seenUrl(log: MealLog) {
@@ -76,6 +77,8 @@ export function seenUrl(log: MealLog) {
   return log.drawing?.state === 'ready' ? `/v1/meals/logs/${log.id}/drawing?v=${log.drawing.tag}` : pictureUrl(log);
 }
 export const showsPhoto = (log: MealLog) => !log.skipped && !!pictureUrl(log) && seenUrl(log) === pictureUrl(log);
+// Every picture of your own that a page may show. The list of everything you logged fetches its older ones itself.
+export const ownPictures = () => [...[...logs, ...(data.meals?.had_before || [])].filter(l => !l.skipped && !data.mealPics[l.id]).map(l => { const url = seenUrl(l); return url.startsWith('blob:') ? photoAt(l) : url; }), ...ownThings().meals.map(x => seenOf(x.meal.id))].filter(Boolean);
 // What the API says about the picture of a log.
 export function setPicture(id: string, { photo, drawn, drawing }: Pictured) {
   for (const list of [data.meals?.logs || [], older.logs]) { const log = list.find(l => l.id === id); if (log) Object.assign(log, { photo, drawn, drawing }); }

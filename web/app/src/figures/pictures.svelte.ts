@@ -19,7 +19,7 @@ class Got { all = $state.raw<Record<string, HTMLImageElement>>({}); }
 const got = new Got(); // file -> its image, once loaded
 const asked = new Set<string>();  // waiting or loading
 let queue: { kind: Kind; file: string }[] = [], loading = 0, slowUntil = 0;
-const slow = () => {
+export const slow = () => {
   const c = (navigator as any).connection; // iPhones don't have this. There, only the time a picture takes counts
   return !navigator.onLine || Date.now() < slowUntil || !!c?.saveData || /2g|3g/.test(c?.effectiveType || '');
 };
