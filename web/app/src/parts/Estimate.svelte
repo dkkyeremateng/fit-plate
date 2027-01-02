@@ -1,6 +1,6 @@
 <script lang="ts">
   // What is on the picture of a meal, and how much. They change the amounts, and the figures of the log follow.
-  import { correct, estimate, findNames, looker, lookOn, lookUnasked, totals, type Look, type Totals } from '../core/estimates.svelte';
+  import { correct, estimate, findNames, hasValues, LABEL, looker, lookOn, lookUnasked, totals, type Look, type Totals } from '../core/estimates.svelte';
   import { lower } from '../core/words';
   import Icon from './Icon.svelte';
   import LookAsk from './LookAsk.svelte';
@@ -9,7 +9,7 @@
   // picture: the one they chose, or the one that was saved. add: takes a new one. filled: gets the figures. named: gets a name for it, when they typed none.
   let { look, name, has, picture, add, filled, named }: { look: Look; name: string; has: boolean; picture: () => Promise<Blob | null>; add: (event: Event & { currentTarget: HTMLInputElement }) => Promise<void>; filled: (figures: Totals) => void; named: (name: string) => void } = $props();
   let asking = $state(false), picker = $state<HTMLInputElement>(), box = $state<HTMLElement>();
-  const sum = $derived(totals(look));
+  const sum = $derived(totals(look)), packed = $derived(!!look.foods?.every(f => f.label));
   // Without one food we know, there is nothing to fill in.
   const fill = () => filled(totals(look) || { kcal: null, protein: null, carbs: null, fat: null });
   function go() {
@@ -39,12 +39,12 @@
   {:else if !look.foods}<NameIdeas naming={look.naming} {name} pick={call} words="The estimate is made for the name you choose, so check it first." />
     {#if !look.naming.busy}<button type="button" onclick={go} class="btn soft"><Icon name="camera" />{has ? 'Estimate from the picture' : 'Estimate from a picture'}</button>{#if !name.trim() && !look.naming.wrong}<p class="sm muted">Without a name above, you get one to check first.</p>{/if}{/if}
   {:else}
-    <div><p class="b">What is in your picture</p><p class="sm muted">Check each amount. They often come out too low, rice most of all.</p></div>
-    <ul class="rule">{#each look.foods as f, i (f)}{const counts = $derived(f.parts.length > 0)}
-      <li class="own-row"><span class="own-what"><span class="b">{f.name}</span>{#if !counts || f.left_out.length}<br /><span class="sm muted">{counts ? `Not counted: ${f.left_out.join(', ')}` : "Not counted, we don't have its food values"}</span>{/if}</span>
-        <span class="own-much"><NumInput whole bind:value={f.now} oninput={() => queueMicrotask(fill)} disabled={!!look.busy} aria-label="How much {lower(f.name)}, in grams" class="input" /><span class="sm muted">grams</span></span>
+    <div><p class="b">What is in your picture</p><p class="sm muted">{packed ? 'Check how much you had. For a big pack it is one portion.' : 'Check each amount. They often come out too low, rice most of all.'}</p></div>
+    <ul class="rule">{#each look.foods as f, i (f)}{const counts = $derived(hasValues(f)), unit = $derived(f.label?.unit === 'ml' ? 'ml' : 'grams')}
+      <li class="own-row"><span class="own-what"><span class="b">{f.name}</span>{#if f.label}<br /><span class="sm muted">{LABEL[f.label.from]}</span>{:else if !counts || f.left_out.length}<br /><span class="sm muted">{counts ? `Not counted: ${f.left_out.join(', ')}` : "Not counted, we don't have its food values"}</span>{/if}</span>
+        <span class="own-much"><NumInput whole bind:value={f.now} oninput={() => queueMicrotask(fill)} disabled={!!look.busy} aria-label="How much {lower(f.name)}, in {unit}" class="input" /><span class="sm muted">{unit}</span></span>
         <button type="button" onclick={() => drop(i)} disabled={!!look.busy} aria-label="Take out {lower(f.name)}" class="own-x"><Icon name="cross" /></button></li>{/each}</ul>
-    <p role="status" class="note info">{#if !sum}We don't know the food values of what is in your picture, so nothing is filled in. Type below what you know.{:else}About <b>{sum.kcal} kcal</b>, with {sum.protein} g of protein, {sum.carbs} g of carbs and {sum.fat} g of fat. It is an estimate, and it is filled in below.{/if}</p>
+    <p role="status" class="note info">{#if !sum}We don't know the food values of what is in your picture, so nothing is filled in. Type below what you know.{:else}About <b>{sum.kcal} kcal</b>, with {sum.protein} g of protein, {sum.carbs} g of carbs and {sum.fat} g of fat. {packed ? 'It' : 'It is an estimate, and it'} is filled in below.{/if}</p>
     <div class="stack" style="gap:8px"><label class="field-l">Is something different?<input bind:value={look.said} maxlength="300" autocomplete="off" placeholder="One and a half eggs, for example" onkeydown={event => { if (event.key === 'Enter') { event.preventDefault(); again(); } }} class="input" /></label>
       {#if look.questions.length}<div class="sm muted"><p>This would help most:</p><ul class="est-asks">{#each look.questions as q, i (i)}<li>{q}</li>{/each}</ul></div>{/if}
       <button type="button" onclick={again} disabled={!look.said.trim() || !!look.busy} class="btn quiet">{look.busy ? 'Working it out' : 'Work it out again'}</button></div>

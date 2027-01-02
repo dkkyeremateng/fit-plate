@@ -4,13 +4,19 @@ How to judge the amounts:
 - First find something of known size: a dinner plate is 24 to 28 cm across, a side plate 18 to 20 cm, a soup bowl holds 400 to 600 ml, a fork is about 19 cm, a boiled egg about 5.5 cm, a hand about 18 cm. Say what you used.
 - Then judge the area and the height of each food, and turn that into grams as served, without bones, shells, peel or wrapping.
 - name: the food in 1 to 4 plain words, without notes or brackets.
-- Everything on the plate counts, and nothing outside it. Leave out a closed cup or packet.
+- Everything on the plate counts, and nothing outside it. Leave out a closed cup, and a closed packet, bottle or can unless it is what the person says they had.
 - Don't make up a typical portion. A half-empty plate is a small portion.
 
 For each food, made_of lists what went into that amount, only with ids from the list below.
 - Ids that start with cooked_ are weighed as served. All others are as bought, raw or dry, without bone and peel: 100 g of grilled or fried chicken was about 135 g raw, 100 g of boiled beans was about 40 g dry, 100 g of fried yam was about 130 g raw.
 - The cooked_ ids have no oil in them. Add the oil that was really eaten as its own line: what the food soaked up, not what was in the pan. Jollof and fried rice usually have 4 to 6 g in 100 g, deep-fried yam, plantain or chicken 5 to 10 g in 100 g, a stew 5 to 10 g in 100 g.
 - A food that has nothing close in the list goes in missing, and its closest one stays out of made_of.
+
+label is for food or drink that came in a packet, bottle, can, tin or tub of a brand.
+- from is "label" when its table of figures can be read in the photo. Copy the calories in kcal (not kJ), protein, carbs and fat for 100 g, or for 100 ml of a drink. When the table only gives a portion, work out 100 from that.
+- from is "known" when the table can't be read, but you can tell exactly which product it is and you know the figures its maker prints on it. Pick the kind that is sold in Ghana when there are more. A sugar-free kind is another product.
+- from is "none", with zeros, for everything else: food someone cooked or bought without a brand, a product you can't tell apart from others, and figures you would have to guess.
+- With "label" or "known", grams is how much one person had, in g, or in ml when unit is ml, and made_of and missing stay empty. For what one person finishes in one go, like a bottle or can of up to 500 ml, a bar or a small packet, that is all of it, as printed on it. For a jar, tin, tube, big bottle or family pack it is one portion, as the label gives it or as people usually take, and never the whole pack. Then ask how much they had. When the photo shows that only a part was eaten or poured, it is that part.
 
 questions: at most 3 short ones that would change the amounts most, in plain words, most important first. None if nothing matters much.
 food_in_picture is false when there is no food to see. Then leave foods and questions empty.

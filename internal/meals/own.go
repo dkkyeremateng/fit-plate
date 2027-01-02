@@ -385,6 +385,12 @@ func (l *Library) CheckMeal(m *OwnMeal) (wrong []Wrong) {
 	return wrong
 }
 
+// OnLabel says if these could be the figures on a label, for 100 g or ml.
+func (v Values) OnLabel() bool {
+	r := Ready{Values: &v, Size: 100, Keep: Keeping{"cupboard", lasting}}
+	return len(r.check()) == 0
+}
+
 // check tidies what someone typed about something they buy ready, and lists what is wrong with it.
 func (r *Ready) check() (wrong []Wrong) {
 	check := func(ok bool, field, why string) {

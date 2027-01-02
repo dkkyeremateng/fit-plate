@@ -81,11 +81,33 @@ type Part struct {
 	Grams float64 `json:"grams"`
 }
 
-// Seen is one food on a plate. The figures are worked out from its parts with the values of the library, not by the service.
+// Label is what the maker of something in a packet or bottle prints on it, for 100 g or ml. It takes the place of the parts.
+type Label struct {
+	From    string  `json:"from"` // label: read in the picture. known: what the service knows about the product
+	Unit    string  `json:"unit"` // of the grams of the food, which are ml for a drink
+	Kcal    float64 `json:"kcal"`
+	Protein float64 `json:"protein_g"`
+	Carbs   float64 `json:"carbs_g"`
+	Fat     float64 `json:"fat_g"`
+}
+
+func (l Label) values() meals.Values {
+	return meals.Values{Kcal: l.Kcal, Protein: l.Protein, Fat: l.Fat, Carbs: l.Carbs}
+}
+
+// can says if this could be on a label.
+func (l Label) can() bool {
+	return slices.Contains(labelFrom[1:], l.From) && slices.Contains(labelUnits, l.Unit) && l.values().OnLabel()
+}
+
+var labelFrom, labelUnits = []string{"none", "label", "known"}, []string{"g", "ml"}
+
+// Seen is one food on a plate. The figures are worked out from its parts with the values of the library, not by the service. Only what has a label goes by that.
 type Seen struct {
 	Name    string   `json:"name"`
 	Grams   float64  `json:"grams"`
 	Parts   []Part   `json:"parts"`
+	Label   *Label   `json:"label,omitempty"`
 	LeftOut []string `json:"left_out"` // what is in it that the library has no values for, so the figures leave it out
 	Kcal    float64  `json:"kcal"`
 	Protein float64  `json:"protein_g"`
@@ -220,9 +242,10 @@ func ids[T any](all []T, id func(T) string) (out []string) {
 
 var estimateShape = sync.OnceValue(func() shape {
 	part := object(shape{"id": oneOf(ids(values(), func(v value) string { return v.id })), "grams": kind("number")})
+	label := object(shape{"from": oneOf(labelFrom), "unit": oneOf(labelUnits), "kcal": kind("number"), "protein_g": kind("number"), "carbs_g": kind("number"), "fat_g": kind("number")})
 	return object(shape{
 		"food_in_picture": kind("boolean"), "size_from": kind("string"), "questions": list(kind("string")),
-		"foods": list(object(shape{"name": kind("string"), "grams": kind("number"), "made_of": list(part), "missing": list(kind("string"))})),
+		"foods": list(object(shape{"name": kind("string"), "grams": kind("number"), "label": label, "made_of": list(part), "missing": list(kind("string"))})),
 	})
 })
 
@@ -255,6 +278,7 @@ type seenAnswer struct {
 			Grams float64 `json:"grams"`
 		} `json:"made_of"`
 		Missing []string `json:"missing"`
+		Label   Label    `json:"label"`
 	} `json:"foods"`
 	Questions []string `json:"questions"`
 }
@@ -279,10 +303,14 @@ func (r *Reader) Correct(ctx context.Context, name string, was []Seen, said stri
 		Grams   float64  `json:"grams"`
 		MadeOf  []part   `json:"made_of"`
 		Missing []string `json:"missing"`
+		Label   Label    `json:"label"`
 	}
 	foods := []food{}
 	for _, f := range was {
-		one := food{plain(f.Name), f.Grams, []part{}, []string{}}
+		one := food{plain(f.Name), f.Grams, []part{}, []string{}, Label{From: "none", Unit: "g"}}
+		if f.Label != nil {
+			one.Label = *f.Label
+		}
 		for _, p := range f.Parts {
 			one.MadeOf = append(one.MadeOf, part(p))
 		}
@@ -407,6 +435,9 @@ func (a seenAnswer) estimate() (Estimate, error) {
 	out := Estimate{[]Seen{}, tidyList(a.Questions, 3, 160)}
 	for _, f := range a.Foods[:min(len(a.Foods), mostFoods)] {
 		one := Seen{Name: cut(meals.Tidy(f.Name), 60), Grams: f.Grams, Parts: []Part{}, LeftOut: tidyList(f.Missing, 5, 60)}
+		if f.Label.can() {
+			one.Label = &f.Label
+		}
 		for _, p := range f.MadeOf[:min(len(f.MadeOf), mostParts)] {
 			one.Parts = append(one.Parts, Part{p.ID, p.Grams})
 		}
@@ -421,12 +452,19 @@ func (a seenAnswer) estimate() (Estimate, error) {
 	return out, nil
 }
 
-// Fill works out the figures of a food from its parts. It leaves out the ones that can't be, and says false when the food itself can't be.
+// Fill works out the figures of a food from its label or its parts. It leaves out the ones that can't be, and says false when the food itself can't be.
 func (f *Seen) Fill() bool {
 	if !(f.Grams > 0 && f.Grams <= mostGrams) {
 		return false
 	}
 	f.Grams, f.Kcal, f.Protein, f.Carbs, f.Fat = math.Max(math.Round(f.Grams), 1), 0, 0, 0, 0
+	if l := f.Label; l != nil {
+		if !l.can() {
+			return false
+		}
+		by := f.Grams / 100
+		f.Parts, f.LeftOut, f.Kcal, f.Protein, f.Carbs, f.Fat = []Part{}, []string{}, l.Kcal*by, l.Protein*by, l.Carbs*by, l.Fat*by
+	}
 	f.Parts = slices.DeleteFunc(f.Parts, func(p Part) bool {
 		v, ok := valueOf(p.Food)
 		if !ok || !(p.Grams > 0 && p.Grams <= mostGrams) {

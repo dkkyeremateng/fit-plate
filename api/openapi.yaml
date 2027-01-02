@@ -1772,7 +1772,7 @@ paths:
       summary: What is on a picture of a meal, and about how much
       description: |
         Only when the person taps for it. The picture and the name go to the `estimate_service` of `GET /v1/me`, and nothing is kept here. It can take 50 seconds, so wait for a minute.
-        The service names the foods and guesses the grams. The figures are worked out from the food values of the library. Show the grams to change first: when they change, the parts and figures change in the same proportion. Amounts from a picture are often too low, rice most of all.
+        The service names the foods and guesses the grams. The figures are worked out from the food values of the library, or from the label of something in a packet or bottle. Show the grams to change first: when they change, the parts and figures change in the same proportion. Amounts from a picture are often too low, rice most of all.
         Refused with `estimates_off` unless `estimate_with` is that service, with `figures_off` when `numbers` is false, with `too_many_estimates` after 20 in a day or when everyone together had enough for the month, and with `no_food` when there is none to see. Corrections and recipes count too.
       requestBody:
         required: true
@@ -3616,7 +3616,8 @@ components:
       additionalProperties: false
       properties:
         name: { type: string, maxLength: 60 }
-        grams: { type: number, description: As served. }
+        grams: { type: number, description: 'As served. Millilitres when its label is in `ml`.' }
+        label: { $ref: '#/components/schemas/SeenLabel' }
         parts:
           type: array
           maxItems: 20
@@ -3626,6 +3627,20 @@ components:
         protein_g: { type: number }
         carbs_g: { type: number }
         fat_g: { type: number }
+    SeenLabel:
+      type: object
+      description: |
+        Only for something from a packet, bottle or can. The figures are for 100 g or 100 ml, and the food then has no `parts`.
+        `label` was read in the picture. `known` is what the service knows about the product, so ask the person to check it with the label.
+      required: [from, unit, kcal, protein_g, carbs_g, fat_g]
+      additionalProperties: false
+      properties:
+        from: { type: string, enum: [label, known] }
+        unit: { type: string, enum: [g, ml] }
+        kcal: { type: number, minimum: 0, maximum: 900 }
+        protein_g: { type: number, minimum: 0, maximum: 100 }
+        carbs_g: { type: number, minimum: 0, maximum: 100 }
+        fat_g: { type: number, minimum: 0, maximum: 100 }
     Estimate:
       type: object
       required: [foods, questions]

@@ -2,7 +2,7 @@
 // The pages lie on top of each other, so a new food goes back to the meal it was for. Saving needs a connection.
 import { tick } from 'svelte';
 import { Failed, why } from '../core/api';
-import { describePlate, findNames, looker, lookOn, lookUnasked, lookWrong, newNaming, writeRecipe, type Naming } from '../core/estimates.svelte';
+import { describePlate, estimate, findNames, looker, lookOn, lookUnasked, lookWrong, newLook, newNaming, totals, writeRecipe, type Naming } from '../core/estimates.svelte';
 import { avoidOf, everyones, foodOf, library, lookOf, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type PartId, type Per, type PlatePart, type Size } from '../core/food.svelte';
 import { canChangePot, lowerDay } from '../core/cooking.svelte';
 import { basicOf } from '../core/market.svelte';
@@ -26,7 +26,7 @@ export interface MealDraft {
   picture?: Blob | null; url: string; // a new picture, or null to take it away
 }
 // values: what the label gives figures for. Everything it has in it is in `has`, as for a food.
-export interface ReadyDraft { values: 'hundred' | 'one' | 'none'; label: { kcal: Typed; protein: Typed; fat: Typed; carbs: Typed }; size: Typed; has: string[]; lasts: 'weeks' | 'days' }
+export interface ReadyDraft { values: 'hundred' | 'one' | 'none'; label: { kcal: Typed; protein: Typed; fat: Typed; carbs: Typed }; size: Typed; has: string[]; lasts: 'weeks' | 'days'; from?: '' | 'label' | 'known' | 'guess' }
 export interface FoodDraft {
   name: string; category: string; count: string; raw: string; has: string[]; values: 'like' | 'packet' | 'none'; like: string; packet: { kcal: Typed; protein: Typed; fat: Typed; carbs: Typed }; grams: Typed; keep: Keeping; every: number;
 }
@@ -288,6 +288,25 @@ export async function seePlate(p: MealPage) {
   } catch (error) { if (page() === p) wrong(p, 'plate', lookWrong(error)); } finally { p.seeing = ''; }
 }
 
+// What the label of something ready says, as far as the picture tells.
+export async function readLabel(p: MealPage) {
+  if (p.seeing === 'busy' || !p.d.url) return;
+  p.wrong = null;
+  if (!p.d.name.trim()) return wrong(p, 'name', 'Say what it is first.');
+  if (lookUnasked()) { p.seeing = 'ask'; return; }
+  p.seeing = 'busy';
+  try {
+    const look = newLook(), { url } = p.d;
+    const ok = await estimate(look, p.d.name.slice(0, 50), p.d.picture ? $state.snapshot(p.d.picture) as Blob : await pictureAt(url));
+    if (!own.pages.includes(p) || p.d.url !== url) return; // another picture by now
+    const one = look.foods?.find(f => f.label), all = totals(look), r = p.d.ready!;
+    if (!ok) return wrong(p, 'label', look.wrong);
+    if (one) Object.assign(r, { values: 'hundred', label: { kcal: one.label!.kcal, protein: one.label!.protein_g, fat: one.label!.fat_g, carbs: one.label!.carbs_g }, size: one.grams, from: one.label!.from });
+    else if (all) Object.assign(r, { values: 'one', label: all, size: null, from: 'guess' });
+    else wrong(p, 'label', "The picture doesn't tell what is in it. Type it from the label, or take a picture of the side with the figures.");
+  } catch { if (page() === p) wrong(p, 'label', "The picture couldn't be read. Add it again."); } finally { p.seeing = ''; }
+}
+
 export async function takeFood(p: MealPage, food: string) {
   p.d.foods.push({ food, amount: null });
   await tick();
@@ -321,6 +340,7 @@ export async function addPicture(p: MealPage, input: HTMLInputElement) {
     if (!own.pages.includes(p)) return; // closed while it was loading
     letGo(p);
     Object.assign(p.d, { picture, url: URL.createObjectURL(picture) });
+    if (p.d.ready) p.d.ready.from = '';
     if (p.photo) {
       if (p.photo.naming.given && p.d.name === p.photo.naming.given) p.d.name = ''; // that was the name of the picture before this one
       p.photo.naming = newNaming();
@@ -332,6 +352,7 @@ export async function addPicture(p: MealPage, input: HTMLInputElement) {
 export function dropPicture(p: MealPage) {
   letGo(p);
   Object.assign(p.d, { picture: photoOf(p.id) ? null : undefined, url: '' });
+  if (p.d.ready) p.d.ready.from = '';
 }
 export function mealBody(p: MealPage) {
   if (p.d.ready) return readyBody($state.snapshot(p.d) as MealDraft);

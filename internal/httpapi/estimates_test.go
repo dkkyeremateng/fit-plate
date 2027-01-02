@@ -143,6 +143,46 @@ func TestEstimates(t *testing.T) {
 	same(t, "nothing was sent for her", p.asked(), before)
 }
 
+// What is in a packet or bottle goes by its label, and the grams they change go with it.
+func TestEstimateByLabel(t *testing.T) {
+	a := newApp(t)
+	ama := a.add("Ama", "Africa/Accra")
+	p, photo := a.looks("gemini", 100), picture(t, 300)
+	const path = "/v1/meals/estimate"
+	ama.want(200, "PATCH", "/v1/me", obj{"estimate_with": "gemini"})
+	coke := obj{"from": "known", "unit": "ml", "kcal": 42, "protein_g": 0, "carbs_g": 10.6, "fat_g": 0}
+	bottle := func(label obj) obj {
+		return obj{"name": "Coca-Cola", "grams": 330, "missing": []string{"cola"}, "made_of": []obj{{"id": "sugar", "grams": 35}}, "label": label}
+	}
+	answer := func(foods ...obj) {
+		p.says(obj{"food_in_picture": true, "size_from": "the bottle", "questions": []string{}, "foods": foods})
+	}
+	answer(bottle(coke), obj{"name": "Boiled eggs", "grams": 100, "missing": []string{}, "made_of": []obj{{"id": "eggs", "grams": 100}}, "label": but(coke, obj{"from": "none"})})
+	got := ama.estimates(200, "", path, "Coke and eggs", photo)
+	same(t, "the bottle", []any{got.get("foods", 0, "kcal"), got.get("foods", 0, "carbs_g"), got.get("foods", 0, "label", "from"), len(got.get("foods", 0, "parts").([]any)), len(got.get("foods", 0, "left_out").([]any))}, []any{138.6, 35.0, "known", 0, 0})
+	if _, has := got.Body.(obj)["foods"].([]any)[1].(obj)["label"]; has {
+		t.Error("eggs have no label")
+	}
+
+	// Half of it, and back to the service in words.
+	foods := got.Body.(obj)["foods"].([]any)
+	foods[0].(obj)["grams"] = 165
+	ama.want(200, "POST", path+"/correct", obj{"name": "Coke and eggs", "foods": foods, "said": "three eggs"})
+	if s := p.got[1]; !strings.Contains(s, `\"grams\":165`) || !strings.Contains(s, `\"carbs_g\":10.6`) {
+		t.Error("the label wasn't sent along")
+	}
+	foods[0].(obj)["label"] = but(coke, obj{"carbs_g": 90})
+	ama.refused(422, "invalid", "POST", path+"/correct", obj{"name": "Coke", "foods": foods, "said": "three eggs"}, "foods")
+
+	// Figures that can't be on a label count for nothing.
+	for _, wrong := range []obj{{"kcal": 1800}, {"carbs_g": 101}, {"carbs_g": 80}, {"from": "a guess"}, {"unit": "oz"}} {
+		answer(bottle(but(coke, wrong)))
+		if got := ama.estimates(200, "", path, "Coke", photo); got.get("foods", 0, "kcal") != 140.0 {
+			t.Errorf("%v: %s", wrong, got.Raw)
+		}
+	}
+}
+
 func TestNameFromPicture(t *testing.T) {
 	a := newApp(t)
 	ama := a.add("Ama", "Africa/Accra")

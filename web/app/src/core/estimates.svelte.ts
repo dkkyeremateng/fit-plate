@@ -13,7 +13,9 @@ export const lookUnasked = () => !!looker() && !lookOn() && data.me!.estimate_wi
 export const setLooking = (on: boolean) => changeMe({ estimate_with: on ? data.me!.estimate_service : 'no' });
 export const lookWords = () => { const { name, days } = looker()!; return `When you ask for a name, a description, figures or a recipe, the picture, the name of the meal and what you type to correct it go to ${name}. Your name, the day and your own figures don't. ${name} says it keeps them for up to ${days} days to check for misuse, and doesn't train on them. Keep people and papers out of the picture.`; };
 
-export interface Food { name: string; grams: number; parts: { food: string; grams: number }[]; left_out: string[]; kcal: number; protein_g: number; carbs_g: number; fat_g: number }
+// label: what the maker prints on a packet or bottle, for 100 g or ml. Read in the picture, or known by the service.
+export interface Label { from: 'label' | 'known'; unit: 'g' | 'ml'; kcal: number; protein_g: number; carbs_g: number; fat_g: number }
+export interface Food { name: string; grams: number; label?: Label; parts: { food: string; grams: number }[]; left_out: string[]; kcal: number; protein_g: number; carbs_g: number; fat_g: number }
 export interface Look { foods: (Food & { now: number | null })[] | null; questions: string[]; said: string; busy: '' | 'look' | 'fix'; wrong: string; naming: Naming } // now: the grams they changed it to
 export interface Draft { suits: 'breakfast' | 'main' | 'snack'; serves: number; foods: { food: string; amount: number }[]; side: string; steps: string[]; minutes: number; missing: string[]; unsure: string[]; plate?: PlatePart[] }
 // What it could be called. given: the one that was filled in from these, to know if they typed another.
@@ -59,10 +61,12 @@ export const estimate = (look: Look, name: string, picture: Blob) => fill(look, 
 const asNow = ({ now, ...f }: Food & { now: number | null }): Food => { const by = (now || 0) / f.grams; return { ...f, grams: now || 0, parts: f.parts.map(p => ({ ...p, grams: p.grams * by })), kcal: f.kcal * by, protein_g: f.protein_g * by, carbs_g: f.carbs_g * by, fat_g: f.fat_g * by }; };
 const counted = (look: Look) => ($state.snapshot(look.foods) || []).map(asNow).filter(f => f.grams > 0);
 export const correct = (look: Look, name: string) => fill(look, 'fix', () => send('/v1/meals/estimate/correct', { name: name.trim(), foods: counted(look), said: look.said.trim() }));
+export const hasValues = (f: Food) => !!f.label || f.parts.length > 0;
+export const LABEL = { label: 'From the label in your picture', known: 'The usual figures for this product. Check them with the label' };
 export interface Totals { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null }
 // What the foods we know come to. Null when there are none of those, which isn't the same as nothing at all.
 export function totals(look: Look): Totals | null {
-  if (!counted(look).some(f => f.parts.length)) return null;
+  if (!counted(look).some(hasValues)) return null;
   const sum = (key: 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g') => counted(look).reduce((n, f) => n + f[key], 0);
   return { kcal: Math.min(5000, Math.round(sum('kcal') / 10) * 10), protein: Math.min(500, Math.round(sum('protein_g'))), carbs: Math.min(1000, Math.round(sum('carbs_g'))), fat: Math.min(500, Math.round(sum('fat_g'))) };
 }

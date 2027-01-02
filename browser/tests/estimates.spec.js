@@ -77,6 +77,59 @@ test('the figures come from the picture after they agree, and follow what they c
   await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ kcal: 410, estimated: false });
 });
 
+const COKE = { ...seen([]), questions: ['Did you drink the whole bottle?'], foods: [{ name: 'Coca-Cola', grams: 330, missing: [], made_of: [], label: { from: 'known', unit: 'ml', kcal: 42, protein_g: 0, carbs_g: 10.6, fat_g: 0 } }] };
+
+test('a bottle or a packet goes by its label', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama), kcal = sheet(page).getByLabel('Calories, if you know them');
+  server.painter.says = COKE;
+  await tab(page, 'Meals');
+  await lunch(page, 'Coca-Cola');
+  await picture(page);
+  await tap(page, 'Estimate from the picture');
+  await expect(sheet(page).getByText('The usual figures for this product. Check them with the label')).toBeVisible();
+  await expect(kcal).toHaveValue('140');
+  await expect(sheet(page).getByLabel('Carbs', { exact: true })).toHaveValue('35');
+  // Half the bottle.
+  await sheet(page).getByLabel('How much coca-cola, in ml').fill('165');
+  await expect(kcal).toHaveValue('70');
+  await tap(page, 'Save');
+  await expect.poll(async () => (await logs(ama))[0]).toMatchObject({ name: 'Coca-Cola', kcal: 70, carbs_g: 18, protein_g: 0 });
+});
+
+test('something ready gets its label from the picture, to check', async ({ ama, open, server }) => {
+  await agreed(ama);
+  const page = await open(ama), fill = sheet(page).getByRole('button', { name: 'Fill it in from the picture' });
+  Object.assign(server.painter, { says: { ...COKE, foods: [{ ...COKE.foods[0], label: { ...COKE.foods[0].label, from: 'label' } }] }, names: ['Coca-Cola'] });
+  await tab(page, 'Meals');
+  await tap(page, 'Your own meals and foods');
+  await tap(page, 'Add a meal');
+  await tap(page, 'Add something ready to eat or drink');
+  await expect(fill).toHaveCount(0);
+  await picture(page, 'What you buy');
+  await expect(sheet(page).getByLabel('What is it called?')).toHaveValue('Coca-Cola');
+  await fill.click();
+  await expect(sheet(page).getByText('From the label in your picture.')).toBeVisible();
+  await expect(sheet(page).getByLabel('Calories (kcal)')).toHaveValue('42');
+  await expect(sheet(page).getByLabel('Carbs (g)')).toHaveValue('10.6');
+  await expect(sheet(page).getByLabel(/^How much is in one/)).toHaveValue('330');
+  // Without a label there is an estimate for all of it, or nothing.
+  server.painter.says = seen([['Meat pie', 120, 'eggs']]);
+  await fill.click();
+  await expect(sheet(page).getByText(/^An estimate from your picture/)).toBeVisible();
+  await expect(sheet(page).getByRole('button', { name: 'For all of it' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet(page).getByLabel('Calories (kcal)')).toHaveValue('180');
+  server.painter.says = seen([['Crisps', 30, null]]);
+  await fill.click();
+  await expect(sheet(page).getByRole('alert')).toContainText("The picture doesn't tell what is in it.");
+  await expect(sheet(page).getByLabel('Calories (kcal)')).toHaveValue('180');
+  server.painter.says = COKE;
+  await fill.click();
+  await expect(sheet(page).getByText(/^The usual figures for this product/)).toBeVisible();
+  await tap(page, 'Save it');
+  await expect.poll(async () => (await ama.api('GET', '/v1/meals')).own.meals[0]?.typed.ready).toMatchObject({ size: 330, values: { kcal: 42, protein: 0, fat: 0, carbs: 10.6 } });
+});
+
 test('without a name they get some to choose from, before anything is estimated', async ({ ama, open, server }) => {
   await agreed(ama);
   const page = await open(ama), what = page.getByLabel('What was it?'), ideas = page.getByRole('radiogroup', { name: 'Which one is it' });
