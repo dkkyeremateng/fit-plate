@@ -838,7 +838,24 @@ export default (() => {
     } });
   }
 
+  // For what people buy ready and have no photo of: a bottle and a wrapped packet.
+  function boughtReady(k) {
+    plate(k);
+    const b = place(74, 97, 14, 1.02), at = list => list.map(b), pack = place(131, 104, 10, 1.05), on = list => list.map(pack);
+    k.piece(shape(at([[-7, -62], [7, -62], [8, -38], [20, -20], [21, 10], [20, 50], [12, 57], [-12, 57], [-20, 50], [-21, 10], [-20, -20], [-8, -38]])), { fill: k.lin('#8a4a1c #5b2b0d:.55 #3a1906', 0, 0, 1, 0), h: 3.4, w: 8, lo: .35, hi: .35, inner: () => {
+      k.fill(line(at([[-24, -8], [24, -8], [24, 30], [-24, 30]])) + 'Z', '#f4ead0'); k.fill(line(at([[-24, 1], [24, 1], [24, 15], [-24, 15]])) + 'Z', '#c98a1b');
+      k.stroke(line(at([[-14, -14], [-14, 46]])), '#fff', 3.4, .3);
+    } });
+    k.piece(corners(at([[-9, -68], [9, -68], [9, -56], [-9, -56]]), 2.4), { fill: k.lin('#f1c04a #c98a1b'), h: 2, w: 3, lo: .25, hi: .5 });
+    const teeth = (y, d) => Array.from({ length: 9 }, (_, i) => [-26 + i * 6.5, y + (i % 2 ? d : 0)]);
+    k.piece(line(on([...teeth(-36, -4), ...teeth(36, 4).reverse()])) + 'Z', { fill: k.lin('#3f8f63 #2c6c48:.6 #1f5136'), h: 3, w: 7, lo: .3, hi: .45, inner: () => {
+      k.stroke(line(on([[-28, -28], [28, -28]])) + line(on([[-28, 28], [28, 28]])), '#173f29', 1.4, .5);
+      k.fill(oval(...pack([0, 0]), 17), '#f4ead0'); k.fill(oval(...pack([0, 0]), 10), '#e0972f'); k.stroke(line(on([[-19, -24], [-19, 24]])), '#fff', 3, .25);
+    } });
+  }
+
   const DISHES = {
+    ready: boughtReady,
     kontomire_agushi(k) {
       const r = asanka(k);
       k.within(oval(X, Y, r), () => {

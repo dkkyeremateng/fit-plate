@@ -369,3 +369,65 @@ func TestInsteadLeavesWhatIsCooked(t *testing.T) {
 	same(t, "that is in the fridge", got.at("2026-03-04", "dinner"), old)
 	same(t, "the next pot is hers", got.at("2026-03-06", "dinner"), testID(1))
 }
+
+// What someone buys ready: a name, when they have it and its label. No pot, no steps.
+func TestBoughtReady(t *testing.T) {
+	a := newApp(t)
+	p, _ := a.paints("gemini", 10)
+	a.at("2026-03-04T12:00:00Z")
+	ama, kofi := a.add("Ama", "Africa/Accra"), a.add("Kofi", "Africa/Accra")
+	ama.want(200, "PUT", "/v1/meals/calories", obj{"kcal": 2000})
+	label := obj{"kcal": 42, "protein": 0, "fat": 0, "carbs": 10.6}
+	ready := obj{"values": label, "size": 330, "has": []string{}, "keep": obj{"place": "cupboard", "days": 28}}
+	malt := obj{"name": "Malt", "suits": "snack", "serves": 0, "foods": []obj{}, "steps": []string{}, "minutes": 0, "planned": false, "ready": ready}
+
+	got := ama.addMeal(1, malt)
+	meal := got.get("own", "meals", 0, "meal").(obj)
+	same(t, "the whole bottle", meal["base"].(obj)["kcal"], 139.0)
+	same(t, "ready", meal["ready"], true)
+	same(t, "only when chosen", meal["only_chosen"], true)
+	same(t, "one of it", got.get("sizes", testID(1), "plates", "snack", "amount"), 1.0)
+	same(t, "rounded as on every plate", got.get("sizes", testID(1), "plates", "snack", "kcal"), 140.0)
+	same(t, "what to buy", got.get("own", "meals", 0, "food", "name"), "Malt")
+	same(t, "what she typed", got.get("own", "meals", 0, "typed", "ready", "size"), 330.0)
+
+	// In her week it is on the list, as one bottle and not as half of one or two.
+	ama.want(200, "PUT", "/v1/meals/plan/2026-03-06/dinner", obj{"meal_id": testID(1)})
+	same(t, "one to buy", ama.market().row("week", testID(1))["amount"], 1.0)
+	ama.want(204, "PUT", logPath(3), but(ate("2026-03-04", nil, "Malt"), obj{"meal_id": testID(1), "kcal": 140}))
+
+	// It isn't an ingredient, and nobody draws it.
+	ama.refused(422, "invalid", "PUT", "/v1/kitchen/meals/"+testID(2), ourStew(in(testID(1), 1)), "foods")
+	ama.want(200, "PATCH", "/v1/me", obj{"draw_with": "gemini"})
+	if sent := ama.sendPhoto("/v1/kitchen/meals/"+testID(1)+"/photo", picture(t, 100)); sent.get("own", "meals", 0, "photo") == nil || sent.get("own", "meals", 0, "drawing") != nil || p.asked() != 0 {
+		t.Errorf("its photo: %v", sent.get("own", "meals", 0))
+	}
+	ama.refused(422, "invalid", "PUT", "/v1/kitchen/meals/"+testID(1)+"/request", nil, "steps")
+
+	// For all of it, or without a label.
+	same(t, "a pie", ama.addMeal(2, but(malt, obj{"name": "Meat pie", "ready": but(ready, obj{"size": nil, "has": []string{"beef"}, "values": obj{"kcal": 350, "protein": 9, "fat": 20, "carbs": 33}, "keep": obj{"place": "fridge", "days": 3}})})).get("own", "meals", 1, "meal", "base", "kcal"), 350.0)
+	same(t, "nobody knows", ama.addMeal(3, but(malt, obj{"name": "Sobolo", "ready": but(ready, obj{"values": nil})})).get("own", "meals", 2, "meal", "unknown", 0), testID(3))
+	for field, change := range map[string]obj{
+		"ready.values.kcal":  {"values": but(label, obj{"carbs": 60})},
+		"ready.values.carbs": {"values": but(label, obj{"carbs": 160})},
+		"ready.size":         {"size": 9000},
+		"ready.has":          {"has": []string{"stones"}},
+		"ready.keep":         {"keep": obj{"place": "roof", "days": 28}},
+	} {
+		ama.refused(422, "invalid", "PUT", "/v1/kitchen/meals/"+testID(4), but(malt, obj{"name": "Beer", "ready": but(ready, change)}), field)
+	}
+	ama.addMeal(4, but(malt, obj{"name": "Beer", "ready": but(ready, obj{"values": obj{"kcal": 42, "protein": 0.3, "fat": 0, "carbs": 3}, "size": 625})})) // alcohol has calories too
+	same(t, "nothing of hers", len(kofi.meals().ownIDs()), 0)
+
+	// A deleted one leaves nothing behind.
+	ama.tick("2026-03-02", testID(1), 1, "2026-03-04")
+	for n := 1; n <= 4; n++ {
+		ama.want(200, "DELETE", "/v1/kitchen/meals/"+testID(n), nil)
+	}
+	if left := a.find(testID(2), testID(4)); len(left) > 0 {
+		t.Errorf("still saved: %v", left)
+	}
+	if raw := string(ama.market().Raw); strings.Contains(raw, testID(1)) {
+		t.Errorf("still on the market: %s", raw)
+	}
+}

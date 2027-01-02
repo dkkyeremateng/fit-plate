@@ -206,6 +206,7 @@ export function realFast() {
     start: full > usual ? { date: next, from: full, name: `Start later ${when}`, about: `You would eat from ${clockWords(full)}, after a full ${fast} hours. Only that day.` } : null };
 }
 export const startLater = (start: { date: string; from: number | null }) => setMeals({ later_start: start.from === null ? null : { date: start.date, from: start.from } }, start.from === null ? 'You start at your usual time' : `You start at ${clockWords(start.from)}`);
+export const makeWords = (meal: Meal, end = '') => meal.ready ? 'ready to have' : leftWords(meal.minutes) + end;
 export const leftWords = (m: number) => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
 const USUAL: Record<string, number> = { breakfast: 450, snack_am: 630, lunch: 780, snack_pm: 960, dinner: 1140, snack_eve: 1230 };
 const usualAt = (t: MealTime) => USUAL[t.id] ?? (t.order < 10 ? 390 : t.order < 30 ? 690 : t.order < 50 ? 1050 : 1260);

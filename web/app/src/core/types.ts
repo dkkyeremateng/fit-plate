@@ -89,10 +89,12 @@ export interface TheirMeals { today: string; days: { date: string; meals: { time
 export interface TypedFood {
   name: string; category: string; count: string; raw?: string; has: string[]; like?: string; packet?: { kcal: number; protein: number; fat: number; carbs: number }; grams?: number; keep?: Keeping;
 }
-export interface TypedMeal { name: string; suits: Size; serves: number; foods: Amount[]; side?: string; steps: string[]; minutes: number; planned: boolean; look?: string; ahead?: number; from?: string; instead?: boolean; plate?: PlatePart[] } // from: the meal it started from. instead: and the app plans it where it would plan that one
+export interface TypedMeal { name: string; suits: Size; serves: number; foods: Amount[]; side?: string; steps: string[]; minutes: number; planned: boolean; look?: string; ahead?: number; from?: string; instead?: boolean; plate?: PlatePart[]; ready?: TypedReady } // from: the meal it started from. instead: and the app plans it where it would plan that one
+// Something nobody cooks. values: for 100 g or ml with a size, or else for all of it.
+export interface TypedReady { values?: { kcal: number; protein: number; fat: number; carbs: number }; size?: number; has: string[]; keep: Keeping }
 // The last time someone here asked to add it for everyone.
 export interface Asked { state: 'waiting' | 'added' | 'refused' | 'removed'; mine: boolean; asked_on: string; answered_on: string | null; reason: string | null }
-export interface Own { foods: { food: Food; typed: TypedFood; request?: Asked | null }[]; meals: { meal: Meal; typed: TypedMeal; photo: string | null; drawn?: boolean; drawing?: Pictured['drawing']; request?: Asked | null }[] }
+export interface Own { foods: { food: Food; typed: TypedFood; request?: Asked | null }[]; meals: { meal: Meal; food?: Food; typed: TypedMeal; photo: string | null; drawn?: boolean; drawing?: Pictured['drawing']; request?: Asked | null }[] }
 // For the people who check: what waits, the last answers, and what everyone has.
 export interface Alike { id: string; name: string }
 export interface CheckFood { food: Food; typed: TypedFood; alike: Alike[] }

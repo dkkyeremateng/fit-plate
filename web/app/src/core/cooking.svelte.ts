@@ -1,7 +1,7 @@
 // How often you cook, and the pots that feed more than one day. The API plans them, this only shows them.
 import type { Meal } from './food.svelte';
 import { change as changeMarket } from './market.svelte';
-import { change, dayName, leftWords, planned, send, shared } from './meals.svelte';
+import { change, dayName, makeWords, planned, send, shared } from './meals.svelte';
 import { addDays, data, today } from './store.svelte';
 import type { Pot, Use } from './types';
 import { ask } from './ui.svelte';
@@ -26,7 +26,7 @@ export function fromWords(day: string, time: string) {
   const from = potOf(day, time)?.uses.find(u => u.date === day && u.time_id === time)?.from;
   return from === 'fridge' ? 'from the fridge' : from === 'freezer' ? 'from the freezer' : '';
 }
-export const toMake = (meal: Meal, day: string, time: string) => fromWords(day, time) || leftWords(meal.minutes);
+export const toMake = (meal: Meal, day: string, time: string) => fromWords(day, time) || makeWords(meal);
 
 export const lowerDay = (day: string) => dayName(day).replace(/^(Today|Tomorrow|Next)/, w => w.toLowerCase());
 // "today", "tomorrow" or "on Monday".

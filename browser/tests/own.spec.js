@@ -444,3 +444,66 @@ test('every meal says which eating plans it suits, also their own, and the list 
   await meal(/^Chicken and cabbage/).click();
   await expect(suits.getByRole('listitem')).toHaveText(['Balanced']);
 });
+
+test('something bought ready: a name and a label, one of it in the day and on the market list, and nothing to cook', async ({ ama, open }) => {
+  const page = await open(ama);
+  await openOwn(page);
+  await tap(page, 'Add a meal');
+  await tap(page, 'Add something ready to eat or drink');
+  await expect(sheet(page).getByRole('heading', { name: 'Add something ready' })).toBeVisible();
+  await expect(sheet(page).getByLabel('Steps')).toHaveCount(0);
+  await tap(page, 'Save it');
+  await expect(sheet(page).getByRole('alert')).toContainText('Type all four figures');
+  for (const [label, n] of [['Calories (kcal)', 180], ['Protein (g)', 0], ['Fat (g)', 0], ['Carbs (g)', 10.6]]) await sheet(page).getByLabel(label).fill(String(n));
+  await expect(sheet(page).getByText(/figure in kJ/)).toBeVisible();
+  await sheet(page).getByLabel('Calories (kcal)').fill('42');
+  await tap(page, 'Save it');
+  await expect(sheet(page).getByRole('alert')).toContainText('Say how much is in one.');
+  await expect(sheet(page).getByLabel(/^How much is in one/)).toBeFocused();
+  await page.keyboard.type('330');
+  await expect(sheet(page).getByText('One has about 140 kcal, 0 g of protein, 35 g of carbs and 0 g of fat.')).toBeVisible();
+  await tap(page, 'Save it');
+  await expect(sheet(page).getByRole('alert')).toContainText('name');
+  await sheet(page).getByLabel('What is it called?').fill('Bottle of malt');
+  await tap(page, 'Save it');
+  await says(page, 'Meal added');
+  const row = sheet(page).getByRole('button', { name: /^Bottle of malt/ });
+  await expect(row).toContainText(/140 kcal.*ready to have/);
+  const { own: { meals: [{ meal }] } } = await meals(ama);
+
+  // It isn't a food to cook with, and no meal to start from.
+  await tap(page, 'Add a meal');
+  await sheet(page).getByLabel('Find a meal or a food').fill('malt');
+  await expect(sheet(page).getByRole('button', { name: /Bottle of malt/ })).toHaveCount(0);
+  await tap(page, 'Back');
+  await tap(page, 'Done');
+
+  // In the week it is one bottle, and the market knows.
+  const today = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
+  await ama.api('PUT', `/v1/meals/plan/${today}/dinner`, { meal_id: meal.id });
+  await page.waitForTimeout(100); // the page just closed goes back in the history first
+  await page.reload();
+  await tab(page, 'Meals');
+  await page.locator('.mrow-main').filter({ hasText: 'Bottle of malt' }).first().click();
+  await expect(sheet(page).getByText('One for you. There is nothing to cook.')).toBeVisible();
+  for (const name of ['Cook', 'Plate', 'Change the ingredients']) await expect(sheet(page).getByRole('button', { name, exact: true })).toHaveCount(0);
+  await closeAll(page);
+
+  // And one more, as something extra.
+  await tap(page, 'Log something else');
+  await sheet(page).getByLabel('A meal from the list').selectOption('Bottle of malt');
+  await sheet(page).getByRole('button', { name: /^Save/ }).click();
+  await expect.poll(async () => (await meals(ama)).logs?.map(l => [l.meal_id, l.kcal, l.carbs_g])).toEqual([[meal.id, 140, 35]]);
+
+  await tab(page, 'Market');
+  await expect(page.getByText('Bottle of malt').first()).toBeVisible();
+  await page.getByText('Bottle of malt').first().scrollIntoViewIfNeeded();
+
+  // Changing it starts from what was typed.
+  await openOwn(page);
+  await sheet(page).getByRole('button', { name: /^Bottle of malt/ }).click();
+  await expect(sheet(page).getByLabel(/^How much is in one/)).toHaveValue('330');
+  await tap(page, "I don't know");
+  await tap(page, 'Save changes');
+  await expect(sheet(page).getByRole('button', { name: /^Bottle of malt/ })).not.toContainText('kcal');
+});

@@ -176,6 +176,9 @@ type Plate struct {
 func plateOf(m Meal, p EatingPlan, amount float64) Plate {
 	side, base := p.sideFor(m), m.Base()
 	out := Plate{MealID: m.ID, Amount: amount, Scale: amount, step: 0.5}
+	if m.Ready {
+		out.step = 1
+	}
 	one, all := base, base.by(amount)
 	if side != nil {
 		out.Side, out.Scale, out.step = side.ID, 1, 0.25
@@ -188,6 +191,9 @@ func plateOf(m Meal, p EatingPlan, amount float64) Plate {
 }
 
 func leastOf(m Meal) float64 {
+	if m.Ready {
+		return 1
+	}
 	if m.Side == "" {
 		return 0.5
 	}
@@ -212,6 +218,9 @@ func (p EatingPlan) leastCarbs(m Meal) float64 { return float64(plateOf(m, p, le
 func (e Eater) PlateFor(m Meal, t Time) Plate { return e.plateFor(m, t, Combine(e.Plans)) }
 
 func (e Eater) plateFor(m Meal, t Time, p EatingPlan) Plate {
+	if m.Ready { // nobody has one and a half bottles to fill their plate
+		return plateOf(m, p, 1)
+	}
 	side, base := p.sideFor(m), m.Base()
 	one, fixed, step, most := base, Nutrition{}, 0.5, 2.0
 	if side != nil {

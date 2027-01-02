@@ -41,6 +41,8 @@ It asks people to see a clinician after losing over 1 kg a week twice running, o
 
 **Recipes from a picture.** The same service can write a draft of someone's own meal. They check it before they save it, the app doesn't put it in their weeks unless they say so, and it goes to everyone only after the usual review. No cook has checked what it writes.
 
+**Bought ready.** A bottle, a packet or a pie has a name and the figures of its label, and no ingredients, steps or minutes. Everyone has one: the app never gives half a bottle or two to fill a plate. In a week it goes on the market list under the same ID as the meal. Without a label it has no figures. The app plans it only when someone turns that on, and it is for one kitchen, so nobody can ask to add it for everyone.
+
 **What is on the plate.** The app's own meals say in words what fills each part of the plate. People can write that for their own meals too, or ask for it from the photo and correct it. How much of the plate a part takes is what the eye sees, not its weight. The amounts next to the words are worked out from the recipe: meat as about 74% of its raw weight, and dry beans as about two and a half times as many cups when cooked. Those two are rules of thumb for a cook to check.
 
 **One plate for two.** For a meal that was typed in, someone can enter the whole plate and say which part was theirs: a third, half or two thirds. That part goes in their day. The rest is filled in for their partner, who can change it before saving. It is off until someone turns it on, and the server sends no figures to a partner with a yes to the health question or with hidden calories.

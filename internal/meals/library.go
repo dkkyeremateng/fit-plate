@@ -46,6 +46,7 @@ type Food struct {
 	Own        bool   `json:"own,omitempty"`     // a kitchen added it
 	Shared     bool   `json:"shared,omitempty"`  // someone added it, and it was checked for everyone
 	Like       string `json:"like,omitempty"`    // for those: the food of ours it is most like, for its drawing
+	Ready      bool   `json:"ready,omitempty"`   // a meal that is bought ready, so it doesn't go in a pot
 	animal     bool   // someone said there is meat or fish in it
 }
 
@@ -154,6 +155,7 @@ type Meal struct {
 	Unknown     []string    `json:"unknown,omitempty"` // foods in it that nobody knows the food values of, so its figures leave them out
 	Own         bool        `json:"own,omitempty"`     // a kitchen added it
 	Shared      bool        `json:"shared,omitempty"`  // someone added it, and it was checked for everyone
+	Ready       bool        `json:"ready,omitempty"`   // bought ready: nobody cooks it, and everyone has one
 	Look        string      `json:"look,omitempty"`    // for those: the meal of ours whose drawing it has
 
 	// Worked out from what is in it.
@@ -237,6 +239,7 @@ func CanAvoid(id string) bool {
 const (
 	Proteins = "Proteins"
 	Basics   = "Basics"
+	DryGoods = "Dry Goods & Oils"
 )
 
 // Nutrition is kcal, and grams of protein, fat and carbs.

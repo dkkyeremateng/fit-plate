@@ -13,6 +13,7 @@ export interface Food {
   raw?: 'fish' | 'shellfish' | 'chicken' | 'meat'; freezes?: boolean; chilled?: boolean; dry?: boolean; bulk?: { size: number; unit: string };
   usual_weeks?: number; limit?: { pack_g: number; day_g: number };
   per?: Per; spoon?: { unit: [string, string]; per: Per }; unknown?: boolean; own?: boolean;
+  ready?: boolean; // a meal that is bought ready, so not for a pot
   shared?: boolean; like?: string; // someone added it, and it was checked for everyone
 }
 export interface Pinch { food: string; much: string } // a kitchen basic the steps use. Not in recipes kept from before they said so
@@ -22,7 +23,7 @@ export interface Side { id: string; name: string; title: string; short: string; 
 export interface Avoid { id: string; name: string; words: string; foods: string[]; note?: string }
 export interface Meal {
   id: string; name: string; short_name: string; suits: Size[]; side: string; minutes: number; oil: string; tip: string; veg: string; protein: string;
-  only_chosen?: boolean; ingredients: Amount[]; steps: string[]; own?: boolean; basics?: Pinch[];
+  only_chosen?: boolean; ready?: boolean; ingredients: Amount[]; steps: string[]; own?: boolean; basics?: Pinch[];
   shared?: boolean; look?: string; // someone added it, and it was checked for everyone. look: the meal of ours whose drawing it has
   ahead?: number; freezes?: boolean; side_ahead?: boolean; // days it lasts in the fridge with the day it is cooked, if it can be frozen, and if its side cooks with it
   plate?: PlatePart[]; // for a meal someone added: what is on the plate, in words
@@ -54,7 +55,7 @@ const own = $derived(data.meals?.own || none);
 export const ownThings = () => own;
 // Your own version of something takes the place of the one everyone has.
 function mine<T extends { id: string }>(list: T[], others: T[]) { const ids = new Set(list.map(x => x.id)); return [...list, ...others.filter(x => !ids.has(x.id))]; }
-const all = $derived.by((): Library | null => kept.all && (own.foods.length || own.meals.length) ? { ...kept.all, foods: mine(own.foods.map(x => x.food), kept.all.foods), meals: mine(own.meals.map(x => x.meal), kept.all.meals) } : kept.all);
+const all = $derived.by((): Library | null => kept.all && (own.foods.length || own.meals.length) ? { ...kept.all, foods: mine([...own.foods.map(x => x.food), ...own.meals.flatMap(x => x.food || [])], kept.all.foods), meals: mine(own.meals.map(x => x.meal), kept.all.meals) } : kept.all);
 const byId = <T extends { id: string }>(list?: T[]) => new Map((list || []).map(x => [x.id, x]));
 const meals = $derived(byId(all?.meals)), sides = $derived(byId(kept.all?.sides)), foods = $derived(byId(all?.foods)), avoids = $derived(byId(kept.all?.avoid));
 export const mealOf = (id: string | null | undefined) => id ? meals.get(id) : undefined;
@@ -102,7 +103,7 @@ export function lookFor(foods: Amount[], side = '') {
   const [best] = (kept.all?.meals || []).filter(m => !m.shared).map((m): [string, number] => [m.id, score(m)]).sort((a, b) => b[1] - a[1]);
   return best && best[1] >= 0.4 ? best[0] : 'plain';
 }
-const looks = $derived(new Map([...(kept.all?.meals || []).filter(m => m.shared).map((m): [string, string] => [m.id, m.look || lookFor(m.ingredients, m.side)]), ...own.meals.map(({ meal, typed }): [string, string] => [meal.id, typed.look || lookFor(typed.foods, typed.side)])]));
+const looks = $derived(new Map([...(kept.all?.meals || []).filter(m => m.shared).map((m): [string, string] => [m.id, m.look || lookFor(m.ingredients, m.side)]), ...own.meals.map(({ meal, typed }): [string, string] => [meal.id, typed.ready ? 'ready' : typed.look || lookFor(typed.foods, typed.side)])]));
 export const lookOf = (id: string) => looks.get(id) || id;
 export const dishArt = (id: string) => art.dish?.(lookOf(id)) || '';
 export function photoOf(id: string | null | undefined) {
@@ -118,9 +119,11 @@ export function seenOf(id: string | null | undefined) {
 export const hasArt = (id: string | null | undefined) => { const meal = mealOf(id); return !!meal && !meal.own && lookOf(meal.id) !== 'plain'; };
 // A food that someone added: a food we know in its name, or the one it is most like. Otherwise a bag.
 const BAG = '<path d="M24 26h32l4 38H20z" fill="#D9B98C"/><path d="M24 26h32l1 9H23z" fill="#B98F5C"/><path d="M33 31v-6a7 7 0 0 1 14 0v6" fill="none" stroke="#7A5A33" stroke-width="3" stroke-linecap="round"/>';
+const BOTTLE = '<path d="M35 12h10v13c0 5 7 8 7 16v22a5 5 0 0 1-5 5H33a5 5 0 0 1-5-5V41c0-8 7-11 7-16z" fill="#8FB79B"/><path d="M28 42h24v15H28z" fill="#F6EFD9"/><path d="M34 9h12v6H34z" fill="#C8553D"/>';
 function artOf(id: string) {
   const food = foodOf(id), like = food?.like || own.foods.find(x => x.food.id === id)?.typed.like;
   if (!food) return '';
+  if (food.ready) return BOTTLE;
   const name = ` ${food.name.toLowerCase().replace(/[^\p{L}]+/gu, ' ')} `, found = Object.keys(art.food).filter(key => name.includes(` ${key.replaceAll('_', ' ')} `)).sort((a, b) => b.length - a.length)[0];
   return art.food[found || like || ''] || BAG;
 }

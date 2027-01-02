@@ -183,7 +183,7 @@ func (s *Store) RemoveOwnMeal(ctx context.Context, userID, today, id string) (*T
 			}
 		}
 		return dropOwn(ctx, tx, t.Kitchen, id, "meal")
-	}, nil, nil)
+	}, nil, func(m *market.Market) { m.Forget(id) }) // something they bought ready was on the list itself
 }
 
 // changeOwn changes what a kitchen added, then its plan and its market list, all in one go. After sees the kitchen with the change in it.

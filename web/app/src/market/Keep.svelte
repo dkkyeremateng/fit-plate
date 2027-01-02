@@ -28,7 +28,7 @@
     {#if food.raw && now.place === 'fridge'}<p class="sm muted">2 days is the most for raw fish and meat in the fridge. They can make you ill before they smell or look bad.</p>{/if}</div>
   <p class="keep-say" role="status">{buys(food, now.days, now.place)}{now.waits ? ' You already have some, so this starts at your next shop.' : ''}</p>
   {#if now.own}<button type="button" onclick={() => change('DELETE', `/keeps/${food.id}`)} disabled={changing.busy} class="btn quiet">Go back to our suggestion</button>{/if}
-  {#if food.own}<button type="button" onclick={() => openOwn('food', food.id)} class="btn quiet">Change this food</button>{/if}
+  {#if food.own}<button type="button" onclick={() => openOwn(food.ready ? 'meal' : 'food', food.id)} class="btn quiet">{food.ready ? 'Change what you typed' : 'Change this food'}</button>{/if}
   <button type="button" onclick={() => seeFood(null)} class="btn quiet">{keeping.fromAll ? 'Back to all foods' : 'See all foods'}</button>
 {:else}
   <p class="muted">These times are a guide. Change any that are different in your kitchen, and your lists follow.{both}</p>

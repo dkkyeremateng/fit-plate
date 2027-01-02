@@ -32,7 +32,7 @@
   const kinds = (x: MealDraft) => x.foods.map(f => f.food).sort().join(), remind = $derived(!!d.steps && kinds(d) !== kinds(JSON.parse(p.was))); // other foods in it now
   const ours = $derived((everyones()?.meals || []).filter(m => !m.shared));
   const words = $derived(typed.toLowerCase().split(/\s+/).filter(Boolean)), name = $derived(typed.trim().replace(/\s+/g, ' '));
-  const hits = $derived(words.length ? (check ? everyones() : library())!.foods.filter(f => words.every(w => f.name.toLowerCase().includes(w)) && !d.foods.some(x => x.food === f.id)).slice(0, 6) : []);
+  const hits = $derived(words.length ? (check ? everyones() : library())!.foods.filter(f => !f.ready && words.every(w => f.name.toLowerCase().includes(w)) && !d.foods.some(x => x.food === f.id)).slice(0, 6) : []);
   const kept = $derived(check ? undefined : ownThings().meals.find(x => x.meal.id === p.id));
   const unitOf = (id: string) => potUnit(foodOf(id))?.[1] || '';
   async function more() { p.brief = false; await tick(); const el = document.querySelector<HTMLElement>('#own [data-field="steps"]'); el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: 'center' }); }

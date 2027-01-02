@@ -3409,6 +3409,7 @@ components:
             per: { $ref: '#/components/schemas/Per' }
         unknown: { type: boolean, description: Nobody knows its food values. }
         own: { type: boolean, description: Your kitchen added it. }
+        ready: { type: boolean, description: 'A meal that is bought `ready`. Don''t offer it for a pot.' }
         shared: { type: boolean, description: 'Someone added it, and it was checked for everyone.' }
         like: { type: string, description: 'For a `shared` food: the food in the app it is most like, for its drawing.' }
     Food:
@@ -3509,6 +3510,7 @@ components:
         steps: { type: array, items: { type: string } }
         unknown: { type: array, items: { type: string }, description: 'Foods in it whose values nobody knows. The figures leave them out, so they are too low. Don''t show them.' }
         own: { type: boolean, description: Your kitchen added it. }
+        ready: { type: boolean, description: 'Bought ready. It has no steps or minutes, and everyone has one.' }
         shared: { type: boolean, description: 'Someone added it, and it was checked for everyone.' }
         look: { type: string, description: 'For a `shared` meal: the meal in the app whose drawing it has.' }
         base: { $ref: '#/components/schemas/Figures' }
@@ -3834,6 +3836,7 @@ components:
                 type: object
                 required: [meal, typed, photo, drawn, drawing, request]
                 properties:
+                  food: { allOf: [{ $ref: '#/components/schemas/LibraryFood' }], description: 'Only for something bought `ready`: what goes on the market list for it, with the same ID as the meal. Put it with the foods.' }
                   meal: { $ref: '#/components/schemas/Meal' }
                   typed: { $ref: '#/components/schemas/OwnMeal' }
                   photo: { type: string, nullable: true, description: Changes with every new picture. }
@@ -3943,18 +3946,41 @@ components:
         part: { type: string, enum: [starch, protein, veg] }
         words: { type: string, minLength: 2, maxLength: 120 }
         quarters: { type: integer, minimum: 0, maximum: 4, description: 'How many quarters of the plate it takes up. Left out or 0: not said. Together at most 4.' }
+    Ready:
+      type: object
+      description: 'For something nobody cooks, like a bottle of malt or a meat pie. Everyone has one, whatever their calories are. Of the rest of the meal only `name`, `suits` and `planned` count then. It is never drawn, and it can''t be added for everyone.'
+      required: [has, keep]
+      properties:
+        values:
+          type: object
+          description: 'What the label says: for 100 g or ml when there is a `size`, or else for all of it. Left out, the food values aren''t known.'
+          required: [kcal, protein, fat, carbs]
+          properties:
+            kcal: { type: number, minimum: 0, maximum: 9000, description: 'Up to 900 for 100 g or ml.' }
+            protein: { type: number, minimum: 0, maximum: 1000 }
+            fat: { type: number, minimum: 0, maximum: 1000 }
+            carbs: { type: number, minimum: 0, maximum: 1000 }
+        size: { type: number, minimum: 1, maximum: 5000, description: How many g or ml are in one. }
+        has: { type: array, maxItems: 40, items: { type: string }, description: 'The foods to avoid that are in it, as in OwnFood.' }
+        keep:
+          type: object
+          required: [place, days]
+          properties:
+            place: { type: string, enum: [cupboard, fridge] }
+            days: { type: integer, enum: [3, 28], description: 28 in the cupboard or 3 in the fridge. }
     OwnMeal:
       type: object
       description: A meal as someone types it.
       required: [name, suits, serves, foods, steps, minutes, planned]
       properties:
+        ready: { $ref: '#/components/schemas/Ready' }
         name: { type: string, minLength: 2, maxLength: 50 }
         suits: { $ref: '#/components/schemas/MealSize' }
-        serves: { type: integer, minimum: 1, maximum: 50 }
-        foods: { type: array, minItems: 1, maxItems: 40, items: { $ref: '#/components/schemas/FoodAmount' }, description: 'What goes in the pot for that many people. Something with a `spoon` is counted by the spoon.' }
+        serves: { type: integer, minimum: 0, maximum: 50, description: 'From 1, unless it is `ready`.' }
+        foods: { type: array, maxItems: 40, items: { $ref: '#/components/schemas/FoodAmount' }, description: 'What goes in the pot for that many people, at least one unless it is `ready`. Something with a `spoon` is counted by the spoon.' }
         side: { type: string, description: 'What everyone takes their own amount of. Not in `foods`, and not one that cooks in the pot.' }
         steps: { type: array, maxItems: 40, items: { type: string }, description: 'Up to 3,000 letters together.' }
-        minutes: { type: integer, minimum: 1, maximum: 1440 }
+        minutes: { type: integer, minimum: 0, maximum: 1440, description: 'From 1, unless it is `ready`.' }
         planned: { type: boolean, description: The app may put it in their weeks. It never does that while some food values aren't known. }
         look: { type: string, description: The meal in the library whose drawing it has. }
         plate: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PlatePart' }, description: 'What is on a plate of it, each part once. Left out, it stays as it was. An empty list takes it away.' }

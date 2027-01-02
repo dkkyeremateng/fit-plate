@@ -2,7 +2,7 @@
 // The pages lie on top of each other, so a new food goes back to the meal it was for. Saving needs a connection.
 import { tick } from 'svelte';
 import { Failed, why } from '../core/api';
-import { describePlate, findNames, lookOn, lookUnasked, lookWrong, newNaming, writeRecipe, type Naming } from '../core/estimates.svelte';
+import { describePlate, findNames, looker, lookOn, lookUnasked, lookWrong, newNaming, writeRecipe, type Naming } from '../core/estimates.svelte';
 import { avoidOf, everyones, foodOf, library, lookOf, mealOf, ownThings, photoOf, sideOf, visiting, type Amount, type Food, type Keeping, type Meal, type PartId, type Per, type PlatePart, type Size } from '../core/food.svelte';
 import { canChangePot, lowerDay } from '../core/cooking.svelte';
 import { basicOf } from '../core/market.svelte';
@@ -10,7 +10,7 @@ import { canSwap, change, changing, everyLog, fullName, logged, myTimes, numbers
 import { pictureAt, shrink } from '../core/photos';
 import { newID } from '../core/session.svelte';
 import { data, niceDay, save, today } from '../core/store.svelte';
-import type { Alike, Asked, CheckFood, MealLog, TypedFood, TypedMeal } from '../core/types';
+import type { Alike, Asked, CheckFood, MealLog, TypedFood, TypedMeal, TypedReady } from '../core/types';
 import { ask, closeSheet, nameSheet, openSheet, openTab, toast, ui } from '../core/ui.svelte';
 import { wide } from '../core/wide.svelte';
 import { listWords, lower, upper } from '../core/words';
@@ -22,8 +22,11 @@ export interface MealDraft {
   name: string; suits: Size; serves: Typed; foods: { food: string; amount: Typed }[]; side: string; steps: string; minutes: Typed; planned: boolean; look: string; ahead: number;
   from: string; instead: boolean; // the meal it started from, and if it takes its place
   plate: Record<PartId, { words: string; quarters: number }>; // what is on it, in words
+  ready?: ReadyDraft; // they buy it ready, so of the rest only the name, when they have it, `planned` and the picture count
   picture?: Blob | null; url: string; // a new picture, or null to take it away
 }
+// values: what the label gives figures for. Everything it has in it is in `has`, as for a food.
+export interface ReadyDraft { values: 'hundred' | 'one' | 'none'; label: { kcal: Typed; protein: Typed; fat: Typed; carbs: Typed }; size: Typed; has: string[]; lasts: 'weeks' | 'days' }
 export interface FoodDraft {
   name: string; category: string; count: string; raw: string; has: string[]; values: 'like' | 'packet' | 'none'; like: string; packet: { kcal: Typed; protein: Typed; fat: Typed; carbs: Typed }; grams: Typed; keep: Keeping; every: number;
 }
@@ -55,8 +58,13 @@ export const PARTS: [PartId, string, string][] = [['starch', 'Starch', 'Fried ya
 const plateFrom = (said: PlatePart[] = []) => Object.fromEntries(PARTS.map(([id]) => { const { words = '', quarters = 0 } = said.find(x => x.part === id) || {}; return [id, { words, quarters }]; })) as MealDraft['plate'];
 export function draftMeal(id: string | null, old: TypedMeal | undefined = ownThings().meals.find(x => x.meal.id === id)?.typed): MealDraft {
   if (!old) return { name: '', suits: 'main', serves: 2, foods: [], side: '', steps: '', minutes: null, planned: true, look: '', ahead: 0, from: '', instead: false, plate: plateFrom(), url: '' };
-  const { name, suits, serves, foods, side = '', steps, minutes, planned, look = '', ahead = 0, from = '', instead = false, plate } = $state.snapshot(old);
-  return { name, suits, serves, foods, side, steps: steps.join('\n'), minutes, planned, look, ahead, from, instead, plate: plateFrom(plate), url: photoOf(id) };
+  const { name, suits, serves, foods, side = '', steps, minutes, planned, look = '', ahead = 0, from = '', instead = false, plate, ready } = $state.snapshot(old);
+  return { ...(ready && { ready: draftReady(ready) }), name, suits, serves, foods, side, steps: steps.join('\n'), minutes, planned, look, ahead, from, instead, plate: plateFrom(plate), url: photoOf(id) };
+}
+const noLabel = { kcal: null, protein: null, fat: null, carbs: null };
+function draftReady(old?: TypedReady): ReadyDraft {
+  if (!old) return { values: numbers() ? 'hundred' : 'none', label: noLabel, size: null, has: [], lasts: 'weeks' };
+  return { values: !old.values ? 'none' : old.size ? 'hundred' : 'one', label: old.values || noLabel, size: old.size || null, has: old.has, lasts: old.keep.days > 7 ? 'weeks' : 'days' };
 }
 export function draftFood(id: string | null, name: string, typed: TypedFood | undefined = ownThings().foods.find(x => x.food.id === id)?.typed): FoodDraft {
   const old = $state.snapshot(typed), blank = { kcal: null, protein: null, fat: null, carbs: null };
@@ -74,6 +82,7 @@ function titleOf(p: Page) {
   if (p.kind === 'start') return 'Add a meal';
   if (p.kind === 'review') return 'Meals and foods to check';
   if (p.kind === 'reason') return p.about.check!.request ? "Don't add it" : 'Take it out';
+  if (p.kind === 'meal' && p.d.ready) return p.isNew ? 'Add something ready' : 'Change your meal';
   if (p.kind === 'meal' && (p.copied || p.brief && !p.isNew)) return 'Change the ingredients';
   return p.check ? `${p.check.request || p.check.meal ? 'Check' : 'Change'} this ${p.kind}` : `${p.isNew ? 'Add a' : 'Change your'} ${p.kind}`;
 }
@@ -106,6 +115,7 @@ export function goTo(p: Page, focus?: string) {
 export const goMeal = (id: string | null) => goTo(id ? mealPage(id) : { kind: 'start', top: 0 });
 export const goBlank = () => goTo(mealPage(null));
 export const goPhoto = () => goTo({ ...mealPage(null), photo: { busy: false, asking: false, naming: newNaming() } });
+export const goReady = () => { const d = { ...draftMeal(null), suits: 'snack' as Size, planned: false, ready: draftReady() }; goTo({ ...mealPage(null, d), ...(looker() && { photo: { busy: false, asking: false, naming: newNaming() } }) }); };
 export const goFood = (id: string | null) => goTo(foodPage(id));
 export const newFood = (typed: string) => goTo(foodPage(null, upper(typed.trim().replace(/\s+/g, ' ').slice(0, 40))), '#own-name');
 
@@ -324,14 +334,36 @@ export function dropPicture(p: MealPage) {
   Object.assign(p.d, { picture: photoOf(p.id) ? null : undefined, url: '' });
 }
 export function mealBody(p: MealPage) {
+  if (p.d.ready) return readyBody($state.snapshot(p.d) as MealDraft);
   const d = $state.snapshot(p.d) as MealDraft, steps = d.steps.split('\n').map(s => s.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
   const plate: PlatePart[] = PARTS.map(([part]) => ({ part, words: d.plate[part].words.trim(), ...(d.plate[part].quarters && { quarters: d.plate[part].quarters }) })).filter(x => x.words);
   return { name: d.name, suits: d.suits, serves: Math.round(d.serves || 0), foods: d.foods.map(f => ({ food: f.food, amount: f.amount || 0 })), ...(d.side && { side: d.side }), steps, minutes: Math.round(d.minutes || 0), planned: d.planned, ...(d.look && { look: d.look }), ...(d.ahead && d.suits === 'main' && { ahead: d.ahead }), ...(d.from && { from: d.from, ...(d.instead && { instead: true }) }), plate };
+}
+function readyBody({ name, suits, planned, ready }: MealDraft) {
+  const { values, label, size, has, lasts } = ready!;
+  return { name, suits, serves: 0, foods: [], steps: [], minutes: 0, planned, ready: {
+    ...(values !== 'none' && { values: label }), ...(values === 'hundred' && { size: size || 0 }), has, keep: lasts === 'weeks' ? { place: 'cupboard', days: 28 } : { place: 'fridge', days: 3 }
+  } };
+}
+// What is missing of the label. The API checks the rest.
+function unlabelled({ values, label, size }: ReadyDraft): [string, string] | undefined {
+  if (values === 'none') return;
+  const blank = Object.entries(label).find(([, n]) => !Number.isFinite(n))?.[0];
+  if (blank) return [`ready.values.${blank}`, `Type all four figures. If the label leaves one out, choose "I don't know".`];
+  if (values === 'hundred' && !((size || 0) > 0)) return ['ready.size', 'Say how much is in one. It is on the label too, like 330 ml.'];
+}
+// What one of it has.
+export function inOne({ values, label, size }: ReadyDraft) {
+  const by = values === 'one' ? 1 : (size || 0) / 100;
+  if (values === 'none' || !(by > 0) || Object.values(label).some(n => !Number.isFinite(n))) return null;
+  return { kcal: Math.round(label.kcal! * by / 10) * 10, protein: Math.round(label.protein! * by), fat: Math.round(label.fat! * by), carbs: Math.round(label.carbs! * by) };
 }
 // An amount that is missing is said next to its food.
 export function mealSpot(p: MealPage, field: string) { const low = p.d.foods.findIndex(f => !((f.amount || 0) > 0)); return field === 'foods' && low >= 0 ? `a${low}` : field; }
 export async function saveMeal(p: MealPage) {
   if (changing.busy) return;
+  const blank = p.d.ready && unlabelled(p.d.ready);
+  if (blank) return wrong(p, ...blank);
   if (!await put(p, mealBody(p), field => mealSpot(p, field))) return;
   if (p.d.picture !== undefined) {
     try { await send(p.d.picture ? 'PUT' : 'DELETE', `/v1/kitchen/meals/${p.id}/photo`, p.d.picture || undefined); } catch (error) {

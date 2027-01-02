@@ -35,6 +35,7 @@ type ownMealReply struct {
 	Drawn bool           `json:"drawn"`
 	Draw  *store.Drawing `json:"drawing"`
 	Ask   *askReply      `json:"request"`
+	Food  *meals.Food    `json:"food,omitempty"` // what goes on the market list for something they buy ready
 }
 
 func replyOwn(u store.User, t *store.Table) ownReply {
@@ -46,7 +47,11 @@ func replyOwn(u store.User, t *store.Table) ownReply {
 	for _, typed := range t.Own.Meals {
 		m, _ := t.Library.Find(typed.ID)
 		p := t.Photos[typed.ID]
-		out.Meals = append(out.Meals, ownMealReply{replyMeal(m), typed, orNil(p.Tag), p.Drawn, p.Drawing, replyAsk(u, t, typed.ID)})
+		one := ownMealReply{replyMeal(m), typed, orNil(p.Tag), p.Drawn, p.Drawing, replyAsk(u, t, typed.ID), nil}
+		if f, ok := t.Library.FindFood(typed.ID); ok && m.Ready {
+			one.Food = &f
+		}
+		out.Meals = append(out.Meals, one)
 	}
 	return out
 }
@@ -179,6 +184,9 @@ func (s *server) setOwnPhoto(w http.ResponseWriter, r *http.Request, u store.Use
 			return nil, notFound("Save the meal before its picture.")
 		} else if err != nil {
 			return nil, err
+		}
+		if m, _ := t.OwnMeal(id); m.Ready != nil {
+			return t, nil // a bottle isn't a plate of food, so it keeps its photo
 		}
 		err = s.drawNew(r, u, func(ask store.DrawAsk) (started bool, err error) {
 			now, started, err := s.store.DrawOwn(r.Context(), u.ID, today, id, ask)

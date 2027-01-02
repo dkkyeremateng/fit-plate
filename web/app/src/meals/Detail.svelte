@@ -3,7 +3,7 @@
   // `under`: the plate and the recipe alone, below what Had says about it. `size`: of the plate they had.
   import { count, fromWords, lastFrom, lowerDay, onThe, potOf, potSize, sideInPot } from '../core/cooking.svelte';
   import { amountOf, foodOf, mealOf, potUnit, sideOf, withUnit, type Size } from '../core/food.svelte';
-  import { canSwap, dayName, extrasOn, fullName, kitchenTimes, leftWords, logged, logTitle, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, planNames, showsPhoto, plateFor, timeWords, unknownIn } from '../core/meals.svelte';
+  import { canSwap, dayName, extrasOn, fullName, kitchenTimes, logged, logTitle, makeWords, mealHours, misfitWords, myTimes, numbers, pictureUrl, planned, planNames, showsPhoto, plateFor, timeWords, unknownIn } from '../core/meals.svelte';
   import { carbLimit, outWords, partnerHas } from '../core/out.svelte';
   import { data, today } from '../core/store.svelte';
   import type { Dished } from '../core/types';
@@ -79,7 +79,7 @@
 {:else}
   {#if !under}<section class="meal-top">{#if photo && photo !== failed}<img src={photo} alt="Your picture of {log!.name}" onerror={() => { failed = photo; }} class="log-photo" />{:else if log?.photo && !other && !log.skipped}<LogPic {log} look="huge" />{:else}<Dish id={meal.id} look="huge" />{/if}
     <div class="mt-words">{#if day}<p class="at">{dayName(day)}, {lower(slot!.name)}{mine ? '' : ` for ${name}`}{other ? '' : timeWords(log)}</p>{/if}<h2>{fullName(meal, first.plate.side)}</h2>
-      <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal on your plate,{' '}{/if}{#if from}{from}{:else}{leftWords(meal.minutes)} to make{/if}</p></div>
+      <p>{#if known && mine}<b class="fig">{mine.kcal}</b> kcal{meal.ready ? '' : ' on your plate'},{' '}{/if}{#if from}{from}{:else}{#if known && mine}{makeWords(meal, ' to make')}{:else}{upper(makeWords(meal, ' to make'))}{/if}{/if}</p></div>
     {#if out}<div><button type="button" onclick={() => { see = 'had'; }} class="btn glass">Back to your meal out</button></div>{:else if day && (canLog || canSwap(day))}<div class={{ pair: canLog && canSwap(day) }}>{#if canLog}<button type="button" onclick={() => openLog(day, time)} class="btn">{log ? 'Edit log' : 'Log it'}</button>{/if}{#if canSwap(day)}<button type="button" onclick={() => openPicker(day, time)} class="btn glass"><Icon name="swap" />Swap meal</button>{/if}</div>{/if}
   </section>{/if}
   {#if log?.skipped}<p class="note info">You skipped this meal, so nothing from it is counted.</p>{/if}
@@ -87,7 +87,8 @@
   {#if problem && !under && (mine || !day)}<p class="note">{misfitWords(problem)}</p>{/if}
   <section class="meal-in">
     {#if log && !other && !log.skipped}<LogDraw {log} />{/if}
-    {#if under}{:else if known && mine}<Macros plate={mine} />{:else if numbers() && unknown}<p class="note">We don't know the food values of {unknown}, so this meal shows no calories or protein. If you know them, tap "Change this meal" and then the food.</p>{/if}
+    {#if under}{:else if known && mine}<Macros plate={mine} />{:else if numbers() && unknown}<p class="note">We don't know the food values of {unknown}, so this meal shows no calories or protein. If you know them, tap "Change this meal"{meal.ready ? '' : ' and then the food'}.</p>{/if}
+    {#if meal.ready}<p>{day ? `One for ${ours ? 'each of you' : mine ? 'you' : name}. ` : ''}There is nothing to cook.</p>{:else}
     <Choice label="View" options={[['plate', 'Plate'], ['cook', 'Cook']]} value={picked.view} pick={v => { picked.view = v; }} />
     {#if theirs}<p class="note info">{day ? 'After this, the' : 'The'} app plans <b>{theirs.short_name}</b> instead of this one.</p>{/if}
     {#if picked.view === 'plate'}
@@ -122,6 +123,7 @@
         {#if chilled}<li>In the fridge: what you eat by {lowerDay(chilled)}.</li>{/if}
         {#if frozen}<li>In the freezer: {plural(frozen, 'meal')}, each in its own box.</li>{/if}
         {#if hasFood('lettuce', 'cucumber', 'avocado')}<li>Cut the salad when you eat. It doesn't keep.</li>{/if}</ul></div>{/if}
+    {/if}
     {/if}
     {#if !under}<Suits {meal} />{/if}
     {#if meal.tip}<p class="note info"><b>Tip:</b> {meal.tip}</p>{/if}
