@@ -93,7 +93,9 @@ func (s *Service) Draw(ctx context.Context, photo []byte, name string) ([]byte, 
 }
 
 // plain leaves nothing in a name that could look like the end of it.
-func plain(name string) string {
+func plain(name string) string { return plainUpTo(name, 120) }
+
+func plainUpTo(name string, most int) string {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || strings.ContainsRune("\"“”<>{}[]`\\", r) {
 			return ' '
@@ -101,8 +103,8 @@ func plain(name string) string {
 		return r
 	}, name)
 	name = strings.Join(strings.Fields(name), " ")
-	if all := []rune(name); len(all) > 120 {
-		name = string(all[:120])
+	if all := []rune(name); len(all) > most {
+		name = string(all[:most])
 	}
 	return name
 }

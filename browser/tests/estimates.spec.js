@@ -54,14 +54,16 @@ test('the figures come from the picture after they agree, and follow what they c
   await tap(page, 'Take out cassava crisps');
   await expect(sheet(page).getByText('Cassava crisps')).toHaveCount(0);
   // In words.
-  await expect(sheet(page).getByText('How many eggs were there?')).toBeVisible();
+  await expect(sheet(page).getByRole('button', { name: 'Work it out again' })).toBeDisabled();
+  await sheet(page).getByLabel('How many eggs were there?').fill('one, a big one');
   server.painter.says = seen([['Boiled egg', 50, 'eggs'], ['Boiled rice', 200, 'cooked_rice']]);
-  await sheet(page).getByLabel('Is something different?').fill('Only one egg');
+  await sheet(page).getByLabel('Is anything else different?').fill('Only one egg');
   await tap(page, 'Work it out again');
   await expect.poll(async () => Number(await kcal.inputValue())).toBeLessThan(before);
   const again = server.painter.got[1];
   expect(again.input.filter(x => x.type === 'image').length).toBe(0);
-  expect(JSON.stringify(again.input)).toContain('Only one egg');
+  expect(JSON.stringify(again.input)).toContain('Question: How many eggs were there? Answer: one, a big one. Only one egg');
+  await expect(sheet(page).getByLabel('Is something different?')).toHaveValue(''); // no questions left
   expect(JSON.stringify(again.input)).not.toContain('crisps');
 
   const last = Number(await kcal.inputValue());

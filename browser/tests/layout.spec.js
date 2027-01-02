@@ -222,7 +222,7 @@ test.describe('from a picture', () => {
       await expect(page.getByText('What is in your picture')).toBeVisible();
       await fits('what is in it');
       await page.getByText('What is in your picture').evaluate(el => el.scrollIntoView());
-      await page.getByLabel('Is something different?').evaluate(el => el.scrollIntoView());
+      await page.getByLabel('Is anything else different?').evaluate(el => el.scrollIntoView());
       await tap(page, 'Save');
       await page.locator(width < 1100 ? '.mrow.done .mrow-main' : '.b-col.today .b-cell.done .b-main').click();
       await expect(page.getByText('These figures are an estimate from your picture.')).toBeVisible();

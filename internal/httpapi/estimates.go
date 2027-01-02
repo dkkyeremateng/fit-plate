@@ -153,8 +153,8 @@ func (s *server) correctEstimate(w http.ResponseWriter, r *http.Request, u store
 	if err != nil {
 		return err
 	}
-	if in.Said = meals.Tidy(in.Said); in.Said == "" || utf8.RuneCountInString(in.Said) > 300 {
-		return invalid(fieldError{"said", "Say what is different, in 1 to 300 letters."})
+	if in.Said = meals.Tidy(in.Said); in.Said == "" || utf8.RuneCountInString(in.Said) > draw.MostSaid {
+		return invalid(fieldError{"said", "Say what is different, in 1 to 1,200 letters."})
 	}
 	if len(in.Foods) < 1 || len(in.Foods) > 20 {
 		return invalid(fieldError{"foods", "Send the 1 to 20 foods of the estimate."})

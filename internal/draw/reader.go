@@ -41,6 +41,9 @@ const (
 	NamesForALook    = 2 // names and the words for a plate cost about a third, so there can be this many for each of the above
 )
 
+// MostSaid is how many letters someone can send about an estimate: answers to three questions, and what else is different.
+const MostSaid = 1200
+
 // LookPatience is how long someone waits for an answer. Most take about 10 seconds.
 const LookPatience = 50 * time.Second
 
@@ -324,7 +327,7 @@ func (r *Reader) Correct(ctx context.Context, name string, was []Seen, said stri
 		return Estimate{}, err
 	}
 	var a seenAnswer
-	words := fmt.Sprintf("There is no photo this time. They call the meal %q. This is what you said about it: %s\nThe person corrects it: %q\nChange only what that changes and keep the rest as it is. food_in_picture stays true.", plain(name), raw, plain(said))
+	words := fmt.Sprintf("There is no photo this time. They call the meal %q. This is what you said about it: %s\nThe person corrects it: %q\nChange only what that changes and keep the rest as it is. food_in_picture stays true.", plain(name), raw, plainUpTo(said, MostSaid))
 	if err := r.ask(ctx, "correction", estimateSystem(), estimateShape(), words, nil, "low", &a); err != nil {
 		return Estimate{}, err
 	}

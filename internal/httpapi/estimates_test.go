@@ -119,12 +119,13 @@ func TestEstimates(t *testing.T) {
 	foods := got.Body.(obj)["foods"].([]any)
 	foods[0].(obj)["grams"] = 50
 	p.says(obj{"food_in_picture": true, "size_from": "", "questions": []string{}, "foods": []obj{{"name": "Boiled egg", "grams": 75, "missing": []string{}, "made_of": []obj{{"id": "eggs", "grams": 75}}}}})
-	fixed := ama.want(200, "POST", fix, obj{"name": "Eggs and rice", "foods": foods, "said": "one and a half eggs"})
+	fixed := ama.want(200, "POST", fix, obj{"name": "Eggs and rice", "foods": foods, "said": strings.Repeat("Question: How many eggs? ", 20) + "Answer: one and a half eggs"})
 	same(t, "one and a half", fixed.get("foods", 0, "kcal"), 112.5)
 	if s := p.got[1]; strings.Contains(s, "image/jpeg") || !strings.Contains(s, "one and a half eggs") || !strings.Contains(s, `\"grams\":50`) {
 		t.Error("the correction was sent in another way:", s[len(s)-900:])
 	}
 	ama.refused(422, "invalid", "POST", fix, obj{"name": "Eggs", "foods": foods, "said": " "}, "said")
+	ama.refused(422, "invalid", "POST", fix, obj{"name": "Eggs", "foods": foods, "said": strings.Repeat("egg ", 301)}, "said")
 	ama.refused(422, "invalid", "POST", fix, obj{"name": "Eggs", "foods": []any{}, "said": "no eggs"}, "foods")
 
 	// No food, an answer that can't be read, and a service that is down.

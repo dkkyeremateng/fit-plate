@@ -1,6 +1,6 @@
 <script lang="ts">
   // What is on the picture of a meal, and how much. They change the amounts, and the figures of the log follow.
-  import { correct, estimate, findNames, hasValues, LABEL, looker, lookOn, lookUnasked, totals, type Look, type Totals } from '../core/estimates.svelte';
+  import { correct, estimate, findNames, hasValues, LABEL, looker, lookOn, lookUnasked, saidOf, totals, type Look, type Totals } from '../core/estimates.svelte';
   import { lower } from '../core/words';
   import Icon from './Icon.svelte';
   import LookAsk from './LookAsk.svelte';
@@ -33,7 +33,8 @@
   function call(x: string) { look.naming.given = x; named(x); }
   function choose(x: string) { call(x); run(); }
   async function chosen(event: Event & { currentTarget: HTMLInputElement }) { await add(event); if (has) run(); }
-  async function again() { const mine = look; if (mine.said.trim() && await correct(mine, name) && mine === look) fill(); }
+  async function again() { const mine = look; if (saidOf(mine) && await correct(mine, name) && mine === look) fill(); }
+  const enter = (event: KeyboardEvent) => { if (event.key === 'Enter') { event.preventDefault(); again(); } };
   function drop(i: number) { look.foods!.splice(i, 1); fill(); if (!look.foods!.length) look.foods = null; }
 </script>
 
@@ -52,8 +53,9 @@
         <span class="own-much in"><NumInput whole bind:value={f.now} oninput={() => queueMicrotask(fill)} disabled={!!look.busy} aria-label="How much {lower(f.name)}, in {unit}" class="input" /><span class="muted" aria-hidden="true">{unit === 'ml' ? 'ml' : 'g'}</span></span>
         <button type="button" onclick={() => drop(i)} disabled={!!look.busy} aria-label="Take out {lower(f.name)}" class="own-x"><Icon name="cross" /></button></li>{/each}</ul>
     <p role="status" class="note info">{#if !sum}We don't know the food values of what is in your picture, so nothing is filled in. Type below what you know.{:else}About <b>{sum.kcal} kcal</b>, with {sum.protein} g of protein, {sum.carbs} g of carbs and {sum.fat} g of fat. {packed ? 'It' : 'It is an estimate, and it'} is filled in below.{/if}</p>
-    <div class="stack" style="gap:8px"><label class="field-l">Is something different?<input bind:value={look.said} maxlength="300" autocomplete="off" placeholder="One and a half eggs, for example" onkeydown={event => { if (event.key === 'Enter') { event.preventDefault(); again(); } }} class="input" /></label>
-      {#if look.questions.length}<div class="sm muted"><p>This would help most:</p><ul class="est-asks">{#each look.questions as q, i (i)}<li>{q}</li>{/each}</ul></div>{/if}
-      <button type="button" onclick={again} disabled={!look.said.trim() || !!look.busy} class="btn quiet">{look.busy ? 'Working it out' : 'Work it out again'}</button></div>
+    <div class="stack" style="gap:12px">{#if look.questions.length}<div><p class="b">{look.questions.length === 1 ? 'This answer would help' : 'These answers would help'}</p><p class="sm muted">Answer what you know, or skip it.</p></div>
+      {#each look.questions as q, i (i)}<label class="field-l">{q}<input bind:value={look.answers[i]} maxlength="100" autocomplete="off" disabled={!!look.busy} onkeydown={enter} class="input" /></label>{/each}{/if}
+      <label class="field-l">{look.questions.length ? 'Is anything else different?' : 'Is something different?'}<input bind:value={look.said} maxlength="300" autocomplete="off" placeholder={packed ? 'I shared it, for example' : 'One and a half eggs, for example'} disabled={!!look.busy} onkeydown={enter} class="input" /></label>
+      <button type="button" onclick={again} disabled={!saidOf(look) || !!look.busy} class="btn quiet">{look.busy ? 'Working it out' : 'Work it out again'}</button></div>
   {/if}
   {#if look.wrong}<p role="alert" class="err">{look.wrong}</p>{/if}</div>{/if}
