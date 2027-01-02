@@ -96,6 +96,7 @@ func New(st *store.Store, opt Options) http.Handler {
 	mine("GET /v1/training/plan", s.getPlan)
 	mine("PUT /v1/training/plan", s.usePlan)
 	mine("DELETE /v1/training/plan", s.dropPlan)
+	mine("PUT /v1/training/plan/days", s.setTrainingDays)
 	mine("POST /v1/training/plan/check", s.checkPlan)
 	mine("POST /v1/training/plan/drafts", s.draftPlan)
 	mine("POST /v1/training/plan/keep", s.keepPlan)

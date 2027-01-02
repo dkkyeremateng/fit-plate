@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { DAY_NAMES } from '../core/progress.svelte';
-  import { kitchenTime, myReminders, remind, remindDay, reminders, remindTest, remindTime, trouble } from '../core/reminders.svelte';
+  import { dayNames } from '../core/days.svelte';
+  import { openPlan } from '../core/plan.svelte';
+  import { kitchenTime, myReminders, remind, reminders, remindTest, remindTime, trouble } from '../core/reminders.svelte';
   import SwitchRow from '../parts/SwitchRow.svelte';
   const mine = $derived(myReminders()), no = $derived(mine ? trouble() : ''), train = $derived(!!mine?.this_device && !no), cook = $derived(!!mine?.kitchen_here && !no);
 </script>
@@ -8,9 +9,9 @@
 {#if !mine}<p class="muted">{reminders.offline ? 'Connect to the internet to see your reminders.' : 'Getting your reminders…'}</p>
 {:else if no}<p class="muted">{no}</p>
 {:else}
-  <section class="slab"><SwitchRow name="Remind me on workout days" about={train ? '' : 'A notification on this phone, on the days you choose'} on={train} toggle={() => remind('workouts', !train)} />
+  <section class="slab"><SwitchRow name="Remind me on workout days" about={train ? '' : 'A notification on this phone, on the days you train'} on={train} toggle={() => remind('workouts', !train)} />
     {#if train}
-      <div role="group" aria-label="Days to remind you" class="seg week-days">{#each DAY_NAMES as name, i (name)}<button type="button" onclick={() => remindDay(i + 1)} aria-label={name} aria-pressed={mine.days.includes(i + 1)}>{name.slice(0, 3)}</button>{/each}</div>
+      <div class="split"><p><span class="b">{dayNames(mine.days)}</span><br /><span class="sm muted">The days you train, from your plan</span></p><button type="button" onclick={() => openPlan()} aria-label="Change the days you train" class="link">Change</button></div>
       <label class="field-l">Time<input type="time" required value={mine.time} onchange={event => remindTime(event.currentTarget.value)} class="input" /></label>
       <p class="sm muted">This is also the time you usually train. Move one and the other moves with it. You won't get one on a day you've already trained.</p>
       <button type="button" onclick={() => remindTest('workouts')} class="btn quiet">Send one now to try it</button>

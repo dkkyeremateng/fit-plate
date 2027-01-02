@@ -29,6 +29,22 @@ type remindersReply struct {
 // usualDays spreads a week's workouts out, with rest between them where it can.
 var usualDays = map[int][]int{2: {1, 4}, 3: {1, 3, 5}, 4: {1, 2, 4, 5}}
 
+// trainingDays are the days of the week someone trains, and whether they chose them. Until they do, it is the days of their
+// reminder when it has as many as their plan, or else a suggestion.
+func (s *server) trainingDays(ctx context.Context, userID string, aWeek int) (days []int, chosen bool, err error) {
+	if days, err = s.store.TrainingDays(ctx, userID); !errors.Is(err, store.ErrNotFound) {
+		return days, err == nil, err
+	}
+	r, err := s.store.Reminder(ctx, userID)
+	if err == nil && len(r.Days) == aWeek {
+		return r.Days, false, nil
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		err = nil
+	}
+	return usualDays[aWeek], false, err
+}
+
 // reminder is when to remind someone. Until they say, it is a suggestion that suits their workouts.
 func (s *server) reminder(ctx context.Context, u store.User) (store.Reminder, error) {
 	r, err := s.store.Reminder(ctx, u.ID)
@@ -36,10 +52,10 @@ func (s *server) reminder(ctx context.Context, u store.User) (store.Reminder, er
 		return r, err
 	}
 	plan, err := s.store.Plan(ctx, u.ID)
-	days := usualDays[plan.Days]
-	if days == nil {
-		days = usualDays[3]
+	if err != nil {
+		return r, err
 	}
+	days, _, err := s.trainingDays(ctx, u.ID, plan.Days)
 	if err != nil {
 		return r, err
 	}
@@ -48,6 +64,13 @@ func (s *server) reminder(ctx context.Context, u store.User) (store.Reminder, er
 		minute, err = 18*60, nil
 	}
 	return store.Reminder{Days: days, Minute: minute, Kitchen: store.Evening}, err
+}
+
+// weekdays puts them in order, and says if each is a day of the week and there only once.
+func weekdays(days []int) bool {
+	slices.Sort(days)
+	n := len(days)
+	return n == 0 || days[0] >= 1 && days[n-1] <= 7 && len(slices.Compact(slices.Clone(days))) == n
 }
 
 func (s *server) getReminders(w http.ResponseWriter, r *http.Request, u store.User) error {
@@ -66,7 +89,7 @@ func (s *server) getReminders(w http.ResponseWriter, r *http.Request, u store.Us
 
 func (s *server) setReminders(w http.ResponseWriter, r *http.Request, u store.User) error {
 	var in struct {
-		Days    []int   `json:"days"`
+		Days    []int   `json:"days"` // left out, they stay the days they train
 		Time    string  `json:"time"`
 		Kitchen *string `json:"kitchen_time"` // came later, so an older app leaves it out
 	}
@@ -74,13 +97,15 @@ func (s *server) setReminders(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	var wrong []fieldError
-	slices.Sort(in.Days)
-	if n := len(in.Days); n == 0 || in.Days[0] < 1 || in.Days[n-1] > 7 || len(slices.Compact(slices.Clone(in.Days))) != n {
-		wrong = append(wrong, fieldError{"days", "Choose at least one day, each only once."})
-	}
 	when, err := s.reminder(r.Context(), u)
 	if err != nil {
 		return err
+	}
+	if in.Days == nil {
+		in.Days = when.Days
+	}
+	if !weekdays(in.Days) || len(in.Days) == 0 {
+		wrong = append(wrong, fieldError{"days", "Choose at least one day, each only once."})
 	}
 	clock := func(text, field string) int {
 		at, err := time.Parse("15:04", text)

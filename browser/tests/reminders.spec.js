@@ -71,6 +71,12 @@ test('the workout and its reminder are at the same time, whichever one you chang
   await page.getByRole('switch', { name: /^Remind me on workout days/ }).click();
   await says(page, 'The reminder is on');
   await expect(time).toHaveValue('05:30');
+  await expect(page.getByText('Monday, Wednesday and Friday')).toBeVisible();
+  await tap(page, 'Change the days you train');
+  await page.getByRole('group', { name: 'Days you train' }).getByRole('button', { name: 'Saturday' }).click();
+  await expect.poll(async () => (await ama.api('GET', '/v1/me/reminders')).days).toEqual([1, 3, 5, 6]);
+  await page.getByRole('dialog', { name: 'Your plan' }).getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText('Monday, Wednesday, Friday and Saturday')).toBeVisible();
   await time.fill('06:10');
   await time.blur();
   await says(page, 'Reminders saved');

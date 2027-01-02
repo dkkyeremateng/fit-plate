@@ -97,20 +97,31 @@ func (s *Store) RemoveWalk(ctx context.Context, userID, day string) error {
 }
 
 // PlannedDays finds how many workouts someone planned for the week that ends just before a moment. A plan counts for the
-// whole week it was made in, and a later one never changes a week that is over.
+// whole week it was made in, and a later one never changes a week that is over. The days they chose to train go before its number.
 func (s *Store) PlannedDays(ctx context.Context, userID string) (func(end time.Time) int, error) {
 	type plan struct {
 		made int64
 		days int
 	}
-	var plans []plan // newest first
-	err := each(ctx, s.db, func(r *sql.Rows) error {
-		var p plan
-		err := r.Scan(&p.made, &p.days)
-		plans = append(plans, p)
-		return err
-	}, "SELECT created_at, days FROM workout_plans WHERE user_id = ? ORDER BY created_at DESC, id DESC", userID)
+	read := func(query string) (list []plan, err error) { // newest first
+		return list, each(ctx, s.db, func(r *sql.Rows) error {
+			var p plan
+			err := r.Scan(&p.made, &p.days)
+			list = append(list, p)
+			return err
+		}, query, userID)
+	}
+	plans, err := read("SELECT created_at, days FROM workout_plans WHERE user_id = ? ORDER BY created_at DESC, id DESC")
+	if err != nil {
+		return nil, err
+	}
+	chosen, err := read("SELECT chosen_at, days FROM training_days WHERE user_id = ? ORDER BY chosen_at DESC")
 	return func(end time.Time) int {
+		for _, p := range chosen {
+			if p.made < end.UnixMilli() {
+				return len(daysOf(p.days))
+			}
+		}
 		for _, p := range plans {
 			if p.made < end.UnixMilli() {
 				return p.days

@@ -237,7 +237,7 @@ func TestPhonesThatStopTakingReminders(t *testing.T) {
 func TestReminderMistakes(t *testing.T) {
 	a := newApp(t)
 	ama := a.add("Ama", "Africa/Accra")
-	for _, bad := range []obj{{"days": []int{}, "time": "18:00"}, {"days": []int{0}, "time": "18:00"}, {"days": []int{8}, "time": "18:00"}, {"days": []int{1, 1}, "time": "18:00"}, {"time": "18:00"}} {
+	for _, bad := range []obj{{"days": []int{}, "time": "18:00"}, {"days": []int{0}, "time": "18:00"}, {"days": []int{8}, "time": "18:00"}, {"days": []int{1, 1}, "time": "18:00"}} {
 		ama.refused(422, "invalid", "PUT", "/v1/me/reminders", bad, "days")
 	}
 	for _, bad := range []string{"", "6pm", "24:00", "18:60", "9:00", "18:00:00"} {

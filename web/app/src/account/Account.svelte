@@ -38,7 +38,7 @@
 <section class="slab"><h3>Training and food</h3>
   <div class="go-rows">{#if ready()}<GoRow name="Your food" about="Calories, meal times, cooking and shopping, foods to avoid and fasting" icon="meals" colour="var(--tang)" go={() => openFood()} />{/if}
     {#if drawer() || looker()}<GoRow name="Meal pictures" about={upper([drawOn() && 'drawings', lookOn() && 'figures and recipes'].filter(Boolean).join(', ')) || 'Drawings, figures and recipes are off'} icon="camera" colour="var(--berry-soft)" go={() => openSheet('drawings', { title: 'Meal pictures', pop: true })} />{/if}
-    <GoRow name="Your plan" about="Goal, time, lifting experience and exercises" icon="flag" go={() => openPlan()} />
+    <GoRow name="Your plan" about="Goal, days, time, lifting experience and exercises" icon="flag" go={() => openPlan()} />
     <GoRow name="Your equipment" about="What your workouts can use" icon="train" colour="var(--lime)" go={openGear} />
     {#if data.training && !underWay()}<GoRow name="Workout options" about={me.follow_along ? 'Hands-free, warm-up, cool-down and countdowns' : 'By hand, warm-up, cool-down and rest times'} icon="clock" go={openRoutine} />{/if}
     <GoRow name="Reminders" about={reminded} icon="bell" colour="var(--tang-soft)" go={openReminders} /></div></section>

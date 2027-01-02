@@ -1,5 +1,6 @@
 // What suits today. Today, Train and Recovery all ask here, so they always say the same. It is only advice: training is always one tap away.
 import { begin, gentleDone, stretching } from './gentle.svelte';
+import { nextWords, offToday } from './days.svelte';
 import { lengthsToday } from './pace.svelte';
 import { areOrIs, keep, muscles, recoveryOn, restingToday, suitsToday, theseMuscles, whenWords } from './recovery.svelte';
 import { doneToday, shortToday, underWay, workout } from './session.svelte';
@@ -9,8 +10,8 @@ import { setShort, startWorkout } from './workout.svelte';
 
 // again: done once today already, so it doesn't ask for it any more.
 export interface Do { words: string; act: () => void; again?: boolean }
-// brief: one line for Today and Train. Without it, train as planned. wait: training now is against the advice. better: when it suits.
-export interface Advice { title: string; text: string; brief?: string; wait?: 'resting' | 'chosen'; better?: string; go: Do; also?: Do }
+// brief: one line for Today and Train. Without it, train as planned. wait: training now is against the advice, or not on one of their days. better: when it suits.
+export interface Advice { title: string; text: string; brief?: string; wait?: 'resting' | 'chosen' | 'off'; better?: string; go: Do; also?: Do }
 
 const goTrain = (words: string): Do => ({ words, act: () => openTab('workout') });
 const stretch = (): Do => ({ words: gentleDone('stretch') ? 'Stretch again' : `Stretch for ${stretching.minutes} min`, act: () => begin('stretch'), again: gentleDone('stretch') });
@@ -18,7 +19,9 @@ export function restToday() {
   keep({ rest_day: true });
   if (isOpen('block')) closeSheet('block');
 }
-export const trainWords = (wait?: Advice['wait']) => wait === 'chosen' ? 'Train after all' : wait ? 'Train anyway' : 'Start workout';
+// A day without a workout, unless they start one.
+export const restful = (wait?: Advice['wait']) => wait === 'chosen' || wait === 'off';
+export const trainWords = (wait?: Advice['wait']) => wait === 'chosen' ? 'Train after all' : wait === 'off' ? 'Train today' : wait ? 'Train anyway' : 'Start workout';
 // 20 minutes, or the longest there is under that.
 function shorter() {
   const lengths = lengthsToday();
@@ -31,6 +34,7 @@ const now = $derived.by((): Advice => {
   const { name } = workout(), suits = suitsToday(), later = suits.kind === 'rest' ? whenWords(suits.from) : '', better = later && `${name} suits you better from ${later}.`;
   if (doneToday()) return { title: 'You trained. Now rest', text: better ? `Next is ${name}. It suits you better from ${later}.` : `Next is ${name}.`, go: stretch() };
   if (restingToday()) return { title: 'Your rest day', brief: 'Your workout waits for you.', text: `You chose to rest today. ${name} waits for you.`, wait: 'chosen', go: stretch(), also: { words: trainWords('chosen'), act: startWorkout } };
+  if (offToday()) return { title: 'No workout planned today', brief: `${name} is next, ${nextWords()}.`, text: `${name} is next, ${nextWords()}. ${later ? `The muscles it uses suit it better from ${later}.` : 'You can also do it today, if that suits you better.'}`, wait: 'off', go: stretch(), also: { words: trainWords('off'), act: startWorkout } };
   if (suits.kind === 'rest') return { title: 'An easier day suits you', brief: better, text: `${theseMuscles(suits.muscles)} ${areOrIs(suits.muscles)} still resting. ${better}`, wait: 'resting', better: `Better from ${later}`, go: stretch(), also: { words: trainWords('resting'), act: startWorkout } };
   if (suits.kind === 'light') {
     const why = (recoveryOn()?.sleep_hours ?? 9) <= SHORT_NIGHT ? 'That was a short night.' : 'You feel tired.';

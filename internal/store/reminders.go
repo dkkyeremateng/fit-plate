@@ -64,6 +64,13 @@ func daysOf(bits int) []int {
 	return days
 }
 
+func bitsOf(days []int) (bits int) {
+	for _, day := range days {
+		bits |= 1 << (day - 1)
+	}
+	return bits
+}
+
 // clock is the day, weekday and minute it is for someone.
 func clock(now time.Time) (day string, weekday, minute int) {
 	return now.Format(time.DateOnly), (int(now.Weekday())+6)%7 + 1, now.Hour()*60 + now.Minute()
@@ -93,14 +100,10 @@ func (s *Store) SetReminder(ctx context.Context, u User, r Reminder) error {
 	if err != nil {
 		return err
 	}
-	bits := 0
-	for _, day := range r.Days {
-		bits |= 1 << (day - 1)
-	}
 	// Only a new time starts tomorrow when it has gone by. Changing one of them leaves the other alone.
 	_, err = s.db.ExecContext(ctx, `INSERT INTO reminders (user_id, days, at_minute, last_day, kitchen_minute, kitchen_last_day) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT DO UPDATE SET last_day = excluded.last_day, kitchen_last_day = CASE WHEN kitchen_minute = excluded.kitchen_minute THEN kitchen_last_day ELSE excluded.kitchen_last_day END,
-			days = excluded.days, at_minute = excluded.at_minute, kitchen_minute = excluded.kitchen_minute`, u.ID, bits, r.Minute, last, r.Kitchen, s.passed(u, r.Kitchen))
+			days = excluded.days, at_minute = excluded.at_minute, kitchen_minute = excluded.kitchen_minute`, u.ID, bitsOf(r.Days), r.Minute, last, r.Kitchen, s.passed(u, r.Kitchen))
 	return err
 }
 
@@ -118,6 +121,32 @@ func (s *Store) MoveReminder(ctx context.Context, u User, minute int) error {
 func (s *Store) MoveWorkouts(ctx context.Context, userID string, minute int) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE food_profiles SET hours = json_set(hours, '$.workout', ?) WHERE user_id = ? AND json_extract(hours, '$.workout') IS NOT NULL", minute, userID)
 	return err
+}
+
+// TrainingDays are the days of the week someone chose to train, or ErrNotFound when they never did.
+func (s *Store) TrainingDays(ctx context.Context, userID string) ([]int, error) {
+	var bits int
+	err := s.db.QueryRowContext(ctx, "SELECT days FROM training_days WHERE user_id = ? ORDER BY chosen_at DESC LIMIT 1", userID).Scan(&bits)
+	return daysOf(bits), missing(err)
+}
+
+// SetTrainingDays chooses them, from this week on. Their reminder comes on the same days.
+func (s *Store) SetTrainingDays(ctx context.Context, u User, days []int) error {
+	r, err := s.Reminder(ctx, u.ID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	last, err := s.passedToTrain(ctx, u, r.Minute)
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO training_days (user_id, chosen_at, days) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET days = excluded.days", u.ID, s.now(), bitsOf(days)); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE reminders SET days = ?1, last_day = ?2 WHERE user_id = ?3 AND days <> ?1", bitsOf(days), last, u.ID)
+		return err
+	})
 }
 
 // WorkoutMinute is when someone said they train, or ErrNotFound.
@@ -242,11 +271,12 @@ func (s *Store) take(ctx context.Context, kind, minuteColumn, lastColumn, remind
 		usual := slices.Contains(daysOf(p.days), weekday)
 		if kind == ToTrain {
 			var other *int
-			if err := s.db.QueryRowContext(ctx, "SELECT train_at FROM recovery_days WHERE user_id = ? AND on_date = ?", p.ID, day).Scan(&other); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			var chosen bool
+			if err := s.db.QueryRowContext(ctx, "SELECT train_at, EXISTS (SELECT 1 FROM training_days WHERE user_id = ?1) FROM recovery_days WHERE user_id = ?1 AND on_date = ?2", p.ID, day).Scan(&other, &chosen); err != nil && !errors.Is(err, sql.ErrNoRows) {
 				failed = errors.Join(failed, err)
 				continue
 			}
-			if other != nil && *other != p.minute { // moved on purpose, so it is a workout day
+			if other != nil && (chosen || *other != p.minute) { // moved on purpose, so it is a workout day
 				p.minute, usual = *other, true
 			}
 		}

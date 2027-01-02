@@ -1,5 +1,6 @@
 // The day on show on Today, and everything on it in the order it happens. It goes back to today by itself after midnight.
-import { adviceToday } from '../core/advice.svelte';
+import { adviceToday, restful } from '../core/advice.svelte';
+import { daysChosen, trainingDays } from '../core/days.svelte';
 import { gentleDone } from '../core/gentle.svelte';
 import { mealOf } from '../core/food.svelte';
 import { eatingHours, extrasOn, logged, mealHours, minuteNow, myTimes, planned, ready, settings, timesOf } from '../core/meals.svelte';
@@ -49,14 +50,15 @@ export function betterWords() {
   return from !== null && from <= liftAt() ? '' : adviceToday()?.better || '';
 }
 export const canKeep = () => workoutAt() > minuteNow() - SOON;
-// Later this week: the workouts still to do for the goal, on the days of the reminders. Without reminders nobody said when they train.
+// Later this week: the workouts still to do for the goal, on the days they chose, or else the days of their reminders. Without either nobody said when they train.
 const ahead = $derived.by((): Record<string, string> => {
   const info = myReminders(), week = weekOf(today()), out: Record<string, string> = {};
-  if (!info?.this_device || !data.training.solo) return out;
+  const chosen = daysChosen(), days: number[] = chosen ? trainingDays() : info?.this_device ? info.days : [];
+  if (!days.length || !data.training.solo) return out;
   const trained = trainedOn(), here = week.indexOf(today()), turn = (l: string) => l === 'A' ? 'B' : 'A';
   let left = goal() - week.filter(d => trained.includes(d)).length, last = week.findLastIndex(d => trained.includes(d)), next = workout().label;
-  if (!doneToday() && adviceToday()?.wait !== 'chosen') { left--; last = here; next = turn(next); }
-  week.forEach((day, i) => { if (i > here && left > 0 && info.days.includes(i + 1) && i - last > 1) { out[day] = next; next = turn(next); last = i; left--; } });
+  if (!doneToday() && !restful(adviceToday()?.wait)) { left--; last = here; next = turn(next); }
+  week.forEach((day, i) => { if (i > here && left > 0 && days.includes(i + 1) && (chosen || i - last > 1)) { out[day] = next; next = turn(next); last = i; left--; } });
   return out;
 });
 export function dayItems(day: string): Item[] {
@@ -73,7 +75,7 @@ export function dayItems(day: string): Item[] {
   const did = day === now ? !underWay() && doneToday() : [...justDone(), ...data.history.list].find(w => w.performed_on === day), lift = { kind: 'workout' as const, id: 'workout' };
   if (did) items.push({ ...lift, at: !did.finished_at ? usual : dayOf(did.finished_at) > day ? 1439 : Math.max(300, minuteOf(did.finished_at) - 30), done: true, state: 'done', name: did.name, label: did.label, did });
   else if (day < now) { if (trainedOn().includes(day)) items.push({ ...lift, at: usual, done: true, state: 'done', name: 'Workout', label: '' }); }
-  else if (day === now) items.push({ ...lift, at: liftAt(), done: false, state: underWay() ? 'under' : adviceToday()?.wait === 'chosen' ? 'rest' : 'todo', name: workout().name, label: workout().label });
+  else if (day === now) items.push({ ...lift, at: liftAt(), done: false, state: underWay() ? 'under' : restful(adviceToday()?.wait) ? 'rest' : 'todo', name: workout().name, label: workout().label });
   else if (ahead[day]) items.push({ ...lift, at: usual, done: false, state: 'plan', name: data.training.solo.workouts.find((x: any) => x.label === ahead[day])?.name || 'Workout', label: ahead[day] });
   return items.sort((a, b) => a.at - b.at);
 }

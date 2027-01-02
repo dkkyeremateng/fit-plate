@@ -1,6 +1,6 @@
 <script lang="ts">
   // The workout of the day on show: the one to do, the one under way, or what was done.
-  import { adviceToday, restToday, trainWords } from '../core/advice.svelte';
+  import { adviceToday, restful, restToday, trainWords } from '../core/advice.svelte';
   import { data, justDone, niceDay, today } from '../core/store.svelte';
   import { openPast, setCount } from '../core/history.svelte';
   import { specLabel } from '../core/labels';
@@ -29,5 +29,5 @@
   <div class="peek sky"><p class="at">{under ? 'Under way' : 'Next workout'}</p><h2>{workout().name}</h2><p>{plural(list.length, 'exercise')}, about {minutes()} min{under ? '' : extraWords()}{#if betterWords()}<br /><b>{betterWords()}</b>{/if}</p><Figure id={list[0].id} /></div>
   {#if under}<button type="button" onclick={() => openTab('workout')} class="btn big">Carry on{setsDone().done ? `, ${plural(setsDone().done, 'set')} done` : ''}</button>{:else}<button type="button" onclick={startWorkout} class={['btn', wait ? 'quiet' : 'big']}>{trainWords(wait)}</button>{/if}
   <ol class="peek-list">{#each list as ex (ex.id)}<li><Thumb id={ex.id} /><span class="grow"><b>{ex.name}</b><br /><span class="sm muted">{specLabel(ex)}</span></span></li>{/each}</ol>
-  {#if !under}<div class={{ pair: wait !== 'chosen' }}><button type="button" onclick={() => switchWorkout(other.label)} aria-label="Do {other.name} instead" class="btn quiet"><Icon name="swap" />{wait === 'chosen' ? 'Switch workout' : 'Switch'}</button>{#if wait !== 'chosen'}<button type="button" onclick={restToday} class="btn quiet"><Icon name="leaf" />Not today</button>{/if}</div>{/if}
+  {#if !under}<div class={{ pair: !restful(wait) }}><button type="button" onclick={() => switchWorkout(other.label)} aria-label="Do {other.name} instead" class="btn quiet"><Icon name="swap" />{restful(wait) ? 'Switch workout' : 'Switch'}</button>{#if !restful(wait)}<button type="button" onclick={restToday} class="btn quiet"><Icon name="leaf" />Not today</button>{/if}</div>{/if}
 {:else}<div class="empty"><Icon name="leaf" /><p><b>No workout on {day}.</b> {viewed() > today() ? 'Train when it suits you. Your next one is always ready under Today.' : 'Rest days are when you get stronger.'}</p></div>{/if}

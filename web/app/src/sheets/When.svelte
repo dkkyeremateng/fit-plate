@@ -1,6 +1,7 @@
 <script lang="ts" module>
   // When you train: only today, or every day. The reminder goes with it.
   import { adviceToday, restToday } from '../core/advice.svelte';
+  import { offToday } from '../core/days.svelte';
   import { clock, minuteNow, setMeals, settings } from '../core/meals.svelte';
   import { keep, restingToday } from '../core/recovery.svelte';
   import { myReminders, reminderMoved } from '../core/reminders.svelte';
@@ -33,7 +34,7 @@
       d.busy = false;
       if (!ok) return;
       reminderMoved(minute);
-      if (minute >= minuteNow() && !restingToday()) keep({ train_at: minute }); // today too
+      if (minute >= minuteNow() && !restingToday() && !offToday()) keep({ train_at: minute }); // today too
     }
     closeSheet('when');
   }
@@ -58,5 +59,5 @@
   <p class="sm muted">{d.often === 'today' ? `Your usual time stays ${clock(workoutAt())}.` : 'This is your usual time from now on.'}{rings ? ' Your reminder moves with it.' : ''}</p>
   <p role="alert" class="err">{d.wrong}</p>
   <button type="submit" disabled={d.busy} class="btn">Save</button>
-  {#if here && !restingToday() && !doneToday()}<button type="button" onclick={() => { closeSheet('when'); restToday(); }} class="btn quiet">Make today a rest day</button>{/if}
+  {#if here && !restingToday() && !offToday() && !doneToday()}<button type="button" onclick={() => { closeSheet('when'); restToday(); }} class="btn quiet">Make today a rest day</button>{/if}
 </form>

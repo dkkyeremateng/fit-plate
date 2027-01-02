@@ -2,6 +2,7 @@
   // One thing on the line of the day.
   import { adviceToday, trainWords } from '../core/advice.svelte';
   import { fromWords } from '../core/cooking.svelte';
+  import { nextWords, offToday } from '../core/days.svelte';
   import { setCount } from '../core/history.svelte';
   import { clock, kcalWords, logWords, planned, timeWords } from '../core/meals.svelte';
   import { minutes } from '../core/pace.svelte';
@@ -23,7 +24,7 @@
   const off = $derived(x.kind === 'workout' && x.state === 'rest'), wait = $derived(adviceToday()?.wait), name = $derived(x.kind === 'extra' ? x.log.time_name : x.name), plate = $derived(x.kind === 'meal' ? planned(day, x.id)?.plate : null);
   const line = $derived.by(() => {
     if (x.kind !== 'workout') return x.log ? [name + timeWords(x.log), lower(logWords(x.log))].filter(Boolean).join(', ') : x.kind === 'meal' ? upper([kcalWords(plate, x.meal, true), fromWords(day, x.id)].filter(Boolean).join(', ')) : '';
-    if (off) return 'Your workout waits for you';
+    if (off) return offToday() ? `Next workout ${nextWords()}` : 'Your workout waits for you';
     if (x.done) return x.did ? plural(setCount(x.did), 'set') : 'Done';
     const advice = x.state === 'todo' && !said && adviceToday();
     if (advice && (betterWords() || !advice.wait)) return betterWords() || advice.title;

@@ -368,10 +368,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [days, time]
+              required: [time]
               additionalProperties: false
               properties:
-                days: { $ref: '#/components/schemas/Weekdays' }
+                days: { description: 'Left out, they stay as they are. Choosing the days you train, with `/v1/training/plan/days`, moves them too.', allOf: [{ $ref: '#/components/schemas/Weekdays' }] }
                 time: { $ref: '#/components/schemas/TimeOfDay' }
                 kitchen_time: { description: Stays as it is when left out., allOf: [{ $ref: '#/components/schemas/TimeOfDay' }] }
       responses:
@@ -858,6 +858,29 @@ paths:
                         place: { type: integer, nullable: true, description: 'Place of the exercise in the workout, from 0. Null when it is about the whole workout.' }
                         title: { type: string }
                   longer_minutes: { type: integer, nullable: true, description: 'When the workouts are only too long: the shortest choice of `minutes` they fit in.' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/training/plan/days:
+    put:
+      tags: [Training]
+      operationId: setTrainingDays
+      summary: Choose the days of the week you train
+      description: |
+        Your workouts stay the same. How many days you choose is `workouts_a_week`, your goal for this week and the ones after it. Reminders to train come on these days too.
+        A plan that is saved later with another `workouts_a_week` takes the usual days for that number.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days]
+              additionalProperties: false
+              properties:
+                days: { $ref: '#/components/schemas/TrainingDays' }
+      responses:
+        '200':
+          description: Your plan, with the new days
+          content: { application/json: { schema: { $ref: '#/components/schemas/Plan' } } }
         default: { $ref: '#/components/responses/Problem' }
   /v1/training/plan/drafts:
     post:
@@ -2480,6 +2503,7 @@ components:
     BodyweightOnly: { type: boolean, default: false, description: 'Make workouts without equipment, such as for a trip. The equipment on your account stays as it is.' }
     Felt: { type: string, enum: [easy, good, hard, null], nullable: true }
     Weekdays: { type: array, minItems: 1, maxItems: 7, uniqueItems: true, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 is Monday and 7 is Sunday., example: [1, 3, 5] }
+    TrainingDays: { type: array, minItems: 2, maxItems: 4, uniqueItems: true, items: { type: integer, minimum: 1, maximum: 7 }, description: 'The days of the week you train. 1 is Monday and 7 is Sunday.', example: [1, 3, 5] }
     TimeOfDay: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', example: '18:00' }
     Reminders:
       type: object
@@ -2935,12 +2959,14 @@ components:
                     sets: { type: integer, minimum: 2, maximum: 4 }
     Plan:
       type: object
-      required: [source, goal, minutes, workouts_a_week, leave_out, bodyweight_only, started_on, offer]
+      required: [source, goal, minutes, workouts_a_week, training_days, days_chosen, leave_out, bodyweight_only, started_on, offer]
       properties:
         source: { type: string, enum: [standard, rules], description: '`standard` is the workouts everyone starts with. The answers below are then only a starting point for a first plan.' }
         goal: { $ref: '#/components/schemas/Goal' }
         minutes: { $ref: '#/components/schemas/PlanMinutes' }
         workouts_a_week: { $ref: '#/components/schemas/WorkoutsAWeek' }
+        training_days: { $ref: '#/components/schemas/TrainingDays' }
+        days_chosen: { type: boolean, description: 'Whether you chose `training_days`. Until then they are only a suggestion.' }
         leave_out: { $ref: '#/components/schemas/LeaveOut' }
         bodyweight_only: { type: boolean, description: 'These workouts use no equipment, whatever you own. `/v1/training/plan/usual` goes back.' }
         started_on: { type: string, format: date, nullable: true, description: Null for the workouts you started with. }

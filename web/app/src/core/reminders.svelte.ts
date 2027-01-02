@@ -91,7 +91,7 @@ function change(patch: object) {
   clearTimeout(timer);
   timer = setTimeout(async () => { // one request for a few quick taps
     try {
-      await call('PUT', '/v1/me/reminders', { days: reminders.info.days, time: reminders.info.time, kitchen_time: reminders.info.kitchen_time });
+      await call('PUT', '/v1/me/reminders', { time: reminders.info.time, kitchen_time: reminders.info.kitchen_time });
       const hours = data.meals?.settings.hours, [h, m] = reminders.info.time.split(':').map(Number);
       if ('time' in patch && hours?.workout !== undefined) { hours.workout = h * 60 + m; save(); } // the workout moves with it
       toast('Reminders saved');
@@ -103,10 +103,6 @@ function change(patch: object) {
 }
 // The workout has another usual time, and the API moved the reminder with it.
 export const reminderMoved = (minute: number) => { if (myReminders()) reminders.info.time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`; };
-export function remindDay(day: number) {
-  const was: number[] = reminders.info.days, days = was.includes(day) ? was.filter(d => d !== day) : [...was, day].sort();
-  if (days.length) change({ days }); else toast('Keep at least one day, or turn reminders off');
-}
 export const remindTime = (time: string) => { if (time) change({ time: time.slice(0, 5) }); };
 export const kitchenTime = (time: string) => { if (time) change({ kitchen_time: time.slice(0, 5) }); };
 export async function remindTest(kind: Kind) {

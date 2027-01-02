@@ -25,6 +25,8 @@ type planReply struct {
 	Goal      string      `json:"goal"`
 	Minutes   int         `json:"minutes"`
 	Days      int         `json:"workouts_a_week"`
+	Weekdays  []int       `json:"training_days"`
+	Chosen    bool        `json:"days_chosen"`
 	LeaveOut  []string    `json:"leave_out"`
 	BodyOnly  bool        `json:"bodyweight_only"`
 	StartedOn *string     `json:"started_on"`
@@ -85,7 +87,11 @@ func (s *server) replyPlan(w http.ResponseWriter, r *http.Request, u store.User)
 		return err
 	}
 	p := me.record.Plan
-	out := planReply{Source: p.Source, Goal: p.Goal, Minutes: p.Minutes, Days: p.Days, LeaveOut: p.LeaveOut, BodyOnly: p.BodyweightOnly, Offer: me.planOffer(s.store.Now())}
+	days, chosen, err := s.trainingDays(r.Context(), u.ID, p.Days)
+	if err != nil {
+		return err
+	}
+	out := planReply{Source: p.Source, Goal: p.Goal, Minutes: p.Minutes, Days: len(days), Weekdays: days, Chosen: chosen, LeaveOut: p.LeaveOut, BodyOnly: p.BodyweightOnly, Offer: me.planOffer(s.store.Now())}
 	if !p.MadeAt.IsZero() {
 		day := p.MadeAt.In(u.Location()).Format(time.DateOnly)
 		out.StartedOn = &day
@@ -94,6 +100,23 @@ func (s *server) replyPlan(w http.ResponseWriter, r *http.Request, u store.User)
 }
 
 func (s *server) getPlan(w http.ResponseWriter, r *http.Request, u store.User) error {
+	return s.replyPlan(w, r, u)
+}
+
+// setTrainingDays chooses the days of the week to train. How many they are is the goal for the week, so the workouts stay the same.
+func (s *server) setTrainingDays(w http.ResponseWriter, r *http.Request, u store.User) error {
+	var in struct {
+		Days []int `json:"days"`
+	}
+	if err := read(r, &in); err != nil {
+		return err
+	}
+	if !weekdays(in.Days) || !slices.Contains(training.WorkoutsAWeek, len(in.Days)) {
+		return invalid(fieldError{"days", "Choose 2, 3 or 4 days, each only once."})
+	}
+	if err := s.store.SetTrainingDays(r.Context(), u, in.Days); err != nil {
+		return err
+	}
 	return s.replyPlan(w, r, u)
 }
 
@@ -274,6 +297,14 @@ func (s *server) usePlan(w http.ResponseWriter, r *http.Request, u store.User) e
 		return err
 	}
 	u.Experience = plan.Level
+	// Another number of workouts than the days they chose takes the usual days for that number.
+	if days, chosen, err := s.trainingDays(r.Context(), u.ID, plan.Days); err != nil {
+		return err
+	} else if chosen && len(days) != plan.Days {
+		if err := s.store.SetTrainingDays(r.Context(), u, usualDays[plan.Days]); err != nil {
+			return err
+		}
+	}
 	return s.replyPlan(w, r, u)
 }
 
