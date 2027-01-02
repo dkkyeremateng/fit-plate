@@ -8,6 +8,7 @@ import './core/text';
 import App from './App.svelte';
 import { backChanged, startBack } from './core/back';
 import { readLink } from './core/account.svelte';
+import { wantArt } from './core/food.svelte';
 import { loadReminders } from './core/reminders.svelte';
 import { canTrainTogether, fill, underWay } from './core/session.svelte';
 import { setupAt, setupBack } from './core/setup.svelte';
@@ -53,6 +54,7 @@ try {
   stopClock();
   ui.tab = underWay() ? 'workout' : 'today';
 } catch (error) { console.error('What this phone kept could not be read', error); } // fetching it again below can put it right
+if (data.me) wantArt(); // when they are on this phone, /theme.js had them ready, and they come with the page
 mount(App, { target: document.body });
 try {
   sayUpdated();

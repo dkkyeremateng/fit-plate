@@ -123,12 +123,12 @@ export const test = base.extend({
   // open(ama) is the app on that person's own phone, signed in.
   open: async ({ browser, server, wrong, contextOptions }, use) => {
     const phones = [];
-    await use(async (who, { before, signIn: go = true, ...more } = {}) => {
+    await use(async (who, { before, signIn: go = true, clock = true, ...more } = {}) => {
       const context = await browser.newContext({ ...contextOptions, ...more });
       phones.push(context);
       const page = await context.newPage();
       watchPage(page, wrong);
-      await page.clock.install(); // it runs as usual, and tests can skip ahead
+      if (clock) await page.clock.install(); // it runs as usual, and tests can skip ahead. Its frames and the times of events are made up too
       await before?.(page);
       await page.goto(server.url);
       if (go) await signIn(page, who);
