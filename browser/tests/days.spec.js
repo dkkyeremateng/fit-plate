@@ -65,7 +65,9 @@ test('a day that is not one of yours is a rest day, and you can still train', as
   await days(1, 4);
   await page.reload();
   await expect(lift).toContainText('Next workout tomorrow');
-  await lift.getByRole('button', { name: 'Train today' }).click();
+  await expect(lift.getByRole('button')).toHaveCount(1); // only the row itself
+  await openWorkout(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Train today' }).click();
   await expect(page.getByRole('region', { name: 'Next step' })).toBeVisible();
 
   await days(0, 3);

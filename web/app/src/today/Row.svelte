@@ -40,7 +40,7 @@
   <button type="button" onclick={() => openItem(x, day)} class="tl-main"><span class="node">{#if x.kind !== 'workout'}{#if x.log}<LogPic log={x.log} />{:else if x.kind === 'meal' && x.out}<OutPic />{:else}<Dish id={x.kind === 'meal' ? x.meal?.id : null} />{/if}{:else if first}<Thumb id={first} />{:else}<Icon name={off ? 'leaf' : 'train'} />{/if}</span>
     <span class="tl-words">{#if !x.done && !off}<span class="at">{x.kind === 'workout' ? '' : `${name}, `}{clock(x.at)}</span>{/if}<b>{titleOf(x)}</b>{#if line}<span class="sm">{line}</span>{/if}</span></button>
   {#if x.done}<Tock log={x.kind === 'workout' ? undefined : x.log} />
-  {:else if x.kind === 'workout'}{#if day === today()}<button type="button" onclick={startWorkout} aria-label={trainWords(wait)} class={['chip', { strong: !wait }]}>{wait ? 'Train' : 'Start'}</button>{/if}
+  {:else if x.kind === 'workout'}{#if day === today() && !off}<button type="button" onclick={startWorkout} aria-label={trainWords(wait)} class={['chip', { strong: !wait }]}>{wait ? 'Train' : 'Start'}</button>{/if}
   {:else if day <= today()}<button type="button" onclick={() => openLog(day, x.id)} aria-label="Log {lower(name)}" class="chip">Log</button>
   {:else if x.kind === 'meal' && x.out}<button type="button" onclick={() => openOut(day, x.id)} aria-label="Change {lower(name)}" class="chip round"><Icon name="swap" /></button>
   {:else}<button type="button" onclick={() => openPicker(day, x.id)} aria-label="Swap {lower(name)}" class="chip round"><Icon name="swap" /></button>{/if}</li>
