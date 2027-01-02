@@ -18,8 +18,9 @@
 .empty .dish { width: 120px; }
 .dish { display: block; flex: none; width: 56px; aspect-ratio: 1; }
 .dish svg, .dish img { width: 100%; height: 100%; }
-.dish.photo { border-radius: 50%; overflow: hidden; }
-.dish.photo img { object-fit: cover; }
+/* A picture is as big as the plates we draw, in the same place and with the same shade under it: radius 93 around 100 98 in a box of 200. */
+.dish.photo { background: radial-gradient(circle closest-side at 50.5% 51%, #1D0C038C, #1D0C0380 86%, #1D0C0300 96%); }
+.dish.photo img { display: block; width: 93%; height: 93%; margin: 0 3.5%; position: relative; top: 2.5%; object-fit: cover; border-radius: 50%; }
 .dish.typed { position: relative; } .dish.typed .dish { width: 100% !important; max-width: none; margin: 0; filter: none; } .dish.typed .ico { position: absolute; inset: 29%; width: 42%; height: 42%; color: #4E6A5D; }
 .dish.none { border: 2px dashed var(--ink-2); border-radius: 50%; opacity: .55; }
 .dish.gone > * { filter: grayscale(1) contrast(.55) brightness(1.2); }

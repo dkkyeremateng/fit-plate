@@ -38,6 +38,15 @@ test('a picture becomes a drawing after they agree, and the photo is one tap awa
   const arrives = () => expect.poll(async () => { await page.clock.fastForward(10_000); return cell.locator('img').getAttribute('src'); }).toContain('/drawing?v=');
   await arrives();
   await expect.poll(() => cell.locator('img').evaluate(img => img.naturalWidth)).toBe(560);
+  // Its plate is as big as the ones we draw, and in the same place.
+  for (const place of ['.mrow', '.board .bd']) {
+    const plates = await page.locator(`${place} .dish:visible`).evaluateAll(all => all.map(dish => {
+      const plate = dish.querySelector('img, circle[r="93"]')?.getBoundingClientRect(), box = dish.getBoundingClientRect();
+      return plate && { img: !!dish.querySelector('img'), at: [plate.width, plate.height, plate.x - box.x, plate.y - box.y].map(n => n / box.width) };
+    }).filter(Boolean));
+    const ours = plates.find(x => !x.img).at, theirs = plates.find(x => x.img).at;
+    ours.forEach((n, i) => expect(theirs[i]).toBeCloseTo(n, 1.7));
+  }
   await page.locator('.mrow.done .mrow-main').click();
 
   const choice = sheet(page).getByRole('group', { name: 'What shows for this meal' });
