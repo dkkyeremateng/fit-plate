@@ -6,7 +6,7 @@ import { mealOf } from '../core/food.svelte';
 import { eatingHours, extrasOn, logged, mealHours, minuteNow, myTimes, planned, ready, settings, timesOf } from '../core/meals.svelte';
 import { isOut } from '../core/out.svelte';
 import { restedFrom, trainToday } from '../core/recovery.svelte';
-import { myReminders } from '../core/reminders.svelte';
+import { workoutReminder } from '../core/reminders.svelte';
 import { doneToday, underWay, workout } from '../core/session.svelte';
 import { data, dayOf, justDone, today, weekOf } from '../core/store.svelte';
 import type { Done, MealLog } from '../core/types';
@@ -23,8 +23,8 @@ export type Item = { id: string; at: number; done: boolean } & ({ kind: 'meal'; 
 export function workoutAt() {
   const own = data.meals?.settings.hours.workout;
   if (own !== undefined) return own;
-  const info = myReminders();
-  if (!info?.this_device) return 1020;
+  const info = workoutReminder();
+  if (!info) return 1020;
   const [h, m] = info.time.split(':').map(Number);
   return h * 60 + m;
 }
@@ -53,8 +53,8 @@ export function betterWords() {
 export const canKeep = () => workoutAt() > minuteNow() - SOON;
 // Later this week: the workouts still to do for the goal, on the days they chose, or else the days of their reminders. Without either nobody said when they train.
 const ahead = $derived.by((): Record<string, string> => {
-  const info = myReminders(), week = weekOf(today()), out: Record<string, string> = {};
-  const chosen = daysChosen(), days: number[] = chosen ? trainingDays() : info?.this_device ? info.days : [];
+  const info = workoutReminder(), week = weekOf(today()), out: Record<string, string> = {};
+  const chosen = daysChosen(), days: number[] = chosen ? trainingDays() : info ? info.days : [];
   if (!days.length || !data.training.solo) return out;
   const trained = trainedOn(), here = week.indexOf(today()), turn = (l: string) => l === 'A' ? 'B' : 'A';
   let left = goal() - week.filter(d => trained.includes(d)).length, last = week.findLastIndex(d => trained.includes(d)), next = workout().label;

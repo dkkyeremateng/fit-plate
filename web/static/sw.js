@@ -48,7 +48,7 @@ async function notify() {
   } catch { /* no connection after all */ }
   // A phone has to show something for every message, or the browser stops passing them on.
   if (!notices.length) notices = [{ kind: 'reminder', title: 'A reminder from FitPlate', body: 'Your workouts and meals are in the app.' }];
-  for (const { kind, title, body } of notices) await self.registration.showNotification(title, { body, icon: '/icons/icon-192.png', tag: kind, renotify: true });
+  for (const { kind, title, body } of notices) await self.registration.showNotification(title, { body, icon: '/icons/logo-192.png', tag: kind, renotify: true });
 }
 self.addEventListener('notificationclick', event => {
   event.notification.close();

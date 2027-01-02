@@ -10,6 +10,16 @@ const possible = window.isSecureContext && 'serviceWorker' in navigator && 'Push
 // What the API last said, and about whom.
 export const reminders = $state<{ info: any; whose: string | null; offline: boolean; busy: boolean }>({ info: null, whose: null, offline: false, busy: false });
 export const myReminders = () => reminders.whose === data.me?.id ? reminders.info : null;
+// When this phone reminds of a workout. What it was last time counts until the API answers, or the workout would jump to another place in the day.
+export function workoutReminder(): { time: string; days: number[] } | null {
+  const info = myReminders();
+  return info ? info.this_device ? info : null : (window as any).Notification?.permission === 'granted' ? data.choices.reminder : null;
+}
+function keep() {
+  const { this_device, time, days } = reminders.info;
+  data.choices.reminder = this_device ? { time, days } : null;
+  save();
+}
 
 // Why this phone can't show reminders, or nothing.
 export function trouble() {
@@ -27,7 +37,7 @@ export function openReminders() {
 /* ---- This phone ---- */
 export type Kind = 'workouts' | 'kitchen';
 const onHere = () => ({ workouts: !!reminders.info.this_device, kitchen: !!reminders.info.kitchen_here });
-const setHere = (on: Record<Kind, boolean>) => Object.assign(reminders.info, { this_device: on.workouts, kitchen_here: on.kitchen });
+const setHere = (on: Record<Kind, boolean>) => { Object.assign(reminders.info, { this_device: on.workouts, kitchen_here: on.kitchen }); keep(); };
 const subscription = async () => (await navigator.serviceWorker.ready).pushManager.getSubscription();
 async function subscribe(want: Record<Kind, boolean>) {
   const phone = await navigator.serviceWorker.ready;
@@ -50,6 +60,7 @@ export async function loadReminders() {
     const got = await call('GET', '/v1/me/reminders');
     if (data.me?.id !== id) return;
     Object.assign(reminders, { info: got, whose: id, offline: false });
+    keep();
     if ((got.this_device || got.kitchen_here) && possible) {
       const made = Notification.permission === 'granted' && await subscription();
       if (made) await call('PUT', '/v1/me/reminders/device', { endpoint: made.endpoint });
@@ -88,6 +99,7 @@ export async function remind(kind: Kind, on: boolean) {
 let timer: any = 0;
 function change(patch: object) {
   Object.assign(reminders.info, patch);
+  keep();
   clearTimeout(timer);
   timer = setTimeout(async () => { // one request for a few quick taps
     try {
@@ -102,7 +114,11 @@ function change(patch: object) {
   }, 800);
 }
 // The workout has another usual time, and the API moved the reminder with it.
-export const reminderMoved = (minute: number) => { if (myReminders()) reminders.info.time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`; };
+export function reminderMoved(minute: number) {
+  if (!myReminders()) return;
+  reminders.info.time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+  keep();
+}
 export const remindTime = (time: string) => { if (time) change({ time: time.slice(0, 5) }); };
 export const kitchenTime = (time: string) => { if (time) change({ kitchen_time: time.slice(0, 5) }); };
 export async function remindTest(kind: Kind) {

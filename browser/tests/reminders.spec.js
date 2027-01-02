@@ -118,3 +118,27 @@ test('a message shows what the server says, and always something', async ({ ama,
   await page.context().setOffline(true);
   expect(await arrives()).toHaveLength(1);
 });
+
+test('the workout is at its place at once, before the reminders are here', async ({ ama, open }) => {
+  let held = null, go = () => {};
+  await ama.api('PUT', '/v1/training/plan/days', { days: [0, 2].map(n => (new Date().getUTCDay() + n) % 7 + 1).sort() }); // a rest day today
+  const page = await open(ama, { serviceWorkers: 'block', before: pushes }), order = () => page.locator('.day-line .line > li').evaluateAll(list => list.map(x => x.className.match(/lift|meal/)?.[0]).filter(Boolean));
+  await account(page);
+  await openRow(page, 'Reminders');
+  await page.getByRole('switch', { name: /^Remind me on workout days/ }).click();
+  await says(page, 'The reminder is on');
+  await page.getByLabel('Time', { exact: true }).fill('05:30');
+  await says(page, 'Reminders saved');
+
+  await page.route('**/v1/me/reminders', async r => { await held; await r.continue(); });
+  held = new Promise(done => { go = done; });
+  await page.reload();
+  await expect(page.locator('.tl.lift')).toContainText('Rest day');
+  const first = await order();
+  expect(first[0]).toBe('lift');
+  const answered = page.waitForResponse('**/v1/me/reminders');
+  go();
+  await answered;
+  await page.waitForTimeout(200);
+  expect(await order()).toEqual(first);
+});

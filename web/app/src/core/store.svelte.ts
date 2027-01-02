@@ -40,7 +40,8 @@ const empty = (): Data => ({
   // shopFor: the market list on show. folded: the parts of it that are shut
   // seenAnswers: the answers you saw about adding something for everyone, by its ID
   // swaps: exercises changed before starting, for the next time only: { A: { planned: use }, B: {} }
-  choices: { kept: {}, swaps: {}, together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null, seenTheirs: null, walkedTogether: null, shopFor: 'week', folded: {}, seenAnswers: {} }
+  // reminder: when this phone reminds of a workout, or null
+  choices: { kept: {}, swaps: {}, together: false, sharing: 'shared', timer: 'rest', turnSec: 45, hiddenDemos: {}, cooled: null, seenTheirs: null, walkedTogether: null, shopFor: 'week', folded: {}, seenAnswers: {}, reminder: null }
 });
 
 export const data = $state(empty());

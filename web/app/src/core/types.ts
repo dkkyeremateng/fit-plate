@@ -36,7 +36,7 @@ export interface Exercise {
 }
 export interface Choices {
   kept: Record<string, number>; swaps: Record<string, Record<string, string>>; together: boolean; sharing: string; timer: string; turnSec: number;
-  hiddenDemos: Record<string, boolean>; cooled: string | null; seenTheirs: string | null; walkedTogether: string | null; shopFor: MarketList['id']; folded: Record<string, boolean>; [more: string]: any;
+  hiddenDemos: Record<string, boolean>; cooled: string | null; seenTheirs: string | null; walkedTogether: string | null; shopFor: MarketList['id']; folded: Record<string, boolean>; reminder: { time: string; days: number[] } | null; [more: string]: any;
 }
 export interface SentWorkout { workout_id: string; name: string; performed_on: string; sets: number; new_bests: { exercise_id: string; weight_kg: number | null; reps: number }[] }
 // cheered: workouts of theirs you cheered. shared: yours that you sent. cheers: the ones they cheered. workouts: theirs, sent to you and not looked at yet.
