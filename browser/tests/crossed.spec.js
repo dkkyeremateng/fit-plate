@@ -162,6 +162,7 @@ test('a picture that is not on this phone shows again later', async ({ ama, open
   await expect.poll(async () => !!(await logs(ama))[0]?.photo).toBe(true);
   await onPhone(page);
   await page.context().setOffline(true);
+  await page.evaluate(() => caches.delete('mine')); // the phone made room
   await page.reload();
   await tab(page, 'Meals');
   await page.locator('.mrow.done .mrow-main').click();
