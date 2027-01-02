@@ -1,5 +1,5 @@
 // The days you train: choosing them in your plan, and what Today says on the other ones.
-import { account, expect, openRow, openTrain, openWorkout, says, tap, test } from '../fitplate.js';
+import { account, closeAll, expect, openRow, openTrain, openWorkout, says, tap, test } from '../fitplate.js';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const saved = async who => { const p = await who.api('GET', '/v1/training/plan'); return [p.workouts_a_week, p.training_days, p.days_chosen]; };
@@ -9,7 +9,7 @@ const number = (page, n) => page.getByRole('group', { name: 'Workouts a week' })
 const tapDay = (page, day) => group(page).getByRole('button', { name: day }).click();
 
 test('choosing the days you train', async ({ ama, open }) => {
-  const page = await open(ama);
+  const page = await open(ama, { serviceWorkers: 'block' }); // in WebKit it would send what the test stops
   await account(page);
   await openRow(page, 'Your plan');
   await expect(page.getByText('These are only our suggestion.')).toBeVisible();
@@ -59,7 +59,8 @@ test('a day that is not one of yours is a rest day, and you can still train', as
   await openWorkout(page);
   await expect(page.getByText("Today isn't one of your days.")).toBeVisible();
   await expect(page.getByRole('button', { name: 'Not today' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  await closeAll(page);
+  await page.waitForTimeout(100); // closing takes a step back in the browser, and that cancels a reload
 
   await days(1, 4);
   await page.reload();

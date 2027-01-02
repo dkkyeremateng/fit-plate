@@ -242,7 +242,7 @@ test('a recipe they already had for what they logged shows with it, and can fill
   await expect(sheet(page).getByText('Cook it in the tomatoes.')).toBeVisible();
   await tap(page, "Use the recipe's figures");
   await expect(page.getByRole('button', { name: "Use the recipe's figures" })).toHaveCount(0);
-  await expect.poll(async () => (await logs(ama))[0].kcal).toBeGreaterThan(100);
+  await expect.poll(async () => (await logs(ama))[0]?.kcal ?? 0).toBeGreaterThan(100);
 });
 
 test('figures they already had stay when the recipe comes, also under another name', async ({ ama, open, server }) => {
