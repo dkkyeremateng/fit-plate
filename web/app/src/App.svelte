@@ -39,11 +39,13 @@
   import { focused, head, mode, outside, slow } from './shell/head.svelte';
   import Question from './shell/Question.svelte';
   import Sheet from './shell/Sheet.svelte';
+  import { splash } from './shell/splash';
   import Strips from './shell/Strips.svelte';
 
-  const setup = $derived(outside() || inSetup()), focus = $derived(focused()), late = $derived(slow()), top = $derived(head()), them = $derived(data.partner?.name), account = $derived(`Settings${toCheck() ? `, ${toCheck()} to check` : ''}`);
+  const setup = $derived(outside() || inSetup()), focus = $derived(focused()), late = $derived(slow()), getting = $derived(late && sub.online && !sub.trouble && !sub.signedOut), top = $derived(head()), them = $derived(data.partner?.name), account = $derived(`Settings${toCheck() ? `, ${toCheck()} to check` : ''}`);
   const tab = $derived(setup ? 'setup' : ui.tab), theirs = $derived(ui.tab === 'progress' && !setup && whose() === 'partner'), dot = $derived(news() || newCheer() || newShare() ? 'New from your partner' : unchosen() ? 'Choose what to share' : '');
   let opening = $state(false);
+  $effect(() => splash(getting));
   $effect(() => {
     if (!focus) return;
     opening = true;
@@ -65,7 +67,7 @@
 {#snippet tabButton(id: Tab, icon: IconName, words: string)}<button type="button" data-tab={id} onclick={() => openTab(id)} aria-current={ui.tab === id ? 'page' : undefined} class="nav-btn">
   <span class="pip">{#if id === 'progress'}<span class="faces only-phone">{#if data.me}<Avatar name={data.me.name} />{/if}{#if them}<Avatar name={them} theirs />{/if}</span><Icon name={icon} look="only-wide" />{:else}<Icon name={icon} />{/if}</span>{words}{#if id === 'progress' && dot}<i class="dot"><span class="sr">{dot}</span></i>{/if}</button>{/snippet}
 
-<div id="app" data-tab={tab} data-whose={theirs ? 'partner' : ''} data-mode={focus ? mode() : undefined} class={{ setup, focus, opening, slow: late }}>
+<div id="app" inert={getting} data-tab={tab} data-whose={theirs ? 'partner' : ''} data-mode={focus ? mode() : undefined} class={{ setup, focus, opening, slow: late }}>
   <header id="bar">
     <p class="brand"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="17" fill="#C6F26B" /><path d="M10.5 7.5v19" stroke="#12372A" stroke-width="3" stroke-linecap="round" /><circle cx="10.5" cy="12" r="3.8" fill="#FF8A3D" stroke="#12372A" stroke-width="2.2" /><circle cx="10.5" cy="22" r="3.8" fill="#7CC4F5" stroke="#12372A" stroke-width="2.2" /><path d="M17.5 12h7M17.5 22h5" stroke="#12372A" stroke-width="3" stroke-linecap="round" /></svg>FitPlate</p>
     <nav id="tabs" aria-label="Main">
@@ -91,8 +93,7 @@
       {#if outside()}<div class="door">{#if joining.code}<Join />{:else}<SignIn />{/if}</div>
       {:else if setup}<Setup />
       {:else if late}
-        {#if sub.online && !sub.trouble}<div class="page-in skel" role="status"><span class="sr">Getting your workouts, weights and plan</span><i class="tall"></i><i></i><i></i><i class="short"></i></div>
-        {:else}<div class="page-in"><div role="alert" class="empty"><p>{#if sub.trouble}<b>Something went wrong on our side.</b><br />Nothing is lost. Try again in a moment.{:else}Go online once to get your workouts. After that, they work without a connection.{/if}</p><button type="button" onclick={() => refresh(true)} class="btn">Try again</button></div></div>{/if}
+        {#if !getting && !(sub.signedOut && sub.online)}<div class="page-in"><div role="alert" class="empty"><p>{#if sub.trouble}<b>Something went wrong on our side.</b><br />Nothing is lost. Try again in a moment.{:else}Go online once to get your workouts. After that, they work without a connection.{/if}</p><button type="button" onclick={() => refresh(true)} class="btn">Try again</button></div></div>{/if}
       {:else}{#key ui.tab}<svelte:boundary onerror={error => console.error('A page could not be shown', error)}>
         {#if ui.tab === 'today'}<Today />{:else if ui.tab === 'workout'}<Train />{:else if ui.tab === 'recovery'}<Recovery />{:else if ui.tab === 'meals'}<Meals />{:else if ui.tab === 'market'}<Market />{:else}<Us />{/if}
         {#snippet failed(_, again)}<div class="page-in"><div role="alert" class="empty"><p><b>This page couldn't be shown.</b><br />Nothing is lost, and the other pages still work.</p><button type="button" onclick={() => refresh(true).then(again)} class="btn">Try again</button></div></div>{/snippet}

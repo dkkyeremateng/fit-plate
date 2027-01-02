@@ -32,7 +32,7 @@ const hello = () => { const hour = hourNow(); return `Good ${hour < 12 ? 'mornin
 export function head(): [sub: string, title: string] {
   if (outside()) return joining.code ? [joining.from ? `${joining.from.name} invited you` : 'Welcome to FitPlate', 'Make your account'] : ['Welcome back', 'Sign in'];
   if (inSetup()) return [`Step ${setupAt() + 1} of ${TITLES.length}`, TITLES[setupAt()]];
-  if (slow()) return ['FitPlate', sub.online && !sub.trouble ? 'Getting your things' : "We couldn't get your things"];
+  if (slow()) return ['FitPlate', sub.online && !sub.trouble && !sub.signedOut ? 'Getting your things' : "We couldn't get your things"];
   if (ui.tab === 'today') {
     if (wide.current) return [span(), hello()];
     const day = viewed();

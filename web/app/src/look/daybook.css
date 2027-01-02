@@ -377,8 +377,16 @@ summary { list-style: none; cursor: pointer; min-height: 64px; display: flex; al
 @media (min-width: 1100px) { #strips:not(:empty) { margin-top: 18px; padding: 0; border-radius: 20px; overflow: hidden; } .net { padding-inline: 20px; } .net .pair { max-width: 420px; } }
 #app.focus #strips { display: none; } #app.slow #dock, #app.slow .top-do { display: none; }
 .sync { text-align: center; }
-.skel { display: grid; gap: 14px; } .skel i { display: block; height: 92px; border-radius: 26px; background: var(--mint-2); } .skel i.tall { height: 240px; } .skel i.short { width: 60%; }
-@media (prefers-reduced-motion: no-preference) { .skel i { animation: skel 1.4s ease-in-out infinite alternate; } @keyframes skel { to { opacity: .45; } } }
+/* While the app opens. The bar and the words wait a moment, because mostly the app is there first. */
+#splash { position: fixed; inset: 0; z-index: 35; display: grid; place-items: center; padding: 24px; background: var(--forest); color: #F4F7EE; text-align: center; }
+#splash.gone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .25s, visibility .25s; } :root:not([data-theme]) #splash { display: none; }
+#splash > div { display: grid; gap: 18px; width: min(320px, 100%); } #splash p { font: 700 30px/1.15 'Gabarito', 'Figtree', sans-serif; }
+#splash .bar { display: block; height: 10px; border-radius: 5px; background: rgb(255 255 255 / .18); overflow: hidden; } #splash i { display: block; width: 40%; height: 100%; border-radius: 5px; background: #C6F26B; }
+#splash small { font-size: 15px; color: #CFE0CF; } :root:not([data-first]) #splash small { visibility: hidden; }
+#splash button { justify-self: center; min-height: 52px; padding: 0 28px; border-radius: 26px; font: 700 17px/1 'Figtree', sans-serif; background: #C6F26B; color: #12372A; }
+#splash :is(.bar, small) { animation: splash-in .3s .5s backwards; } @keyframes splash-in { from { opacity: 0; } } #splash small:has(+ button) { animation: none; }
+@media (prefers-reduced-motion: no-preference) { #splash i { animation: splash-bar 1.3s ease-in-out infinite; } @keyframes splash-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } } }
+@media (prefers-reduced-motion: reduce) { #splash .bar { display: none; } }
 /* ---------- Joining, signing in and your account ---------- */
 .door { display: grid; gap: 24px; padding-top: 24px; } .secret { display: grid; gap: 2px; } .secret .link { justify-self: start; padding-inline: 0; font-size: 15px; } .link.start { justify-self: start; text-align: left; }
 .opt > input[type="checkbox"] { position: absolute; opacity: 0; width: 26px; height: 26px; } label.opt { position: relative; cursor: pointer; } label.opt .tick svg { opacity: 0; } label.opt input:checked + .tick { background: var(--mark); border-color: var(--mark); color: var(--tick-ink); } label.opt input:checked + .tick svg { opacity: 1; } label.opt input:focus-visible + .tick { outline: 3px solid var(--mark); outline-offset: 3px; }
